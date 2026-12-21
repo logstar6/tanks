@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -159,82 +159,84 @@ function buildMap() {
   const wreck = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'wreck', ht: 2.2, rot: (rng() - 0.5) * 1.2 }));
   const hedge = (x0, y0, x1, y1, n, r) => { for (let i = 0; i < n; i++) { const k = n === 1 ? 0.5 : i / (n - 1); bush(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, r || 1.9); } };
 
-  // ground
-  S.zones.push(B(2, 26, 54, 90, { k: 'city' }));
-  S.zones.push(B(22, 26, 34, 90, { k: 'street' }));
-  S.zones.push(B(2, 48, 54, 58, { k: 'street' }));
-  S.zones.push(B(2, 80, 54, 90, { k: 'street' }));
+  // ground (v9 layout: same town-west / road / farm-east plan; short cover pieces; drivable gaps >= 8 m or closed)
+  S.zones.push(B(2, 24, 50, 90, { k: 'city' }));
+  S.zones.push(B(2, 24, 10, 90, { k: 'street' }));     // west lane
+  S.zones.push(B(22, 24, 34, 90, { k: 'street' }));    // main street
+  S.zones.push(B(2, 50, 50, 60, { k: 'street' }));     // cross street
+  S.zones.push(B(2, 76, 50, 90, { k: 'street' }));     // town square
   S.zones.push(B(60, 0, 72, 90, { k: 'road' }));
-  S.zones.push(B(84, 22, 131, 44, { k: 'wheat' }));
-  S.zones.push(B(84, 52, 106, 66, { k: 'plowed' }));
-  S.zones.push(B(110, 52, 131, 66, { k: 'crops' }));
-  S.zones.push(B(92, 70, 134, 90, { k: 'yard' }));
+  S.zones.push(B(86, 22, 131, 44, { k: 'wheat' }));
+  S.zones.push(B(86, 50, 106, 68, { k: 'plowed' }));
+  S.zones.push(B(110, 50, 131, 68, { k: 'crops' }));
+  S.zones.push(B(86, 70, 134, 90, { k: 'yard' }));
 
   const stone = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'stone', ht: 1.7 }));
-  // grove: n trees packed inside a radius (trees hide tanks like bushes while standing)
+  const fountain = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'fountain', ht: 1.0 }));
+  // grove: n trees packed inside a radius (standing trees hide tanks like bushes; knocked-down crowns still do)
   const grove = (cx, cy, rad, n) => { const pts = []; for (let i = 0; i < 200 && pts.length < n; i++) { const a = rng() * 6.283, r = rad * Math.sqrt(rng()), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (pts.every(p => Math.hypot(p[0] - x, p[1] - y) > 3.4)) pts.push([x, y]); } for (const p of pts) tree(p[0], p[1]); };
+  // v9: an isolated bush is a tank-sized clump (r 3.7 = 7.4 m across) so a parked tank fits completely inside it
+  const clump = (x, y, r) => bush(x, y, r || 3.7);
+  const H2 = (x0, y0, x1, y1, ht, ci, roof, ri) => bld(x0, y0, x1, y1, ht, BCOL[ci % BCOL.length], roof, RCOL[ri % RCOL.length]);
 
-  // ---- town: 4 blocks; each split into two lots: building, or yard with a low wall + log pile / wreck ----
-  const blocks = [[6, 28, 22, 48], [34, 28, 52, 48], [6, 58, 22, 80], [34, 58, 52, 80]];
-  blocks.forEach((bl, bi) => {
-    const [bx0, by0, bx1, by1] = bl, my = (by0 + by1) / 2;
-    [[by0, my], [my, by1]].forEach(([ly0, ly1], li) => {
-      if ((bi + li) % 3 !== 1) bld(bx0 + 0.4, ly0 + 0.4, bx1 - 0.4, ly1 - 0.4, 5 + rng() * 5, pick(BCOL), rng() < 0.55 ? 'pyr' : 'flat', pick(RCOL));
-      else { const sy = li === 0 ? ly0 + 0.4 : ly1 - 1.6; stone(bx0 + 1.5, sy, bx1 - 1.5, sy + 1.2); const my2 = (ly0 + ly1) / 2; logs(bx0 + 2, my2 - 0.8, bx0 + 7, my2 + 0.8); }
-    });
-  });
-  logs(36, 24.2, 42, 25.8); logs(10, 24.2, 16, 25.8);
-  wreck(23, 49, 26, 55); stone(30, 82, 33.5, 83.2);                              // burned-out wreck in the street
-  stone(2.5, 84, 9, 85.2); stone(47, 84, 53.5, 85.2);                             // low stone walls at the square
+  // ---- town: 4 blocks, each a mix of houses of different heights/footprints around a yard ----
+  // block A (x10-22, y26-50): L-shaped pair + yard open to the main street
+  H2(10.5, 26.5, 21.5, 33.5, 8.5, 0, 'pyr', 0); H2(10.5, 33.5, 15.5, 49.5, 6, 2, 'flat', 2);
+  stone(15.5, 42, 19, 43.2);
+  // block B (x10-22, y60-76): long house + tall townhouse, garden wall to the square
+  H2(10.5, 60.5, 21.5, 68, 7, 1, 'pyr', 1); H2(10.5, 68, 16, 75.5, 10, 3, 'flat', 2);
+  stone(17, 74.3, 21.5, 75.5);
+  // block C (x34-50, y26-50): big house, low house, corner house; yard with wall + log pile
+  H2(34.5, 26.5, 42, 40, 9, 4, 'pyr', 3); H2(42, 26.5, 49.5, 32, 6, 5, 'pyr', 0); H2(34.5, 40, 40, 49.5, 7, 0, 'flat', 4);
+  stone(45, 38.5, 49.5, 39.7); logs(42.5, 44, 44.1, 49);
+  // block D (x34-50, y60-76): house, shop, clock tower
+  H2(34.5, 60.5, 44, 70, 8, 2, 'pyr', 4); H2(44, 60.5, 49.5, 66, 5.5, 3, 'flat', 1); H2(34.5, 70, 39.5, 75.5, 13, 5, 'pyr', 2);
+  stone(44.5, 71.5, 49.5, 72.7);
+  // town square (y76-104 after mirroring): fountain in the middle, a wreck on the west side, low wall on the east
+  // plaza across the main street: statue fountain + planters (blocks the long view down the street); wreck across the west lane
+  fountain(25, 86.6, 31, 90); stone(16.5, 88.8, 23.5, 90); stone(32.5, 88.8, 36, 90); wreck(2.5, 84, 8.5, 87); stone(41, 82, 47, 83.2);
+  logs(36, 23.8, 42, 25.4); logs(12, 23.8, 18, 25.4);                            // log piles at the town's south edge
 
-  // ---- spawn side: rock clusters, groves, walls ----
-  rock(40, 14, 44, 17); rock(44, 12, 48, 15); rock(46, 16, 49, 19);
+  // ---- spawn side ----
+  rock(40, 13, 44, 16.5); rock(44, 11, 48, 14.5); rock(46, 15, 49, 18.5);
   rock(104, 10, 108, 13); rock(106, 13, 110, 16); rock(110, 10, 113, 12.5);
-  grove(6, 16, 5, 5); grove(86, 16, 5, 5);
-  stone(24, 17, 34, 18.2); wreck(66, 22, 69, 28);
+  grove(6, 15, 5, 5); grove(86, 14, 5, 5); stone(25, 17, 32, 18.2);
 
-  // ---- centre corridor ----
-  rock(74, 30, 78, 33); rock(77, 33, 80, 36);
-  rock(55.5, 62, 59, 66); rock(58, 66, 61, 69);
-  stone(56.8, 38, 58, 46); stone(74, 60, 75.2, 68);
-  wreck(61, 55, 67, 58); logs(65, 74, 69.5, 75.6);
-  // v8 cover corridors so tanks can hop between cover while travelling
-  // east of the road (x 74-82)
-  rock(76, 20, 79, 23); bush(80.6, 23.8, 1.9); logs(75, 40, 76.6, 46); bush(77.4, 46.8, 1.8);
-  rock(76, 54, 79, 57); bush(80.6, 57.6, 1.9); rock(78, 70, 81, 73); bush(76.8, 74.6, 1.8); rock(75, 80, 78, 83); rock(76.5, 83, 79, 85.5);
-  // west of the road (x 54-60)
-  rock(55.5, 24, 58.5, 27); bush(59.6, 28.4, 1.8); logs(56.6, 29.5, 58.2, 35); bush(55.4, 36, 1.8);   // street mouth y48-58 stays open
-  grove(79, 49, 4.5, 5); grove(57.5, 79, 3.5, 3);
+  // ---- road band: short cover pieces, staggered, wide gaps ----
+  rock(52, 30, 55.5, 33.5); clump(55.5, 44); logs(52, 63, 53.6, 68); rock(59, 70, 62.5, 73.5); grove(55, 83, 3, 3);   // west roadside
+  wreck(64.5, 36, 67.5, 42); logs(63.5, 88.4, 68.5, 90); stone(49.5, 88.8, 55.5, 90); rock(70.5, 74, 73.5, 77);                                                         // in the road (+ barricade at the crossroads)
+  rock(75, 22, 78.5, 25.5); clump(78.5, 35); logs(74.5, 48, 76.1, 53); rock(77, 62, 80.5, 65.5); grove(78, 77, 4, 4); rock(76.5, 87.5, 80, 90); clump(80, 84);   // east roadside
 
   // ---- farm ----
-  for (let y = 22; y < 44; y += 4) fence(82.8, y, 83.2, y + 4);
-  for (let x = 85; x < 130; x += 4) { if (x > 99 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }
-  stone(85, 46, 97, 47.2); stone(112, 46, 124, 47.2);                            // field walls (gap in the middle)
-  rock(98, 30, 102, 33); rock(101, 33, 104, 36); rock(97, 34, 100, 36.5);
-  grove(125, 29, 5, 6);
-  for (let i = 0; i < 5; i++) hay(88 + rng() * 8, 25 + rng() * 16);
-  for (let i = 0; i < 3; i++) hay(110 + rng() * 10, 25 + rng() * 14);
-  stone(84, 60, 90, 61.2); logs(116, 61.6, 122, 63.2); logs(92, 52, 96, 53.6);
-  hedge(108, 51, 108, 67, 5, 1.8);                                                // hedgerow between plowed + crops
-  logs(112, 31.5, 117, 33.1); bush(118.6, 32.4, 1.8); bush(89.5, 36.5, 1.8); rock(129, 38, 132, 41); bush(131.4, 43.6, 1.8);
-  rock(126, 56, 130, 59); rock(128, 59, 131, 62);
+  for (let y = 22; y < 44; y += 4) fence(84.8, y, 85.2, y + 4);
+  for (let x = 86; x < 130; x += 4) { if (x > 98 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }
+  // wheat field
+  rock(97, 30, 101, 33.5); rock(100, 33.5, 103.5, 37); wreck(111, 31, 117, 34); grove(125, 29, 4.5, 5); rock(128.5, 39, 132, 42.5);
+  clump(90, 36); clump(119, 40.5);
+  for (let i = 0; i < 5; i++) hay(88 + rng() * 6, 24 + rng() * 6);
+  for (let i = 0; i < 3; i++) hay(106 + rng() * 6, 24 + rng() * 4);
+  stone(114, 46, 122, 47.2);
+  // plowed field
+  stone(86.5, 61, 92, 62.2); logs(95, 54, 99, 55.6); clump(90.5, 55);
+  hedge(108, 53, 108, 59.4, 3, 2.2);                                                // short hedge between the fields
+  // crops
+  logs(114, 61.6, 120, 63.2); rock(126, 54, 129.5, 57.5); rock(128, 57.5, 131.5, 61); clump(115.5, 55.5);
+  // barn yard
   bld(108, 72, 120, 82, 7, '#a8432f', 'pyr', '#5a3a2a');   // barn
-  bld(124, 74, 128, 78, 12, '#cfc8b8', 'flat', '#8d8577');  // silo
-  wall(98, 74, 103, 80, 'shed'); logs(89.5, 77.6, 94.5, 79.2);
-  grove(89, 86, 3.5, 4);
+  bld(120.5, 75, 124.5, 79, 12, '#cfc8b8', 'flat', '#8d8577');  // silo (against the barn)
+  wall(95, 74, 100, 80, 'shed'); logs(86, 84, 91, 85.6);
+  grove(90, 77, 3, 3);
+  stone(98.5, 88.8, 103, 90); rock(127.5, 88, 131.5, 90); clump(105, 85.5); clump(123, 86); clump(130.5, 70.5, 3.4);
 
-  // ---- bushes: only a few clumps, on the corners of hard cover ----
-  bush(80.6, 37.8, 2.0); bush(61.8, 69.6, 2.0); bush(55.0, 47.4, 2.0);
-  bush(83.6, 47.6, 2.0); bush(125.4, 47.6, 2.0); bush(104.6, 37.6, 2.0);
-  bush(106.4, 83.6); bush(121.6, 83.6); bush(97.0, 81.6, 2.0); bush(131.6, 63.6, 1.8);
-  bush(49.8, 20.0, 2.0); bush(114.0, 17.0, 2.0);
+  // v9: extra clumps on the corners of hard cover (outside the town)
+  clump(58.5, 36.5); clump(105.5, 39.5); clump(125.5, 49.5); clump(51.5, 21); clump(116, 18.5); clump(83, 59.5); clump(73.5, 29); clump(95, 65);
 
   // mirror
   const M = { W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
   M.pois = [{ name: 'Town square', x: 28, y: H / 2 }, { name: 'Crossroads', x: 66, y: H / 2 }, { name: 'Barn yard', x: 114, y: H / 2 }];
   const mb = o => Object.assign({}, o, { y0: H - o.y1, y1: H - o.y0, y: o.y !== undefined ? H - o.y : undefined });
   for (const k of ['solids', 'walls', 'crush', 'zones']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
-  for (const b of S.bushes) { M.bushes.push(b); M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
+  for (const b of S.bushes) { M.bushes.push(b); if (Math.abs(b.y - H / 2) > 0.5) M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
   for (const o of M.crush) { o.crushed = false; if (o.k !== 'fence') { delete o.x0; delete o.y0; delete o.x1; delete o.y1; } }
   M.walls.forEach((w, i) => { w.id = i; });
   M.crush.forEach((c, i) => { c.id = i; });
@@ -326,19 +328,26 @@ class Game {
     this.bushB = makeBuckets(this.map.bushes, 16, this.map.W, this.map.H);
     this.crushB = makeBuckets(this.map.crush, 16, this.map.W, this.map.H);
     this.trees = this.map.crush.filter(c => c.k === 'tree');   // standing trees hide tanks like bushes (crown radius 2.1)
+    // v9 foliage = everything that hides a tank: bushes, standing tree crowns, and the crowns of knocked-down trees
+    this.foliage = this.map.bushes.map(b => ({ x: b.x, y: b.y, r: b.r }));
+    for (const c of this.trees) { c.fol = { x: c.x, y: c.y, r: 2.1, tree: c }; this.foliage.push(c.fol); }
+    this.noise = [];   // v9: recent gunshots {x, y, t, team} - bots nearby come to help
     this.time = 0; this.tanks = []; this.shells = []; this.events = []; this.over = false; this.result = null; this.spotTimer = 0;
     this.claims = new Map(); this.playerTeam = 0;
     const pType = TANKS[opt.playerTank] ? opt.playerTank : 't34';
     const comp = [pType]; for (let i = 1; i < CFG.teamSize; i++) comp.push(TANK_KEYS[(this.rng() * TANK_KEYS.length) | 0]);
     const ecomp = shuffle(comp.slice(), this.rng);
     const slots = shuffle([0, 1, 3, 4, 5], this.rng); slots.unshift(2); // player spawns centre
+    // v9 bot skill tiers (0 rookie, 1 regular, 2 veteran): 2/2/2 on the enemy team, 2/2/1 + the player on ours
+    let tiersA = shuffle([0, 0, 1, 1, 2], this.rng), tiersB = shuffle([0, 0, 1, 1, 2, 2], this.rng);
+    if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.flatTier) { tiersA = [1, 1, 1, 1, 1]; tiersB = [1, 1, 1, 1, 1, 1]; }
     const lanesA = [2, 0, 1, 3, 4, 5], lanesB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
     for (let i = 0; i < CFG.teamSize; i++) {
       const sp = this.map.spawns[0][slots[i]]; const t = this.addTank(comp[i], 0, sp, i === 0);
-      if (i > 0 || opt.autoplay) t.brain = new Brain(this, t, i === 0 ? 2 : lanesA[slots[i]]);
+      if (i > 0 || opt.autoplay) t.brain = new Brain(this, t, i === 0 ? 2 : lanesA[slots[i]], i === 0 ? 1 : tiersA[i - 1]);
     }
     const slotsB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
-    for (let i = 0; i < CFG.teamSize; i++) { const t = this.addTank(ecomp[i], 1, this.map.spawns[1][slotsB[i]], false); t.brain = new Brain(this, t, lanesB[i]); }
+    for (let i = 0; i < CFG.teamSize; i++) { const t = this.addTank(ecomp[i], 1, this.map.spawns[1][slotsB[i]], false); t.brain = new Brain(this, t, lanesB[i], tiersB[i]); }
     this.player = this.tanks[0];
     if (!this.player.brain) this.player.ctrl.turnRate = 0;
   }
@@ -349,7 +358,7 @@ class Game {
       x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale), maxHp: Math.round(d.hp * CFG.hpScale), alive: true,
       reload: 1.5, dispF: 3, rev: false, tur: 0, hullRate: 0, turRate: 0,
       ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, aimRate: 1, turnRate: null, fire: false, revIn: 155, revOut: 120 },
-      lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, camoNow: 0,
+      lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, fullBush: false, camoNow: 0,
       lastHit: null, crushSlow: 0, deathTime: 0, killedBy: null,
       stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0 },
     };
@@ -364,7 +373,7 @@ class Game {
   // v7: nothing is destructible any more - crates/sheds block shots like any other hard cover
   losSolid(x0, y0, x1, y1) { return this.losClear(x0, y0, x1, y1); }
   losClear(x0, y0, x1, y1) {
-    for (const s of this.map.solids) if (s.k !== 'fountain' && segAabb(x0, y0, x1, y1, s) >= 0) return false;
+    for (const s of this.map.solids) if (segAabb(x0, y0, x1, y1, s) >= 0) return false;   // v9: the statue fountain blocks sight too
     for (const w of this.map.walls) if (w.alive && segAabb(x0, y0, x1, y1, w) >= 0) return false;
     return true;
   }
@@ -388,7 +397,7 @@ class Game {
       t.vx = (t.x - t._x0) / dt; t.vy = (t.y - t._y0) / dt;
       this.dispUpdate(t, dt);
       this.crushCheck(t);
-      t.inBush = this.inBush(t.x, t.y);
+      t.inBush = this.inBush(t.x, t.y); t.fullBush = t.inBush && this.hullInFoliage(t);
       if (t.ctrl.fire) { this.tryFire(t); t.ctrl.fire = false; }
     }
     this.updateShells(dt);
@@ -447,6 +456,7 @@ class Game {
     const tp = this.turretPos(t);
     this.shells.push({ x: tp.x, y: tp.y, dx: Math.cos(a), dy: Math.sin(a), spd: g.shellV * CFG.shellSpeedScale, dist: 0, owner: t, g: g, alive: true, id: (this._sid = (this._sid || 0) + 1) });
     t.reload = g.reload * CFG.reloadScale; t.dispF = Math.min(t.dispF + 3, 14); t.lastFire = this.time; t.stats.shots++;
+    this.noise.push({ x: t.x, y: t.y, t: this.time, team: t.team }); if (this.noise.length > 40) this.noise.splice(0, 20);
     this.events.push({ k: 'fire', t: t, x: tp.x + Math.cos(t.tur) * (g.barrel + 1.2), y: tp.y + Math.sin(t.tur) * (g.barrel + 1.2), a: t.tur });
     return true;
   }
@@ -547,7 +557,10 @@ class Game {
     this.events.push({ k: 'kill', t: t, by: by, x: t.x, y: t.y });
   }
   destroyWall(w) { w.alive = false; this.nav.rebuild(w); this.events.push({ k: 'wallDown', w: w }); }
-  crush(c, ang, t) { c.crushed = true; c.crushTime = this.time; c.fallA = ang; this.events.push({ k: 'crush', c: c, by: t }); }
+  crush(c, ang, t) {
+    c.crushed = true; c.crushTime = this.time; c.fallA = ang; this.events.push({ k: 'crush', c: c, by: t });
+    if (c.fol) { c.fol.x = c.x + Math.cos(ang) * 4.2; c.fol.y = c.y + Math.sin(ang) * 4.2; c.fol.r = 2.3; }   // v9: the fallen crown still hides tanks
+  }
   crushCheck(t) {
     const cs = this.circles(t), list = this.crushB.at(t.x, t.y);
     for (const c of list) {
@@ -555,43 +568,56 @@ class Game {
       for (const q of cs) { const hitc = c.k === 'fence' ? boxDist(c, q.x, q.y) < q.r : Math.hypot(c.x - q.x, c.y - q.y) < c.r + q.r; if (hitc) { this.crush(c, t.h + (t.v < 0 ? Math.PI : 0), t); t.crushSlow = 0.35; break; } }
     }
   }
-  // v4: a tank is 'in' a bush when its hull touches the visible bush (centre within r + 1.2). Trees give no camo.
+  // v9: 'in' foliage = hull touching a bush / tree crown (standing or fallen). Used for seeing out of your own bush.
   inBush(x, y) {
-    for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 1.2) return true;
-    for (const c of this.crushB.at(x, y)) if (c.k === 'tree' && !c.crushed && Math.hypot(c.x - x, c.y - y) < 2.1 + 1.2) return true;
+    for (const f of this.foliage) if (Math.abs(f.x - x) < f.r + 1.2 && Math.abs(f.y - y) < f.r + 1.2 && Math.hypot(f.x - x, f.y - y) < f.r + 1.2) return true;
     return false;
   }
-  // bush between observer and target, within 15 m of the target
-  // v4: target hidden if it sits in a bush, or if the sight line crosses a bush's visible outline -
-  // except a bush the observer is touching (WoT-style: you see out of your own bush)
-  bushCover(e, o) {
-    if (e.inBush) return 1;
-    for (const b of this.map.bushes) { if (Math.hypot(b.x - o.x, b.y - o.y) < b.r + 1.2) continue; if (pointSegDist(b.x, b.y, o.x, o.y, e.x, e.y) < b.r) return 1; }
-    for (const c of this.trees) { if (c.crushed || Math.hypot(c.x - o.x, c.y - o.y) < 3.3) continue; if (pointSegDist(c.x, c.y, o.x, o.y, e.x, e.y) < 2.1) return 1; }
-    return 0;
+  // hull sample points: centre, 4 corners, 2 side midpoints
+  hullPts(e) {
+    const c = Math.cos(e.h), s = Math.sin(e.h), hl = e.d.len * 0.47, hw = e.d.wid * 0.47, out = [];
+    for (const q of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1], [0, 1], [0, -1]]) out.push({ x: e.x + c * hl * q[0] - s * hw * q[1], y: e.y + s * hl * q[0] + c * hw * q[1] });
+    return out;
+  }
+  // every hull point sits inside some foliage outline (observer-independent 'fully hidden in the bush' check)
+  hullInFoliage(e) {
+    for (const p of this.hullPts(e)) { let ok = false; for (const f of this.foliage) { if (Math.hypot(f.x - p.x, f.y - p.y) < f.r) { ok = true; break; } } if (!ok) return false; }
+    return true;
+  }
+  // foliage crossing the sight line from o's turret to point (px,py); foliage the observer touches doesn't count (see out of your own bush)
+  folCross(list, ox, oy, px, py) { for (const f of list) if (pointSegDist(f.x, f.y, ox, oy, px, py) < f.r) return true; return false; }
+  folNear(o, tp, e) {
+    const out = []; for (const f of this.foliage) { if (Math.hypot(f.x - o.x, f.y - o.y) < f.r + 1.2) continue; if (pointSegDist(f.x, f.y, tp.x, tp.y, e.x, e.y) < f.r + 3.6) out.push(f); }
+    return out;
   }
   camoOf(e, o) {
     const base = Math.hypot(e.vx, e.vy) > 0.6 ? e.d.camoMove : e.d.camoStill;
     const since = this.time - e.lastFire, fired = since < CFG.fireCamoTime;
-    const bush = CFG.bushCamo * this.bushCover(e, o) * (fired ? CFG.fireBushKeep : 1);
+    const bush = CFG.bushCamo * (fired ? CFG.fireBushKeep : 1);
     const fireTerm = fired ? e.d.gun.firePen * (1 - since / CFG.fireCamoTime) : 0;
     return clamp(base + bush - fireTerm, 0, 0.92);
   }
   // v2 spotting: same screen-sized view box for every tank, shrunk by the target's camo
   inViewBox(o, e) { return Math.abs(e.x - o.x) <= CFG.viewHalfW && Math.abs(e.y - o.y) <= CFG.viewHalfH; }
+  // v9: check 7 hull points. Any point with a clear sight line that crosses no foliage -> lit (tank is not fully covered).
+  // If every visible point is behind/inside foliage, bush camo applies (view box shrinks). No visible point -> hidden.
   canSee(o, e) {
     const dx = Math.abs(e.x - o.x), dy = Math.abs(e.y - o.y), p = CFG.proxSpot;
     if (dx * dx + dy * dy <= p * p) return true;
     if (dx > CFG.viewHalfW || dy > CFG.viewHalfH) return false;
-    // v5: in the open -> lit as soon as it is in the view box with line of sight. Only bush/tree cover uses camo.
-    if (this.bushCover(e, o)) { const k = 1 - this.camoOf(e, o); if (dx > p + (CFG.viewHalfW - p) * k || dy > p + (CFG.viewHalfH - p) * k) return false; }
-    const tp = this.turretPos(o);
-    if (this.losClear(tp.x, tp.y, e.x, e.y)) return true;
-    // any part of the hull: four corners
-    const c = Math.cos(e.h), s = Math.sin(e.h), hl = e.d.len * 0.47, hw = e.d.wid * 0.47;
-    for (const q of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (this.losClear(tp.x, tp.y, e.x + c * hl * q[0] - s * hw * q[1], e.y + s * hl * q[0] + c * hw * q[1])) return true;
-    return false;
+    const tp = this.turretPos(o), fol = this.folNear(o, tp, e); let veiled = false;
+    if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.oldCamo && e.inBush) { const k = 1 - this.camoOf(e, o); if (dx > p + (CFG.viewHalfW - p) * k || dy > p + (CFG.viewHalfH - p) * k) return false; }
+    for (const q of this.hullPts(e)) {
+      if (!this.losClear(tp.x, tp.y, q.x, q.y)) continue;
+      if (!fol.length || !this.folCross(fol, tp.x, tp.y, q.x, q.y)) return true;
+      veiled = true;
+    }
+    if (!veiled) return false;
+    const k = 1 - this.camoOf(e, o);
+    return dx <= p + (CFG.viewHalfW - p) * k && dy <= p + (CFG.viewHalfH - p) * k;
   }
+  // kept for callers that only need 'is e behind/in foliage as seen from o'
+  bushCover(e, o) { const tp = this.turretPos(o), fol = this.folNear(o, tp, e); if (!fol.length) return 0; for (const q of this.hullPts(e)) if (this.losClear(tp.x, tp.y, q.x, q.y) && !this.folCross(fol, tp.x, tp.y, q.x, q.y)) return 0; return 1; }
   updateSpotting() {
     for (const e of this.tanks) {
       if (!e.alive) continue;
@@ -649,12 +675,22 @@ class Game {
   findCover(x, y, r, t) {
     let best = null, bd = 1e9;
     for (let i = 0; i < this.map.bushes.length; i++) {
-      const b = this.map.bushes[i], d = Math.hypot(b.x - x, b.y - y); if (d > r || d >= bd) continue;
+      const b = this.map.bushes[i], d = Math.hypot(b.x - x, b.y - y); if ((b.r < 3 && !(globalThis.TK_FLAGS && globalThis.TK_FLAGS.anyBush)) || d > r || d >= bd) continue;
       const cl = this.claims.get(i); if (cl != null && cl !== t.id) continue;
       if (!this.nav.free(b.x, b.y)) continue; best = i; bd = d;
     }
-    if (best == null) return { x: x, y: y, claim: null };
-    return { x: this.map.bushes[best].x, y: this.map.bushes[best].y, claim: best };
+    if (best != null) return { x: this.map.bushes[best].x, y: this.map.bushes[best].y, claim: best };
+    // v9: no bush nearby -> hold tucked behind hard cover (sight lines toward the enemy side blocked), not in the open
+    if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.noFallback) return { x: x, y: y, claim: null };
+    const ey = t.team === 0 ? 1 : -1; let bs = -1e9, bp = null;
+    for (let k = 0; k < 20; k++) {
+      const a = k * 2.399, rr = k ? Math.min(r, 3 + (k % 5) * 2.2) : 0, px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (px < 4 || py < 4 || px > this.map.W - 4 || py > this.map.H - 4 || !this.nav.free(px, py)) continue;
+      let hid = 0; for (const lx of [-14, -5, 5, 14]) if (!this.losClear(px, py, px + lx, py + ey * 26)) hid++;
+      const sc = hid * 3 - rr * 0.25; if (sc > bs) { bs = sc; bp = { x: px, y: py }; }
+    }
+    if (bp && bs > 4) return { x: bp.x, y: bp.y, claim: null };
+    return { x: x, y: y, claim: null };
   }
 }
 
@@ -671,13 +707,22 @@ const LANES = [
   { pts: [[124, 24], [124, 50]], poi: 2 },    // farm east
   { pts: [[58, 16], [78, 40]], poi: 1 },      // support
 ];
+// v9 skill tiers. react = seconds to acquire a newly lit tank; snap = veteran reaction when the gun is already on it
+// (pre-aimed at where it was last seen); memory = seconds the gun stays on a target's last seen spot; scoot = chance to
+// back into cover right after firing.
+const TKF = (typeof globalThis !== 'undefined' && globalThis.TK_FLAGS) || {};   // test-only switches
+const TIERS = [
+  { name: 'Rookie', react: [1.8, 2.5], skill: [0.5, 0.6], memory: 0, scoot: 0.6 },
+  { name: 'Regular', react: [0.8, 1.2], skill: [0.7, 0.82], memory: 4, scoot: 0.8 },
+  { name: 'Veteran', react: [0.5, 0.7], snap: [0.25, 0.4], skill: [0.9, 1.0], memory: 12, scoot: 0.95 },
+];
 class Brain {
-  constructor(g, t, lane) {
+  constructor(g, t, lane, tier) {
     this.g = g; this.t = t; this.lane = LANES[lane % LANES.length]; this.poi = this.lane.poi;
     this.stage = 0; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
     this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
-    this.skill = 0.55 + g.rng() * 0.4; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
+    this.tier = TIERS[tier == null ? 1 : tier]; this.tierI = tier == null ? 1 : tier; t.tier = this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
     this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.buddy = null; this.searchI = 0;
     t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
@@ -747,7 +792,14 @@ class Brain {
       if (d < CFG.shellRange && g.inViewBox(t, e) && g.losSolid(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp) * (g.losClear(tp.x, tp.y, e.x, e.y) ? 1 : 1.6); if (sc < bestS) { bestS = sc; best = e; } }   // behind crates: still a target (shoot through)
       else if (d < chaseD) { chaseD = d; chase = e; }
     }
-    if (best !== this.target && best) { this.reactAt = now + 0.7 + (1 - this.skill) * 1.2; this.aimSince = now; this.fails = 0; }
+    if (best !== this.target && best) {
+      const T = this.tier, R = g.rng(), bear = Math.atan2(best.y - tp.y, best.x - tp.x), onGun = Math.abs(angNorm(t.tur - bear)) < 10 * DEG;
+      const rr = T.snap && onGun ? T.snap : T.react; this.reactAt = now + rr[0] + R * (rr[1] - rr[0]); this.aimSince = now; this.fails = 0;
+      if (T.snap && onGun) { this.snapUntil = this.reactAt + 1; this.ex = this.ey = 0; this.errT = now; }   // pre-aimed: take the shot straight away
+    }
+    // remember where enemies were last seen (veterans keep the gun on that spot = pre-aimed at the corner they ducked behind)
+    for (const e of g.tanks) { if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e) || !g.inViewBox(t, e)) continue; if (!this.lastSeen || e === best || this.lastSeen.e === e || now - this.lastSeen.t > 1) this.lastSeen = { e: e, x: e.x, y: e.y, t: now }; }
+    if (this.lastSeen && !this.lastSeen.e.alive) this.lastSeen = null;
     this.target = best || (this.mode === 'flank' ? this.target : null);
     const hitNow = t.lastHit && now - t.lastHit.t < 0.25;
     if (hitNow) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
@@ -765,9 +817,10 @@ class Brain {
     if (this.mode === 'retreat') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'hold'; this.holdUntil = now + 3 + (1 - Math.min(1, A)) * 7; this.goal = { x: t.x, y: t.y }; return; }
     if (this.mode === 'scoot') { if (t.reload > 0.4 && now < this.until) return; this.mode = 'move'; if (this.peek) this.setGoal(this.peek.x, this.peek.y, true); return; }
     if (this.mode === 'flank') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'move'; this.goal = null; }
+    if (now - this.lastShot > 0.5) this.scootRolled = false;
     if (best) {
       // shoot-and-scoot: cautious bots duck out of sight while reloading, then peek back
-      if (this.mode === 'engage' && now - this.lastShot < 0.4 && t.reload > 1.2 && g.rng() < (1 - Math.min(1, A)) * 0.85) {
+      if (this.mode === 'engage' && now - this.lastShot < 0.4 && t.reload > 1.2 && (TKF.oldScoot ? g.rng() < (1 - Math.min(1, A)) * 0.85 : !this.scootRolled && (this.scootRolled = true) && g.rng() < this.tier.scoot * clamp(1.5 - A, 0.3, 1))) {
         const s = this.hiddenSpot(threats.length ? threats : [best], 5, 12);
         if (s && s.hidden) { this.peek = { x: t.x, y: t.y }; this.startMove('scoot', s.x, s.y, t.reload + 1.5); return; }
       }
@@ -781,6 +834,24 @@ class Brain {
     if (this.mode === 'engage') { this.mode = 'move'; this.goal = null; }
     if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
     const en = g.alive(1 - t.team), hunt = (A > 0.6 && now > 60) || en <= 1 || now > 170;
+    // v9 pursuit: go after a badly damaged enemy when we clearly have more HP and aren't outnumbered there
+    let pr = this.pursuitTarget(hpF);
+    if (pr) this.pursueOk = now; else if (this.pursue && this.pursue.e.alive && now - (this.pursueOk || 0) < 2 && this.pursue.e.known[t.team]) pr = this.pursue.e;   // sticky through brief knowledge blips
+    if (pr) {
+      const kn = pr.known[t.team], d = Math.hypot(kn.x - t.x, kn.y - t.y);
+      if (!this.pursue || this.pursue.e !== pr) this.pursue = { e: pr, side: g.rng() < 0.5 ? 1 : -1, wp: null };
+      const P = this.pursue; this.assist = null; this.mode = 'move'; this.releaseClaim();
+      if (d > 22 && !P.direct) {   // approach from an angle, not head-on down the same line
+        if (!P.wp) { const a = Math.atan2(t.y - kn.y, t.x - kn.x) + P.side * 50 * DEG; P.wp = this.freeNear(kn.x + Math.cos(a) * 16, kn.y + Math.sin(a) * 16); }
+        if (P.wp && Math.hypot(P.wp.x - t.x, P.wp.y - t.y) > 5) { this.setGoal(P.wp.x, P.wp.y); return; }
+        P.direct = true;
+      }
+      if (d < 5) kn.t = -99;
+      this.setGoal(kn.x, kn.y); return;
+    }
+    this.pursue = null;
+    // v9 gunfire: shots heard nearby pull up to 2 idle bots per fight, each coming in from a different side
+    if (this.assistThink(now, hpF, A, threats)) return;
     if (chase && chaseD < 65 && A > 0.4 && this.stage >= 1) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
     if (hunt) {
       let k = null, kd = 1e9;
@@ -802,17 +873,80 @@ class Brain {
       this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
       this.setGoal(c.x, c.y, true);
     }
-    if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.2) {
+    const gd = this.goal ? Math.hypot(this.goal.x - t.x, this.goal.y - t.y) : 1e9, pathDone = !this.path || this.pathI >= this.path.length;
+    if (this.goal && (this.claim != null ? gd < 0.8 || (pathDone && gd < 3.2) : gd < 3.2)) {
       this.mode = 'hold';
       const base = this.stage === 0 ? 0.3 : this.stage === 1 ? 1.5 : 5 + g.rng() * 5;
       this.holdUntil = now + base * (1.6 - Math.min(1, A));
     }
+  }
+  pursuitTarget(hpF) {
+    const g = this.g, t = this.t, now = g.time; if (hpF < 0.35 || TKF.noPursue) return null;
+    let best = null, bd = 1e9;
+    for (const e of g.tanks) {
+      if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 12) continue;
+      if (e.hp / e.maxHp > 0.5 || t.hp < e.hp * 1.25 + 20) continue;
+      const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d > 85 || d >= bd) continue;
+      let others = 0, mates = 0;
+      for (const o of g.tanks) { if (!o.alive || o === e || o === t) continue; if (o.team !== t.team) { const k2 = o.known[t.team]; if (k2 && now - k2.t < 10 && Math.hypot(k2.x - kn.x, k2.y - kn.y) < 25) others++; } else if (Math.hypot(o.x - t.x, o.y - t.y) < 30) mates++; }
+      if (others > mates) continue;
+      best = e; bd = d;
+    }
+    return best;
+  }
+  freeNear(x, y) {
+    const g = this.g; x = clamp(x, 4, g.map.W - 4); y = clamp(y, 4, g.map.H - 4); if (g.nav.free(x, y)) return { x: x, y: y };
+    for (let r = 2; r <= 10; r += 2) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (px > 3 && py > 3 && px < g.map.W - 3 && py < g.map.H - 3 && g.nav.free(px, py)) return { x: px, y: py }; }
+    return null;
+  }
+  // near the approach point, prefer a spot in a bush or tucked against hard cover, hidden from the fight
+  coverNear(x, y, F) {
+    const g = this.g; let best = null, bs = -1e9;
+    for (let k = 0; k < 13; k++) {
+      const a = k * 2.4, r = k ? 2 + (k % 3) * 2.5 : 0, q = this.freeNear(x + Math.cos(a) * r, y + Math.sin(a) * r); if (!q) continue;
+      let sc = -r * 0.3 + (g.inBush(q.x, q.y) ? 3 : 0) + (g.losClear(F.x, F.y, q.x, q.y) ? 0 : 2);
+      for (const s of g.map.solids) if (boxDist(s, q.x, q.y) < 4.5) { sc += 1.5; break; }
+      if (sc > bs) { bs = sc; best = q; }
+    }
+    return best;
+  }
+  assistThink(now, hpF, A, threats) {
+    const g = this.g, t = this.t;
+    if (this.assist && (now > this.assist.until || hpF < 0.3)) this.assist = null;
+    if (!this.assist) {
+      if (TKF.noAssist) return false;
+      if (hpF < 0.4 || A < 0.1 || threats.length || this.mode === 'retreat') return false;
+      let n = null; for (const q of g.noise) { if (now - q.t > 3) continue; const d = Math.hypot(q.x - t.x, q.y - t.y); if (d < 15 || d > 60) continue; if (!n || q.t > n.t) n = q; }
+      if (!n) return false;
+      const F = { x: n.x + (g.rng() - 0.5) * 8, y: n.y + (g.rng() - 0.5) * 8 };
+      let cnt = 0, takenSide = 0;
+      for (const o of g.tanks) { if (o === t || !o.alive || o.team !== t.team || !o.brain || !o.brain.assist) continue; const as = o.brain.assist; if (now < as.until && Math.hypot(as.fx - F.x, as.fy - F.y) < 25) { cnt++; takenSide = as.side; } }
+      if (cnt >= 2) return false;
+      const side = takenSide ? -takenSide : (g.rng() < 0.5 ? 1 : -1), a = Math.atan2(t.y - F.y, t.x - F.x) + side * (25 + g.rng() * 20) * DEG, r = 22 + g.rng() * 6;
+      const P = this.coverNear(F.x + Math.cos(a) * r, F.y + Math.sin(a) * r, F); if (!P) return false;
+      this.assist = { fx: F.x, fy: F.y, side: side, p: P, stage: 0, until: now + 16 };
+      this.mode = 'move'; this.releaseClaim(); this.setGoal(P.x, P.y, true); return true;
+    }
+    const as = this.assist;
+    if (this.mode === 'hold' && now < this.holdUntil) return true;
+    if (as.stage === 0) {
+      if (Math.hypot(as.p.x - t.x, as.p.y - t.y) < 3.5 || (!this.path || this.pathI >= this.path.length)) { as.stage = 1; this.mode = 'hold'; this.holdUntil = now + 1.5 + g.rng() * 2; this.goal = { x: t.x, y: t.y }; return true; }
+      this.mode = 'move'; this.setGoal(as.p.x, as.p.y); return true;
+    }
+    if (as.stage === 1) {   // peeked from cover: creep in closer on the same side
+      const a = Math.atan2(as.p.y - as.fy, as.p.x - as.fx), q = this.coverNear(as.fx + Math.cos(a) * 12, as.fy + Math.sin(a) * 12, { x: as.fx, y: as.fy });
+      if (!q) { this.assist = null; return false; }
+      as.stage = 2; as.p = q; this.mode = 'move'; this.setGoal(q.x, q.y, true); return true;
+    }
+    if (Math.hypot(as.p.x - t.x, as.p.y - t.y) < 3.5 || (!this.path || this.pathI >= this.path.length)) { this.assist = null; this.mode = 'hold'; this.holdUntil = now + 2 + g.rng() * 3; this.goal = { x: t.x, y: t.y }; return true; }
+    this.mode = 'move'; this.setGoal(as.p.x, as.p.y); return true;
   }
   // v4: no pre-aiming at unseen tanks. Moving: gun along the direction of travel. Holding: watch a sector toward
   // the enemy side (re-picked every few seconds). Just shot at: look toward where it came from.
   idleAim() {
     const g = this.g, t = this.t, now = g.time;
     if (this.threat && now - this.threat.t < 4) return this.threat.a;
+    const ls = this.lastSeen; if (ls && this.tier.memory && !TKF.noMemory && now - ls.t < this.tier.memory) { const tp = g.turretPos(t); return Math.atan2(ls.y - tp.y, ls.x - tp.x); }   // v9: gun stays on where it was last seen
     if (Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
     if (now > this.watchT) { this.watchT = now + 3 + g.rng() * 4; this.watch = this.enemySide() + (g.rng() - 0.5) * 100 * DEG; }
     return this.watch;
@@ -836,8 +970,9 @@ class Brain {
     let p = this.path[this.pathI];
     while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; }
     const last = this.pathI === this.path.length - 1, dd = Math.hypot(p.x - t.x, p.y - t.y);
-    if (last && dd < 2) { this.pathI++; return false; }
-    c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? 0.55 : 1; return true;
+    const fin = this.claim != null && this.mode === 'move' ? 0.5 : 2;   // v9: park right in the middle of a bush clump
+    if (last && dd < fin) { this.pathI++; return false; }
+    c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? (fin < 1 && dd < 3 ? 0.3 : 0.55) : 1; return true;
   }
   control(dt) {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
@@ -847,7 +982,7 @@ class Brain {
       const e = this.target, b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
       c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
       const aim = this.leadAim(e); c.aimAngle = aim;
-      if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < 1.35 || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
+      if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < (now < (this.snapUntil || 0) ? 1.9 : 1.35) || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
       return;
     }
     const moving = this.mode !== 'hold' && this.followPath(c);
@@ -981,6 +1116,8 @@ class Renderer {
       } else if (b.k === 'fountain') {
         const mesh = sh(new THREE.Mesh(box, this.mat(0xb7b2a6))); mesh.scale.set(w, 1.0, h); mesh.position.set(cx, 0.5, -cy); s.add(mesh);
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
+        // v9: statue on a plinth at the centre of the (mirrored) fountain - only drawn once, by the north half
+        if (Math.abs(b.y0 - m.H / 2) < 0.01) { const pl = sh(new THREE.Mesh(box, this.mat(0x9d978a))); pl.scale.set(1.8, 2.4, 1.8); pl.position.set(cx, 1.2, -m.H / 2); s.add(pl); const fig = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 7), this.mat(0x6f7f73, { flatShading: true }))); fig.position.set(cx, 3.5, -m.H / 2); s.add(fig); const hd = sh(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), this.mat(0x6f7f73, { flatShading: true }))); hd.position.set(cx, 4.85, -m.H / 2); s.add(hd); }
       }
     }
     // wooden sheds - hard cover, can't be shot through or destroyed (v8: crate stacks removed)
@@ -1012,11 +1149,15 @@ class Renderer {
       else { o = sh(new THREE.Mesh(box, this.mat(0x9a7448))); const w = Math.max(0.25, c.x1 - c.x0), h = Math.max(0.25, c.y1 - c.y0); o.scale.set(w, 1.1, h); o.position.set(c.x, 0.55, -c.y); }
       o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; s.add(o);
     }
-    const bushG = new THREE.IcosahedronGeometry(1, 0), n = m.bushes.length * 3;
+    const bushG = new THREE.IcosahedronGeometry(1, 0), nb = b => b.r >= 3 ? 7 : 3, n = m.bushes.reduce((s, b) => s + nb(b), 0);
     const im = new THREE.InstancedMesh(bushG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), n);
     const dmy = new THREE.Object3D(), col = new THREE.Color(), rng = mulberry32(5); let i = 0;
-    for (const b of m.bushes) for (let k = 0; k < 3; k++) {
-      const a = rng() * 6.28, rr = b.r * 0.35 * rng(), sz = b.r * (0.6 + rng() * 0.05) * (rr + b.r * 0.65 > b.r ? (b.r - rr) / (b.r * 0.65) : 1);
+    // v9: big clumps are 7 blobs (one centre + a ring) whose outer edge matches the bush's real radius
+    for (const b of m.bushes) for (let k = 0, K = nb(b); k < K; k++) {
+      let a, rr, sz;
+      if (K === 3) { a = rng() * 6.28; rr = b.r * 0.35 * rng(); sz = b.r * (0.6 + rng() * 0.05) * (rr + b.r * 0.65 > b.r ? (b.r - rr) / (b.r * 0.65) : 1); }
+      else if (k === 0) { a = 0; rr = 0; sz = b.r * 0.55; rng(); rng(); }
+      else { a = k / (K - 1) * 6.283 + rng() * 0.4; rr = b.r * (0.5 + rng() * 0.06); sz = b.r - rr; rng(); }
       dmy.position.set(b.x + Math.cos(a) * rr, sz * 0.7, -(b.y + Math.sin(a) * rr)); dmy.scale.set(sz, sz * 0.85, sz); dmy.rotation.set(rng(), rng() * 6, rng()); dmy.updateMatrix();
       im.setMatrixAt(i, dmy.matrix); col.setHSL(0.25 + rng() * 0.07, 0.5, 0.26 + rng() * 0.08); im.setColorAt(i, col); i++;
     }
@@ -1289,7 +1430,6 @@ class Hud {
     const P = (x, y) => [x0 + x * sx, y0 + (m.H - y) * sx];
     c.fillStyle = '#777065'; for (const w of m.walls) if (w.alive) { const p = P(w.x0, w.y1); c.fillRect(p[0], p[1], Math.max(1, (w.x1 - w.x0) * sx), Math.max(1, (w.y1 - w.y0) * sx)); }
     c.font = '700 7px system-ui,sans-serif'; c.textAlign = 'center';
-    for (const q of m.pois) { const p = P(q.x, q.y); c.fillStyle = 'rgba(255,230,120,0.9)'; c.beginPath(); c.moveTo(p[0], p[1] - 4); c.lineTo(p[0] + 4, p[1]); c.lineTo(p[0], p[1] + 4); c.lineTo(p[0] - 4, p[1]); c.closePath(); c.fill(); }
     if (me.alive) { const p = P(me.x, me.y); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.strokeRect(p[0] - CFG.viewHalfW * sx, p[1] - CFG.viewHalfH * sx, CFG.viewHalfW * 2 * sx, CFG.viewHalfH * 2 * sx); c.setLineDash([]); }
     const tri = (x, y, a, s, fill, hollow) => { c.save(); c.translate(x, y); c.rotate(-a); c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.65); c.lineTo(-s * 0.7, -s * 0.65); c.closePath(); if (hollow) { c.strokeStyle = fill; c.lineWidth = 1.2; c.stroke(); } else { c.fillStyle = fill; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 0.8; c.stroke(); } c.restore(); };
     for (const t of g.tanks) {
@@ -1309,7 +1449,7 @@ class Hud {
     const rmax = me.d.gun.reload * CFG.reloadScale, p = 1 - clamp(me.reload / rmax, 0, 1), ready = me.reload <= 0;
     const path = n => { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i <= n; i++) c.lineTo(pts[i].x, pts[i].y); };
     c.lineCap = 'round'; c.lineJoin = 'round';
-    path(N); c.strokeStyle = me.inBush ? 'rgba(30,110,30,0.75)' : 'rgba(0,0,0,0.4)'; c.lineWidth = 7; c.stroke();
+    path(N); c.strokeStyle = me.fullBush ? 'rgba(30,110,30,0.8)' : me.inBush ? 'rgba(150,120,30,0.7)' : 'rgba(0,0,0,0.4)'; c.lineWidth = 7; c.stroke();
     if (ready) { path(N); c.strokeStyle = 'rgba(110,255,130,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     else if (p > 0.01) { path(Math.max(1, Math.round(p * N))); c.strokeStyle = 'rgba(255,214,90,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     c.lineCap = 'butt';
@@ -1329,7 +1469,7 @@ class Hud {
     const f = me.hp / me.maxHp; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y, bw, 9); c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(x, y, bw * f, 9);
     const rmax = me.d.gun.reload * CFG.reloadScale, rl = me.reload; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y + 15, bw, 6); c.fillStyle = rl > 0 ? '#e8e8e8' : '#7dff8a'; c.fillRect(x, y + 15, bw * (1 - rl / rmax), 6);
     this.text(c, rl > 0 ? 'Reload ' + rl.toFixed(1) + 's' : 'READY', x, y + 34, rl > 0 ? '#dddddd' : '#7dff8a', '700 11px system-ui,sans-serif', 'left');
-    this.text(c, (me.inBush ? 'In bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
+    this.text(c, (me.fullBush ? 'Hidden in bush  ' : me.inBush ? 'Sticking out of bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
   }
   drawSticks(c, inp) {
     const a = inp.aim;
