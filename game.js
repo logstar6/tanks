@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -65,12 +65,12 @@ const CFG = {
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
   dispMoveScale: 0.5,      // movement bloom multiplier
-  shellSpeedScale: 0.053,  // v3: shells 3x slower   // shell velocity multiplier (visible tracers)
+  shellSpeedScale: 0.106,  // v4: 2x faster than v3   // shell velocity multiplier (visible tracers)
   shellRange: 75,
   proxSpot: 10,            // always spotted inside this range
   viewHalfW: 28.5,           // v2: everyone's view box = the screen (metres either side, east-west)
   viewHalfH: 59.5,           //     ... and north-south. Camo shrinks the box toward proxSpot.
-  spotLinger: 2.0,         // seconds an enemy stays drawn after losing spot
+  spotLinger: 5.0,         // v4: stays lit 5 s after losing spot (longer than any reload)
   mapMemory: 6,            // seconds last-known marker stays on minimap
   matchTime: 300,
   teamSize: 6,
@@ -146,7 +146,7 @@ function buildMap() {
   const B = (x0, y0, x1, y1, o) => Object.assign({ x0: x0, y0: y0, x1: x1, y1: y1 }, o || {});
   const BCOL = ['#d9c3a0', '#c98f6b', '#b9b2a6', '#e0d6c0', '#a8795a', '#cfb08a'];
   const RCOL = ['#8b3a2e', '#6d4c41', '#5d5d6a', '#9c5b3b', '#7a4a33'];
-  const bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: (r || (1.8 + rng() * 1.2)) * 1.25 });
+  const bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: r || (2.2 + rng() * 0.5) });
   const tree = (x, y) => S.crush.push({ k: 'tree', x: x, y: y, r: 1.0 });
   const hay = (x, y) => S.crush.push({ k: 'hay', x: x, y: y, r: 1.2 });
   const fence = (x0, y0, x1, y1) => S.crush.push(B(x0, y0, x1, y1, { k: 'fence', x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2 }));
@@ -177,23 +177,27 @@ function buildMap() {
       else {
         gardens++;
         const sy = li === 0 ? ly0 + 0.4 : ly1 - 1.4; wall(bx0 + 1.5, sy, bx1 - 1.5, sy + 1.0, 'wall');
-        bush((bx0 + bx1) / 2, (ly0 + ly1) / 2, 2.4); tree(bx0 + 3, (ly0 + ly1) / 2 + 2);
+        tree(bx0 + 3, (ly0 + ly1) / 2 + 2); tree(bx1 - 4, (ly0 + ly1) / 2 - 2);
       }
     });
   });
-  bush(3.5, 40); bush(3.5, 70); bush(28, 52, 1.8); bush(52.5, 54, 2.0); bush(14, 85, 2.0); bush(44, 85, 2.0);
+  // (v4: no bushes in town)
   wall(36, 24.5, 44, 25.5, 'wall'); wall(10, 24.5, 18, 25.5, 'wall');
 
   // centre corridor
   for (let y = 26; y < 88; y += 10) { if (rng() < 0.6) tree(57, y + rng() * 3); if (rng() < 0.6) tree(75.5, y + rng() * 3); }
   rock(74, 30, 78, 33); rock(55.5, 62, 59, 66);
   wall(62, 56, 70, 57, 'wall');
-  bush(78, 40); bush(57.5, 50); bush(77, 70); bush(58, 80); bush(66, 38, 2.0); bush(79, 84, 2.2);
+  // v4 bushes: few, in clear clumps on the corners of cover so a tank can sit in them and back off behind the cover
+  bush(79.8, 34.8); bush(72.6, 34.6, 2.0);                 // road-side rock
+  bush(60.6, 67.6); bush(54.0, 67.8, 2.0);                 // west rock
+  bush(60.4, 58.6, 2.0); bush(71.6, 58.6, 2.0);            // crate wall across the road
+  bush(79.5, 84.0); bush(82.0, 87.2, 2.0);                 // centre-east clump
 
   // farm
   const hedge = (y, x0, x1, gaps) => { for (let x = x0; x <= x1; x += 2.6) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 0.8, 2.1 + rng() * 0.4); } };
-  hedge(48, 85, 132, [[100, 108]]);
-  hedge(68, 85, 106, [[92, 98]]);
+  hedge(48, 86, 95, []); hedge(48, 119, 131, []);          // two short hedge clumps (bushy areas)
+  hedge(68, 86, 91, []);
   for (let y = 22; y < 44; y += 4) fence(82.8, y, 83.2, y + 4);
   for (let x = 85; x < 130; x += 4) { if (x > 99 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }
   for (let i = 0; i < 6; i++) hay(88 + rng() * 40, 25 + rng() * 16);
@@ -203,10 +207,13 @@ function buildMap() {
   wall(98, 74, 103, 80, 'shed');
   wall(88, 58, 95, 59, 'wall'); wall(128, 54, 129, 62, 'wall');
   tree(90, 60); tree(93, 63.5); tree(126, 60); tree(130, 85); tree(86, 84);
-  bush(100, 30); bush(122, 36); bush(90, 76); bush(131, 70); bush(104, 60); bush(116, 60, 2.0);
+  bush(97.0, 81.6); bush(104.6, 81.4, 2.0);                // shed corners
+  bush(106.4, 83.6); bush(121.6, 83.6);                    // barn corners
+  bush(129.8, 79.8, 2.0);                                   // silo
+  bush(96.6, 60.6, 2.0); bush(130.6, 63.8, 2.0);           // crate walls
 
   // spawn side
-  for (const x of [8, 26, 44, 62, 80, 98, 116, 130]) bush(x + (rng() - 0.5) * 4, 19 + rng() * 4);
+  bush(49.6, 16.6, 2.0); bush(104.6, 14.6, 2.0); bush(8, 20, 2.0); bush(130, 20, 2.0);
   rock(44, 12, 48, 15); rock(106, 10, 110, 13);
   tree(5, 14); tree(78, 15); tree(128, 10);
 
@@ -376,7 +383,14 @@ class Game {
   moveTank(t, dt) {
     const d = t.d, c = t.ctrl, fwdMax = d.speed * CFG.speedScale, revMax = d.reverse * CFG.speedScale, trav = d.hullTrav * CFG.travScale * DEG;
     let targetV = 0;
-    if (c.throttle > 0.12) {
+    if (c.drive) {
+      // v4 player: stick = the tank. up = forward, down = reverse, sideways = pivot; reversing inverts steering (back-left goes back-left)
+      const fwd = c.drive.fwd, turn = c.drive.turn, dir = fwd < -0.05 ? -1 : 1;
+      t.h = angNorm(t.h - turn * dir * trav * dt);
+      targetV = fwd > 0 ? fwd * fwdMax : fwd * revMax;
+      if (fwd !== 0) targetV *= 1 - 0.3 * Math.abs(turn);
+      t.rev = fwd < 0;
+    } else if (c.throttle > 0.12) {
       const ad = Math.abs(angNorm(c.moveAngle - t.h));
       // reverse only when the stick points (nearly) straight behind; otherwise turn and drive forward
       if (t.rev) { if (ad < c.revOut * DEG) t.rev = false; } else if (ad > c.revIn * DEG) t.rev = true;
@@ -403,9 +417,9 @@ class Game {
   }
   dispUpdate(t, dt) {
     const d = t.d, ms = CFG.dispMoveScale, kmh = Math.hypot(t.vx, t.vy) / CFG.speedScale;
-    const hr = t.hullRate / DEG / CFG.travScale;
-    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms;   // v2: turret rotation no longer blooms
-    const target = Math.sqrt(1 + a * a + b * b);
+    const hr = t.hullRate / DEG / CFG.travScale, tr = t.turRate / DEG / CFG.travScale;
+    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms, cc = d.disp.tur * tr * ms;   // v4: turret rotation blooms again
+    const target = Math.sqrt(1 + a * a + b * b + cc * cc);
     if (target > t.dispF) t.dispF = lerp(t.dispF, target, Math.min(1, dt * 12));
     else t.dispF = Math.max(target, t.dispF * Math.exp(-dt / (d.gun.aim * CFG.aimScale)));
   }
@@ -511,16 +525,14 @@ class Game {
       for (const q of cs) { const hitc = c.k === 'fence' ? boxDist(c, q.x, q.y) < q.r : Math.hypot(c.x - q.x, c.y - q.y) < c.r + q.r; if (hitc) { this.crush(c, t.h + (t.v < 0 ? Math.PI : 0), t); t.crushSlow = 0.35; break; } }
     }
   }
-  inBush(x, y) {
-    for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 1.5) return true;   // effect wider than the visible bush
-    for (const c of this.crushB.at(x, y)) if (c.k === 'tree' && !c.crushed && Math.hypot(c.x - x, c.y - y) < 2.6) return true;
-    return false;
-  }
+  // v4: a tank is 'in' a bush when its hull touches the visible bush (centre within r + 1.2). Trees give no camo.
+  inBush(x, y) { for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 1.2) return true; return false; }
   // bush between observer and target, within 15 m of the target
+  // v4: target hidden if it sits in a bush, or if the sight line crosses a bush's visible outline -
+  // except a bush the observer is touching (WoT-style: you see out of your own bush)
   bushCover(e, o) {
     if (e.inBush) return 1;
-    const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-    for (let k = 3; k <= 12; k += 3) { const px = e.x + ux * k, py = e.y + uy * k; for (const b of this.bushB.at(px, py)) if (pointSegDist(b.x, b.y, e.x, e.y, e.x + ux * 12, e.y + uy * 12) < b.r + 1.0) return 1; }
+    for (const b of this.map.bushes) { if (Math.hypot(b.x - o.x, b.y - o.y) < b.r + 1.2) continue; if (pointSegDist(b.x, b.y, o.x, o.y, e.x, e.y) < b.r) return 1; }
     return 0;
   }
   camoOf(e, o) {
@@ -630,7 +642,7 @@ class Brain {
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.skill = 0.55 + g.rng() * 0.4; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
     this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.buddy = null; this.searchI = 0;
-    t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null;   // bots happily reverse to keep their front armour forward
+    t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
     for (const L of LANES) for (const p of L.pts) sp.push({ x: p[0], y: t.team === 0 ? g.map.H - p[1] : p[1] });
     this.search = shuffle(sp, g.rng);
@@ -647,7 +659,7 @@ class Brain {
   // 0 = very passive, ~1.3 = all-in
   mood() {
     const g = this.g, t = g.time, al = g.alive(this.t.team), en = g.alive(1 - this.t.team);
-    const ph = t < 50 ? -0.4 : t < 130 ? -0.1 : t < 200 ? 0.2 : 0.6;
+    const ph = t < 50 ? -0.4 : t < 130 ? -0.1 : t < 180 ? 0.2 : 0.7;
     let a = this.aggr + ph + (al - en) * 0.08; if (this.t.hp / this.t.maxHp < 0.35) a -= 0.4;
     return clamp(a, 0, 1.3);
   }
@@ -695,7 +707,7 @@ class Brain {
       if (d < CFG.shellRange && g.inViewBox(t, e) && g.losClear(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp); if (sc < bestS) { bestS = sc; best = e; } }
       else if (d < chaseD) { chaseD = d; chase = e; }
     }
-    if (best !== this.target && best) { this.reactAt = now + 0.5 + (1 - this.skill) * 1.2; this.aimSince = now; this.fails = 0; }
+    if (best !== this.target && best) { this.reactAt = now + 0.7 + (1 - this.skill) * 1.2; this.aimSince = now; this.fails = 0; }
     this.target = best || (this.mode === 'flank' ? this.target : null);
     const hitNow = t.lastHit && now - t.lastHit.t < 0.25;
     if (hitNow) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
@@ -728,7 +740,7 @@ class Brain {
     }
     if (this.mode === 'engage') { this.mode = 'move'; this.goal = null; }
     if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
-    const en = g.alive(1 - t.team), hunt = (A > 0.75 && now > 90) || en <= 1 || now > 210;
+    const en = g.alive(1 - t.team), hunt = (A > 0.75 && now > 90) || en <= 1 || now > 180;
     if (chase && chaseD < 50 && A > 0.6 && this.stage >= 2) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
     if (hunt) {
       let k = null, kd = 1e9;
@@ -746,7 +758,7 @@ class Brain {
     }
     if (this.mode === 'hold') { if (now < this.holdUntil) return; if (this.stage < 2) this.stage++; else this.nextPoi(); this.goal = null; this.releaseClaim(); this.mode = 'move'; }
     if (!this.goal) {
-      const w = this.goalPoint(A), c = g.findCover(w.x, w.y, this.stage < 2 ? 9 : 12, t);
+      const w = this.goalPoint(A), c = g.findCover(w.x, w.y, this.stage < 2 ? 9 : 10 + (1 - Math.min(1, A)) * 16, t);   // cautious bots go further to find a bush
       this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
       this.setGoal(c.x, c.y, true);
     }
@@ -756,14 +768,14 @@ class Brain {
       this.holdUntil = now + base * (1.6 - Math.min(1, A));
     }
   }
+  // v4: no pre-aiming at unseen tanks. Moving: gun along the direction of travel. Holding: watch a sector toward
+  // the enemy side (re-picked every few seconds). Just shot at: look toward where it came from.
   idleAim() {
     const g = this.g, t = this.t, now = g.time;
-    if (this.threat && now - this.threat.t < 8) return this.threat.a;
-    let k = null, kd = 1e9;
-    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 80) { kd = d; k = kn; } }
-    if (k) return Math.atan2(k.y - t.y, k.x - t.x);
-    if (this.mode === 'move' && Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
-    return this.enemySide();
+    if (this.threat && now - this.threat.t < 4) return this.threat.a;
+    if (Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
+    if (now > this.watchT) { this.watchT = now + 3 + g.rng() * 4; this.watch = this.enemySide() + (g.rng() - 0.5) * 100 * DEG; }
+    return this.watch;
   }
   clearShot(e) {
     const g = this.g, t = this.t, tp = g.turretPos(t);
@@ -940,7 +952,7 @@ class Renderer {
     const im = new THREE.InstancedMesh(bushG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), n);
     const dmy = new THREE.Object3D(), col = new THREE.Color(), rng = mulberry32(5); let i = 0;
     for (const b of m.bushes) for (let k = 0; k < 3; k++) {
-      const a = rng() * 6.28, rr = b.r * 0.45 * rng(), sz = b.r * (0.55 + rng() * 0.25);
+      const a = rng() * 6.28, rr = b.r * 0.35 * rng(), sz = b.r * (0.6 + rng() * 0.05) * (rr + b.r * 0.65 > b.r ? (b.r - rr) / (b.r * 0.65) : 1);
       dmy.position.set(b.x + Math.cos(a) * rr, sz * 0.7, -(b.y + Math.sin(a) * rr)); dmy.scale.set(sz, sz * 0.85, sz); dmy.rotation.set(rng(), rng() * 6, rng()); dmy.updateMatrix();
       im.setMatrixAt(i, dmy.matrix); col.setHSL(0.25 + rng() * 0.07, 0.5, 0.26 + rng() * 0.08); im.setColorAt(i, col); i++;
     }
@@ -1111,6 +1123,7 @@ class Hud {
       c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(p.x - bw / 2 - 1, p.y - 1, bw + 2, 6);
       c.fillStyle = ally ? '#5fd36a' : '#ff5a4a'; c.fillRect(p.x - bw / 2, p.y, bw * f, 4);
       this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
+      if (this.lock === t && this.nTargets > 1) this.text(c, '\u25C0 ' + this.nTargets + ' targets \u25B6', p.x, p.y - 17, '#ffd23f', '700 10px system-ui,sans-serif');
       if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
     if (me.alive) { this.drawHalo(c, R, me); this.drawAim(c, R, me, inp, opt); }
@@ -1129,7 +1142,7 @@ class Hud {
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
-    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: slide left/right to turn turret, TAP to fire', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
+    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire, swipe to switch target', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: stick = tank (up fwd, down back, sideways = pivot)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
   }
   drawAim(c, R, me, inp, opt) {
@@ -1216,7 +1229,7 @@ class Hud {
       c.fillStyle = 'rgba(255,190,60,0.14)'; this.rr(c, a.ox - 74, y - 14, 148, 28, 14); c.fill(); c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.stroke();
       c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(a.ox - 12, y - 12, 24, 24);
       c.fillStyle = 'rgba(255,190,60,0.8)'; c.beginPath(); c.arc(a.ox + dx, y, 16, 0, 7); c.fill();
-      this.text(c, '\u25C0 turn \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
+      this.text(c, inp.autoAim ? '\u25C0 swipe: switch target \u25B6   tap = FIRE' : '\u25C0 turn turret \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
     }
     for (const [st, isAim] of [[inp.drive, false]]) {
       if (!st.active) continue; const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
@@ -1233,12 +1246,12 @@ class Hud {
 class Input {
   constructor(el) {
     this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.aimRight = localStorage.getItem('tk_aimside') !== 'left';   // v2 default: drive left, aim right
-    this.fireQueued = false; this.keys = {}; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
+    this.fireQueued = false; this.keys = {}; this.swipes = []; this.autoAim = false; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
     el.addEventListener('pointerup', e => this.up(e, false));
     el.addEventListener('pointercancel', e => this.up(e, true));
-    window.addEventListener('keydown', e => { if (!this.keys[e.code] && e.code === 'Space') this.fireQueued = true; this.keys[e.code] = true; });
+    window.addEventListener('keydown', e => { if (!this.keys[e.code]) { if (e.code === 'Space') this.fireQueued = true; if (e.code === 'KeyQ') this.swipes.push(-1); if (e.code === 'KeyE') this.swipes.push(1); } this.keys[e.code] = true; });
     window.addEventListener('keyup', e => { this.keys[e.code] = false; });
   }
   down(e) {
@@ -1254,6 +1267,8 @@ class Input {
     for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
       e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
       const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 12) st.moved = true;
+      // v4: with auto-aim targets present, a sideways swipe on the aim thumb switches target (repeatable within one drag)
+      if (st === this.aim && this.autoAim && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { this.swipes.push(Math.sign(dx)); st.ox = st.x; st.oy = st.y; continue; }
       const R = 70; if (d > R) { st.ox = st.x - dx / d * R; st.oy = st.y - dy / d * R; }   // stick base follows the thumb
     }
   }
@@ -1262,11 +1277,19 @@ class Input {
     if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel && !this.aim.moved && performance.now() - this.aim.t0 < 350) this.fireQueued = true; }
     if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
   }
+  // v4: the stick is the tank. up = forward, down = reverse, straight sideways = pivot in place, diagonals = drive + steer
   driveCmd() {
-    if (this.drive.active) { const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return null; return { angle: Math.atan2(-dy, dx), throttle: clamp((d - 8) / 45, 0, 1) }; }
-    const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
+    if (this.drive.active) {
+      const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return { fwd: 0, turn: 0 };
+      const m = clamp((d - 8) / 45, 0, 1), ux = dx / d, uy = -dy / d;
+      let fwd = uy * m, turn = ux * m;
+      if (Math.abs(uy) < 0.34) fwd = 0;                  // within ~20 deg of sideways: pivot on the spot
+      if (Math.abs(ux) < 0.26) turn = 0;                 // within ~15 deg of straight: no steering
+      return { fwd: fwd, turn: clamp(turn * 1.3, -1, 1) };
+    }
+    const k = this.keys; return { fwd: (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), turn: (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) };
   }
+  consumeSwipe() { const s = this.swipes.length ? this.swipes.reduce((a, b) => a + b, 0) : 0; this.swipes = []; return s; }
   // v3: slide left/right turns the turret that way; further = faster; dead zone in the middle. Returns -1..1 (+ = counter-clockwise)
   aimTurn() {
     const k = this.keys; if (!this.aim.active) return (k.KeyJ ? 1 : 0) - (k.KeyL ? 1 : 0);
@@ -1274,7 +1297,7 @@ class Input {
     const u = clamp((Math.abs(dx) - DZ) / 58, 0, 1); return -Math.sign(dx) * (0.06 + 0.94 * Math.pow(u, 1.6));
   }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
-  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; }
+  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; }
 }
 
 // ==== 10_main.js ====
@@ -1353,7 +1376,7 @@ const App = {
     this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed });
     this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
     const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
-    this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
+    this.lockT = null; this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
   },
   setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); },
   showEnd() {
@@ -1388,13 +1411,16 @@ const App = {
   },
   applyInput(g) {
     const me = g.player; if (!me.alive || me.brain) { this.inp.consumeFire(); return; }
-    const c = me.ctrl, dc = this.inp.driveCmd();
-    if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0;
-    c.holdHeading = null;
-    // turret: rate control from the right thumb; slows down (sticky) while the barrel is over a spotted enemy
-    let rate = this.inp.aimTurn(); this.hud.lock = null; const tp = g.turretPos(me);
-    for (const e of g.tanks) { if (!e.alive || e.team === me.team || !g.visibleTo(me.team, e)) continue; const d = Math.hypot(e.x - tp.x, e.y - tp.y); if (d > CFG.shellRange) continue; const tol = Math.atan2(2.2, d) + 1 * DEG; if (Math.abs(angNorm(Math.atan2(e.y - tp.y, e.x - tp.x) - me.tur)) < tol) { this.hud.lock = e; rate *= 0.45; break; } }
-    c.turnRate = rate; c.aimAngle = null;
+    const c = me.ctrl; c.drive = this.inp.driveCmd(); c.throttle = 0; c.holdHeading = null;
+    // v4 auto-aim: lock the closest spotted enemy in view; keep it until it dies or goes dark; swipe switches (by screen x)
+    const tp = g.turretPos(me), targets = g.tanks.filter(e => e.alive && e.team !== me.team && g.visibleTo(me.team, e) && g.inViewBox(me, e) && Math.hypot(e.x - tp.x, e.y - tp.y) < CFG.shellRange);
+    if (this.lockT && !targets.includes(this.lockT)) this.lockT = null;
+    if (targets.length && !this.lockT) { let bd = 1e9; for (const e of targets) { const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < bd) { bd = d; this.lockT = e; } } }
+    const sw = this.inp.consumeSwipe();
+    if (sw && targets.length > 1) { const s = targets.slice().sort((a, b) => a.x - b.x), i = s.indexOf(this.lockT); this.lockT = s[((i + Math.sign(sw)) % s.length + s.length) % s.length]; }
+    this.inp.autoAim = targets.length > 0; this.hud.lock = this.lockT; this.hud.nTargets = targets.length;
+    if (this.lockT) { const e = this.lockT, d = Math.hypot(e.x - tp.x, e.y - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale); c.aimAngle = Math.atan2(e.y + e.vy * tt - tp.y, e.x + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1; }
+    else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
   },
 };
