@@ -54,22 +54,22 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CFG = {
-  W: 180, H: 240,          // v2: 25% smaller each way
+  W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
   speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
   travScale: 1.35,         // hull + turret traverse multiplier (arcade)
   reloadScale: 1.0,        // reload multiplier (arcade)
-  hpScale: 2.2,            // all HP x1.4 so fights last (relative HP unchanged)
+  hpScale: 1.0,            // all HP x1.4 so fights last (relative HP unchanged)
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
   dispMoveScale: 0.5,      // movement bloom multiplier
-  shellSpeedScale: 0.16,   // shell velocity multiplier (visible tracers)
+  shellSpeedScale: 0.053,  // v3: shells 3x slower   // shell velocity multiplier (visible tracers)
   shellRange: 75,
   proxSpot: 10,            // always spotted inside this range
-  viewHalfW: 26,           // v2: everyone's view box = the screen (metres either side, east-west)
-  viewHalfH: 54,           //     ... and north-south. Camo shrinks the box toward proxSpot.
+  viewHalfW: 28.5,           // v2: everyone's view box = the screen (metres either side, east-west)
+  viewHalfH: 59.5,           //     ... and north-south. Camo shrinks the box toward proxSpot.
   spotLinger: 2.0,         // seconds an enemy stays drawn after losing spot
   mapMemory: 6,            // seconds last-known marker stays on minimap
   matchTime: 300,
@@ -138,8 +138,8 @@ function resolveHit(gun, pen, plate, cosH, rng) {
 function losArmor(plate) { return Math.round(plate.t / Math.cos(plate.s * DEG)); }
 
 // ==== 03_map.js ====
-// ===== map: 240 x 320 m, mirrored about y=160 so both teams get the same ground =====
-// West = town, middle = dirt road corridor, east = farm fields with hedgerows.
+// ===== map v3: 135 x 180 m, mirrored about y = 90 =====
+// West = town, middle = road corridor, east = farm. Laid out directly at this size (streets >= 10 m).
 function buildMap() {
   const W = CFG.W, H = CFG.H, rng = mulberry32(20261221);
   const S = { solids: [], walls: [], crush: [], bushes: [], zones: [] };
@@ -153,90 +153,75 @@ function buildMap() {
   const wall = (x0, y0, x1, y1, k) => S.walls.push(B(x0, y0, x1, y1, { k: k || 'wall', hp: k === 'shed' ? 300 : 230, maxHp: k === 'shed' ? 300 : 230, ht: k === 'shed' ? 3.2 : 1.4, alive: true }));
   const bld = (x0, y0, x1, y1, ht, col, roof, rcol) => S.solids.push(B(x0, y0, x1, y1, { k: 'building', ht: ht, col: col, roof: roof, rcol: rcol }));
   const rock = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'rock', ht: 2.2 + rng() * 1.2 }));
+  const pick = a => a[(rng() * a.length) | 0];
 
-  // ---- ground zones (drawn in order) ----
-  S.zones.push(B(2, 44, 106, 160, { k: 'city' }));
-  S.zones.push(B(48, 44, 64, 160, { k: 'street' }));
-  S.zones.push(B(2, 82, 106, 92, { k: 'street' }));
-  S.zones.push(B(2, 118, 106, 130, { k: 'street' }));
-  S.zones.push(B(2, 154, 106, 160, { k: 'street' }));
-  S.zones.push(B(110, 0, 126, 160, { k: 'road' }));
-  S.zones.push(B(142, 40, 232, 74, { k: 'wheat' }));
-  S.zones.push(B(142, 84, 186, 118, { k: 'plowed' }));
-  S.zones.push(B(192, 84, 232, 118, { k: 'crops' }));
-  S.zones.push(B(142, 128, 184, 158, { k: 'wheat' }));
-  S.zones.push(B(188, 126, 234, 160, { k: 'yard' }));
+  // ground
+  S.zones.push(B(2, 26, 54, 90, { k: 'city' }));
+  S.zones.push(B(22, 26, 34, 90, { k: 'street' }));
+  S.zones.push(B(2, 48, 54, 58, { k: 'street' }));
+  S.zones.push(B(2, 80, 54, 90, { k: 'street' }));
+  S.zones.push(B(60, 0, 72, 90, { k: 'road' }));
+  S.zones.push(B(84, 22, 131, 44, { k: 'wheat' }));
+  S.zones.push(B(84, 52, 106, 66, { k: 'plowed' }));
+  S.zones.push(B(110, 52, 131, 66, { k: 'crops' }));
+  S.zones.push(B(92, 70, 134, 90, { k: 'yard' }));
 
-  // ---- town blocks: lots split by 7 m alleys; gardens get destructible stone walls ----
-  const blocks = [[8, 48, 48, 82], [64, 48, 104, 82], [8, 92, 48, 118], [64, 92, 104, 118], [8, 130, 48, 154], [64, 130, 104, 154]];
-  for (const bl of blocks) {
-    const [bx0, by0, bx1, by1] = bl; const xs = [];
-    if (rng() < 0.6) { const m = bx0 + (bx1 - bx0) * (0.4 + rng() * 0.2); xs.push([bx0, m - 4.7], [m + 4.7, bx1]); } else xs.push([bx0, bx1]);
-    for (const [lx0, lx1] of xs) {
-      const ys = rng() < 0.5 ? [[by0, (by0 + by1) / 2], [(by0 + by1) / 2, by1]] : [[by0, by1]];
-      for (const [ly0, ly1] of ys) {
-        if (rng() < 0.74) {
-          const ht = 5 + rng() * 6;
-          bld(lx0 + 0.4, ly0 + 0.4, lx1 - 0.4, ly1 - 0.4, ht, BCOL[(rng() * BCOL.length) | 0], rng() < 0.55 ? 'pyr' : 'flat', RCOL[(rng() * RCOL.length) | 0]);
-        } else {
-          // garden: stone wall on the street side, bush + tree inside
-          const sideY = ly0 === by0 ? ly0 + 0.3 : ly1 - 1.3;
-          wall(lx0 + 1, sideY, lx1 - 1, sideY + 1.0, 'wall');
-          bush((lx0 + lx1) / 2, (ly0 + ly1) / 2, 2.6);
-          if (lx1 - lx0 > 10) tree(lx0 + 3, (ly0 + ly1) / 2);
-        }
+  // town: 4 blocks (16 m wide); each split into two lots: building or garden with crate wall
+  const blocks = [[6, 28, 22, 48], [34, 28, 52, 48], [6, 58, 22, 80], [34, 58, 52, 80]];
+  let gardens = 0;
+  blocks.forEach((bl, bi) => {
+    const [bx0, by0, bx1, by1] = bl, my = (by0 + by1) / 2;
+    [[by0, my], [my, by1]].forEach(([ly0, ly1], li) => {
+      const garden = (bi + li) % 3 === 1;
+      if (!garden) bld(bx0 + 0.4, ly0 + 0.4, bx1 - 0.4, ly1 - 0.4, 5 + rng() * 5, pick(BCOL), rng() < 0.55 ? 'pyr' : 'flat', pick(RCOL));
+      else {
+        gardens++;
+        const sy = li === 0 ? ly0 + 0.4 : ly1 - 1.4; wall(bx0 + 1.5, sy, bx1 - 1.5, sy + 1.0, 'wall');
+        bush((bx0 + bx1) / 2, (ly0 + ly1) / 2, 2.4); tree(bx0 + 3, (ly0 + ly1) / 2 + 2);
       }
-    }
-  }
-  // town edge clutter
-  wall(64, 44, 74, 45.2, 'wall'); wall(30, 44, 40, 45.2, 'wall');
-  bush(4, 70); bush(5, 106); bush(104, 86); bush(106, 124); bush(60, 88, 2.2);
+    });
+  });
+  bush(3.5, 40); bush(3.5, 70); bush(28, 52, 1.8); bush(52.5, 54, 2.0); bush(14, 85, 2.0); bush(44, 85, 2.0);
+  wall(36, 24.5, 44, 25.5, 'wall'); wall(10, 24.5, 18, 25.5, 'wall');
 
-  // ---- centre corridor ----
-  for (let y = 48; y < 156; y += 12) { if (rng() < 0.65) tree(107.5, y + rng() * 4); if (rng() < 0.65) tree(128.5, y + rng() * 4); }
-  rock(131, 96, 136, 101); rock(106, 136, 110, 141); rock(113, 62, 117, 65);
-  wall(113, 112, 123, 113.4, 'wall');
-  bush(134, 92); bush(137, 103); bush(104, 133); bush(112, 145); bush(124, 70); bush(132, 140); bush(108, 96);
+  // centre corridor
+  for (let y = 26; y < 88; y += 10) { if (rng() < 0.6) tree(57, y + rng() * 3); if (rng() < 0.6) tree(75.5, y + rng() * 3); }
+  rock(74, 30, 78, 33); rock(55.5, 62, 59, 66);
+  wall(62, 56, 70, 57, 'wall');
+  bush(78, 40); bush(57.5, 50); bush(77, 70); bush(58, 80); bush(66, 38, 2.0); bush(79, 84, 2.2);
 
-  // ---- farm ----
-  const hedge = (y, gaps) => { for (let x = 144; x <= 232; x += 3.3) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 1.2, 2.1 + rng() * 0.5); } };
-  hedge(79, [[166, 176], [204, 212]]);
-  hedge(123, [[158, 168], [214, 222]]);
-  for (let y = 40; y < 74; y += 4) fence(139.8, y, 140.2, y + 4);
-  for (let x = 142; x < 166; x += 4) fence(x, 39.8, x + 4, 40.2);
-  for (let x = 178; x < 232; x += 4) fence(x, 39.8, x + 4, 40.2);
-  for (let i = 0; i < 7; i++) hay(146 + rng() * 84, 44 + rng() * 28);
-  for (let i = 0; i < 4; i++) hay(146 + rng() * 36, 88 + rng() * 26);
-  for (let i = 0; i < 3; i++) hay(146 + rng() * 36, 131 + rng() * 24);
-  bld(196, 132, 212, 148, 7, '#a8432f', 'pyr', '#5a3a2a');      // barn
-  bld(218, 134, 223, 139, 13, '#cfc8b8', 'flat', '#8d8577');     // silo
-  wall(184, 136, 190, 144, 'shed');
-  wall(146, 104, 156, 105.2, 'wall'); wall(220, 88, 221.2, 98, 'wall'); wall(150, 140, 151.2, 150, 'wall'); wall(226, 150, 234, 151.2, 'wall');
-  tree(163, 98); tree(167, 102); tree(161, 106); tree(226, 104); tree(229, 108); tree(228, 152); tree(232, 145); tree(146, 58); tree(190, 112);
-  bush(165, 101); bush(227, 106); bush(194, 100); bush(176, 60); bush(214, 56); bush(150, 66); bush(182, 112); bush(200, 150); bush(178, 146); bush(236, 132);
+  // farm
+  const hedge = (y, x0, x1, gaps) => { for (let x = x0; x <= x1; x += 2.6) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 0.8, 2.1 + rng() * 0.4); } };
+  hedge(48, 85, 132, [[100, 108]]);
+  hedge(68, 85, 106, [[92, 98]]);
+  for (let y = 22; y < 44; y += 4) fence(82.8, y, 83.2, y + 4);
+  for (let x = 85; x < 130; x += 4) { if (x > 99 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }
+  for (let i = 0; i < 6; i++) hay(88 + rng() * 40, 25 + rng() * 16);
+  for (let i = 0; i < 3; i++) hay(88 + rng() * 16, 55 + rng() * 9);
+  bld(108, 72, 120, 82, 7, '#a8432f', 'pyr', '#5a3a2a');   // barn
+  bld(124, 74, 128, 78, 12, '#cfc8b8', 'flat', '#8d8577');  // silo
+  wall(98, 74, 103, 80, 'shed');
+  wall(88, 58, 95, 59, 'wall'); wall(128, 54, 129, 62, 'wall');
+  tree(90, 60); tree(93, 63.5); tree(126, 60); tree(130, 85); tree(86, 84);
+  bush(100, 30); bush(122, 36); bush(90, 76); bush(131, 70); bush(104, 60); bush(116, 60, 2.0);
 
-  // ---- spawn side ----
-  for (const x of [20, 46, 82, 100, 138, 160, 196, 226]) bush(x + (rng() - 0.5) * 6, 36 + rng() * 6);
-  rock(60, 34, 66, 38); rock(172, 30, 178, 34);
-  tree(12, 30); tree(92, 28); tree(130, 34); tree(206, 30);
+  // spawn side
+  for (const x of [8, 26, 44, 62, 80, 98, 116, 130]) bush(x + (rng() - 0.5) * 4, 19 + rng() * 4);
+  rock(44, 12, 48, 15); rock(106, 10, 110, 13);
+  tree(5, 14); tree(78, 15); tree(128, 10);
 
-  // ---- scale the layout (drawn at 240 x 320) down to CFG.W x CFG.H; bush radii keep their size ----
-  const K = W / 240;
-  const sc = o => { const r = Object.assign({}, o); if (o.x0 !== undefined) { r.x0 = o.x0 * K; r.x1 = o.x1 * K; r.y0 = o.y0 * K; r.y1 = o.y1 * K; if (o.k === 'wall') { if (r.x1 - r.x0 < 1) { const c = (r.x0 + r.x1) / 2; r.x0 = c - 0.5; r.x1 = c + 0.5; } if (r.y1 - r.y0 < 1) { const c = (r.y0 + r.y1) / 2; r.y0 = c - 0.5; r.y1 = c + 0.5; } } } if (o.x !== undefined) { r.x = o.x * K; r.y = o.y * K; } if (o.k === 'fence') r.r = Math.max(r.x1 - r.x0, r.y1 - r.y0) / 2; return r; };
-  for (const k of ['solids', 'walls', 'crush', 'zones', 'bushes']) S[k] = S[k].map(sc);
-  // ---- mirror ----
-  const M = { W: W, H: H, K: K, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
-  // areas of interest (bots gather and fight here)
-  M.pois = [{ name: 'Town square', x: 56 * K, y: H / 2 }, { name: 'Crossroads', x: 118 * K, y: H / 2 }, { name: 'Barn yard', x: 204 * K, y: H / 2 }];
+  // mirror
+  const M = { W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
+  M.pois = [{ name: 'Town square', x: 28, y: H / 2 }, { name: 'Crossroads', x: 66, y: H / 2 }, { name: 'Barn yard', x: 114, y: H / 2 }];
   const mb = o => Object.assign({}, o, { y0: H - o.y1, y1: H - o.y0, y: o.y !== undefined ? H - o.y : undefined });
   for (const k of ['solids', 'walls', 'crush', 'zones']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
   for (const b of S.bushes) { M.bushes.push(b); M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
   for (const o of M.crush) { o.crushed = false; if (o.k !== 'fence') { delete o.x0; delete o.y0; delete o.x1; delete o.y1; } }
   M.walls.forEach((w, i) => { w.id = i; });
   M.crush.forEach((c, i) => { c.id = i; });
-  const sp = [[30, 18], [70, 22], [110, 16], [150, 22], [190, 18], [222, 24]];
-  M.spawns[0] = sp.map(p => [p[0] * K, p[1] * K]);
-  M.spawns[1] = sp.map(p => [p[0] * K, H - p[1] * K]);
+  const sp = [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9]];
+  M.spawns[0] = sp.map(p => [p[0], p[1]]);
+  M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
   return M;
 }
 // simple bucket grid for point-ish objects
@@ -335,6 +320,7 @@ class Game {
     const slotsB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
     for (let i = 0; i < CFG.teamSize; i++) { const t = this.addTank(ecomp[i], 1, this.map.spawns[1][slotsB[i]], false); t.brain = new Brain(this, t, lanesB[i]); }
     this.player = this.tanks[0];
+    if (!this.player.brain) this.player.ctrl.turnRate = 0;
   }
   addTank(key, team, sp, isPlayer) {
     const d = TANKS[key];
@@ -342,7 +328,7 @@ class Game {
       id: this.tanks.length, key: key, d: d, team: team, isPlayer: isPlayer, name: d.name,
       x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale), maxHp: Math.round(d.hp * CFG.hpScale), alive: true,
       reload: 1.5, dispF: 3, rev: false, tur: 0, hullRate: 0, turRate: 0,
-      ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, aimRate: 1, fire: false },
+      ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, aimRate: 1, turnRate: null, fire: false, revIn: 155, revOut: 120 },
       lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, camoNow: 0,
       lastHit: null, crushSlow: 0, deathTime: 0, killedBy: null,
       stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0 },
@@ -392,13 +378,14 @@ class Game {
     let targetV = 0;
     if (c.throttle > 0.12) {
       const ad = Math.abs(angNorm(c.moveAngle - t.h));
-      if (t.rev) { if (ad < 70 * DEG) t.rev = false; } else if (ad > 115 * DEG) t.rev = true;
+      // reverse only when the stick points (nearly) straight behind; otherwise turn and drive forward
+      if (t.rev) { if (ad < c.revOut * DEG) t.rev = false; } else if (ad > c.revIn * DEG) t.rev = true;
       const want = t.rev ? angNorm(c.moveAngle + Math.PI) : c.moveAngle;
       const dd = Math.abs(angNorm(want - t.h));
       t.h = angStep(t.h, want, trav * dt);
       const al = Math.cos(Math.min(dd, Math.PI / 2)), f = Math.max(0, (al - 0.35) / 0.65);
       targetV = (t.rev ? -revMax : fwdMax) * Math.min(1, c.throttle) * f;
-    } else if (c.holdHeading != null) t.h = angStep(t.h, c.holdHeading, trav * dt);
+    } else { if (t.isPlayer && !t.brain) t.rev = false; if (c.holdHeading != null) t.h = angStep(t.h, c.holdHeading, trav * dt); }
     const braking = (t.v > 0 && targetV < t.v) || (t.v < 0 && targetV > t.v);
     t.v = approach(t.v, targetV, (braking ? 10 : d.accel) * dt);
     if (t.crushSlow > 0) t.crushSlow -= dt;
@@ -407,6 +394,8 @@ class Game {
     t.hullRate = dt > 0 ? Math.abs(angNorm(t.h - (t._hPrev === undefined ? t.h : t._hPrev))) / dt : 0; t._hPrev = t.h;
   }
   turretUpdate(t, dt, hullDelta) {
+    const tv = t.d.turTrav * CFG.travScale * DEG;
+    if (t.ctrl.turnRate != null) { t.tur = angNorm(t.tur + t.ctrl.turnRate * tv * dt); t.turRate = Math.abs(t.ctrl.turnRate) * tv; return; } // player: rate control, stabilised
     t.tur = angNorm(t.tur + hullDelta); const prev = t.tur;
     const rate = t.ctrl.aimRate == null ? 1 : t.ctrl.aimRate;
     if (t.ctrl.aimAngle != null) t.tur = angStep(t.tur, t.ctrl.aimAngle, t.d.turTrav * CFG.travScale * DEG * dt * rate);
@@ -621,78 +610,126 @@ class Game {
 }
 
 // ==== 06_ai.js ====
-// ===== bot AI =====
-// Deploy along a lane (2 stops on own side), then fight over the map's areas of interest (map.pois).
-// Lane points are in the 240x320 layout coordinates; scaled by map.K. Team 1 mirrors y.
+// ===== bot AI v3 =====
+// Personality (aggression) + match phase + local odds decide behaviour:
+//  cautious early, pushes late; sticks near a buddy; ducks out of sight while reloading (shoot-and-scoot);
+//  retreats when badly hurt or outnumbered; fights over the map's areas of interest (map.pois).
 const LANES = [
-  { pts: [[26, 40], [26, 87], [4, 196], [26, 233], [30, 292]], hold: 1.0 },       // town west
-  { pts: [[56, 42], [56, 86], [56, 196], [56, 234], [56, 292]], hold: 1.0 },      // main street
-  { pts: [[118, 40], [118, 80], [118, 196], [118, 240], [118, 292]], hold: 1.2 }, // centre road
-  { pts: [[160, 40], [171, 79], [160, 220], [171, 241], [160, 292]], hold: 1.0 }, // farm west
-  { pts: [[214, 44], [208, 79], [226, 220], [208, 241], [214, 292]], hold: 1.0 }, // farm east
-  { pts: [[110, 30], [135, 70], [118, 200], [118, 250], [118, 292]], hold: 1.6 }, // support
+  { pts: [[10, 24], [3.5, 53]], poi: 0 },     // town west edge
+  { pts: [[28, 24], [28, 53]], poi: 0 },      // main street
+  { pts: [[66, 24], [66, 50]], poi: 1 },      // road
+  { pts: [[92, 24], [104, 46]], poi: 2 },     // farm west (hedge gap)
+  { pts: [[124, 24], [124, 50]], poi: 2 },    // farm east
+  { pts: [[58, 16], [78, 40]], poi: 1 },      // support
 ];
-const LANE_POI = [0, 0, 1, 2, 2, 1];
 class Brain {
   constructor(g, t, lane) {
-    this.g = g; this.t = t; this.laneIdx = lane % LANES.length; this.lane = LANES[this.laneIdx]; this.poi = LANE_POI[this.laneIdx];
+    this.g = g; this.t = t; this.lane = LANES[lane % LANES.length]; this.poi = this.lane.poi;
     this.stage = 0; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
-    this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = 0; this.ex = 0; this.ey = 0; this.errT = -9;
+    this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.skill = 0.55 + g.rng() * 0.4; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
-    this.fails = 0; this.flankUntil = 0; this.searchI = 0;
+    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.buddy = null; this.searchI = 0;
+    t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
-    for (const L of LANES) for (let i = 2; i < L.pts.length; i++) sp.push(this.lanePt(L.pts[i]));
+    for (const L of LANES) for (const p of L.pts) sp.push({ x: p[0], y: t.team === 0 ? g.map.H - p[1] : p[1] });
     this.search = shuffle(sp, g.rng);
   }
-  lanePt(p) { const K = this.g.map.K; return { x: p[0] * K, y: this.t.team === 0 ? p[1] * K : this.g.map.H - p[1] * K }; }
-  wp(i) { return this.lanePt(this.lane.pts[Math.min(i, this.lane.pts.length - 1)]); }
+  pt(p) { return { x: p[0], y: this.t.team === 0 ? p[1] : this.g.map.H - p[1] }; }
+  back() { return this.t.team === 0 ? -1 : 1; }  // y direction toward own spawn
   enemySide() { return this.t.team === 0 ? Math.PI / 2 : -Math.PI / 2; }
   update(dt) { this.thinkT -= dt; if (this.thinkT <= 0) { this.thinkT = 0.12; this.think(); } this.control(dt); }
   setGoal(x, y, force) {
-    if (!force && this.goal && Math.hypot(this.goal.x - x, this.goal.y - y) < 5 && this.path) return;
+    if (!force && this.goal && Math.hypot(this.goal.x - x, this.goal.y - y) < 4 && this.path) return;
     this.goal = { x: x, y: y }; this.path = this.g.nav.findPath(this.t.x, this.t.y, x, y); this.pathI = 0; this.repathAt = this.g.time + 5;
   }
   releaseClaim() { if (this.claim != null) { this.g.claims.delete(this.claim); this.claim = null; } }
-  shouldHunt() { const g = this.g, en = g.alive(1 - this.t.team), al = g.alive(this.t.team); return g.time > 150 || en <= 2 || al - en >= 3; }
-  goalPoint() {
-    if (this.stage < 2) return this.wp(this.stage);
-    const p = this.g.map.pois[this.poi], back = this.t.team === 0 ? -1 : 1, r = this.g.rng;
-    return { x: p.x + (r() - 0.5) * 16, y: p.y + back * (3 + r() * 10) };
+  // 0 = very passive, ~1.3 = all-in
+  mood() {
+    const g = this.g, t = g.time, al = g.alive(this.t.team), en = g.alive(1 - this.t.team);
+    const ph = t < 50 ? -0.4 : t < 130 ? -0.1 : t < 200 ? 0.2 : 0.6;
+    let a = this.aggr + ph + (al - en) * 0.08; if (this.t.hp / this.t.maxHp < 0.35) a -= 0.4;
+    return clamp(a, 0, 1.3);
   }
-  // next area: where enemies were seen recently, else a different one
+  findBuddy() {
+    const g = this.g, t = this.t; let best = null, bd = 1e9;
+    for (const o of g.tanks) { if (o === t || !o.alive || o.team !== t.team) continue; const same = o.brain && o.brain.poi === this.poi ? 0 : 40; const d = Math.hypot(o.x - t.x, o.y - t.y) + same; if (d < bd) { bd = d; best = o; } }
+    this.buddy = best;
+  }
+  // a reachable point 'rmin..rmax' away, biased toward our own side, hidden from every threat
+  hiddenSpot(threats, rmin, rmax) {
+    const g = this.g, t = this.t, back = this.back() < 0 ? -Math.PI / 2 : Math.PI / 2; let best = null, bs = -1e9;
+    for (let k = 0; k < 16; k++) {
+      const a = back + (k / 15 - 0.5) * Math.PI * 1.7, r = rmin + (rmax - rmin) * (((k * 7) % 16) / 15);
+      const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
+      if (x < 3 || y < 3 || x > g.map.W - 3 || y > g.map.H - 3 || !g.nav.free(x, y)) continue;
+      let hidden = true; for (const e of threats) if (g.losClear(e.x, e.y, x, y)) { hidden = false; break; }
+      const s = (hidden ? 10 : 0) + (g.inBush(x, y) ? 3 : 0) - Math.abs(angNorm(a - back)) * 1.5 - r * 0.08;
+      if (s > bs) { bs = s; best = { x: x, y: y, hidden: hidden }; }
+    }
+    return best;
+  }
+  goalPoint(A) {
+    if (this.stage < 2) return this.pt(this.lane.pts[this.stage]);
+    const p = this.g.map.pois[this.poi], r = this.g.rng;
+    const backOff = this.defensive ? 30 : 4 + (1 - Math.min(1, A)) * 16;   // passive bots hang back from the area
+    return { x: p.x + (r() - 0.5) * 14, y: p.y + this.back() * (backOff + r() * 6) };
+  }
   nextPoi() {
     const g = this.g, now = g.time; let best = this.poi, bs = -1e9;
     for (let i = 0; i < g.map.pois.length; i++) {
-      const p = g.map.pois[i]; let s = g.rng() * 0.6 - (i === this.poi ? 0.5 : 0);
-      for (const e of g.tanks) { if (!e.alive || e.team === this.t.team) continue; const kn = e.known[this.t.team]; if (kn && now - kn.t < 20 && Math.hypot(kn.x - p.x, kn.y - p.y) < 40) s += 1; }
+      const p = g.map.pois[i]; let s = g.rng() * 0.6 - (i === this.poi ? 0.4 : 0);
+      for (const e of g.tanks) { if (!e.alive || e.team === this.t.team) continue; const kn = e.known[this.t.team]; if (kn && now - kn.t < 20 && Math.hypot(kn.x - p.x, kn.y - p.y) < 35) s += 1; }
       if (s > bs) { bs = s; best = i; }
     }
     this.poi = best;
   }
+  startMove(mode, x, y, dur) { this.mode = mode; this.until = this.g.time + dur; this.releaseClaim(); this.setGoal(x, y, true); }
   think() {
-    const g = this.g, t = this.t, now = g.time, tp = g.turretPos(t);
-    let best = null, bestS = 1e9, chase = null, chaseD = 1e9;
+    const g = this.g, t = this.t, now = g.time, tp = g.turretPos(t), A = this.mood(), hpF = t.hp / t.maxHp;
+    if (!this.buddy || !this.buddy.alive) this.findBuddy();
+    let best = null, bestS = 1e9, chase = null, chaseD = 1e9; const threats = [];
     for (const e of g.tanks) {
       if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e)) continue;
-      const d = Math.hypot(e.x - t.x, e.y - t.y);
+      const d = Math.hypot(e.x - t.x, e.y - t.y); if (d < 70) threats.push(e);
       if (d < CFG.shellRange && g.inViewBox(t, e) && g.losClear(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp); if (sc < bestS) { bestS = sc; best = e; } }
       else if (d < chaseD) { chaseD = d; chase = e; }
     }
-    if (best !== this.target) { this.target = best; this.fails = 0; if (best) { this.reactAt = now + 0.5 + (1 - this.skill) * 1.2; this.aimSince = now; } }
-    if (best && this.mode === 'engage' && now - Math.max(this.aimSince, this.lastShot) > 6) this.fails = 2;
-    if (best && this.fails >= 2 && now > this.flankUntil) {
-      this.fails = 0; const d = Math.hypot(t.x - best.x, t.y - best.y), a = Math.atan2(t.y - best.y, t.x - best.x) + (g.rng() < 0.5 ? 1 : -1) * (55 + g.rng() * 30) * DEG, r = clamp(d * 0.7, 18, 45);
-      const fx = clamp(best.x + Math.cos(a) * r, 5, g.map.W - 5), fy = clamp(best.y + Math.sin(a) * r, 5, g.map.H - 5);
-      this.flankUntil = now + 6; this.mode = 'flank'; this.releaseClaim(); this.setGoal(fx, fy, true);
+    if (best !== this.target && best) { this.reactAt = now + 0.5 + (1 - this.skill) * 1.2; this.aimSince = now; this.fails = 0; }
+    this.target = best || (this.mode === 'flank' ? this.target : null);
+    const hitNow = t.lastHit && now - t.lastHit.t < 0.25;
+    if (hitNow) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
+    const busy = this.mode === 'retreat' || this.mode === 'scoot' || this.mode === 'flank';
+    // --- retreat: badly hurt, or outnumbered nearby, after taking a hit ---
+    if (!busy && hitNow) {
+      let nearA = 0; for (const o of g.tanks) if (o !== t && o.alive && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < 25) nearA++;
+      const outnumbered = threats.length >= nearA + 2;
+      if ((hpF < 0.4 && A < 1.0) || (outnumbered && A < 0.85)) {
+        const ts = threats.length ? threats : [{ x: t.lastHit.x, y: t.lastHit.y }];
+        const s = this.hiddenSpot(ts, 10, 20);
+        if (s) { if (hpF < 0.35) this.defensive = true; this.startMove('retreat', s.x, s.y, 7); return; }
+      }
     }
-    if (this.mode === 'flank' && now < this.flankUntil) { if (!this.target) this.target = best || chase; return; }
-    if (t.lastHit && now - t.lastHit.t < 0.2) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now };
-    if (best) { this.mode = 'engage'; return; }
-    if (this.mode === 'engage' || this.mode === 'flank') { this.mode = 'move'; this.goal = null; }
-    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.holdUntil = 0; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
-    const hunt = this.shouldHunt();
-    if (chase && chaseD < 55 && (hunt || this.stage >= 2)) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    if (this.mode === 'retreat') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'hold'; this.holdUntil = now + 3 + (1 - Math.min(1, A)) * 7; this.goal = { x: t.x, y: t.y }; return; }
+    if (this.mode === 'scoot') { if (t.reload > 0.4 && now < this.until) return; this.mode = 'move'; if (this.peek) this.setGoal(this.peek.x, this.peek.y, true); return; }
+    if (this.mode === 'flank') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'move'; this.goal = null; }
+    if (best) {
+      // shoot-and-scoot: cautious bots duck out of sight while reloading, then peek back
+      if (this.mode === 'engage' && now - this.lastShot < 0.4 && t.reload > 1.2 && g.rng() < (1 - Math.min(1, A)) * 0.85) {
+        const s = this.hiddenSpot(threats.length ? threats : [best], 5, 12);
+        if (s && s.hidden) { this.peek = { x: t.x, y: t.y }; this.startMove('scoot', s.x, s.y, t.reload + 1.5); return; }
+      }
+      if (this.mode === 'engage' && now - Math.max(this.aimSince, this.lastShot) > 6) this.fails = 2;
+      if (this.fails >= 2 && A > 0.35) {   // bounce fest: go round for a side shot
+        this.fails = 0; const d = Math.hypot(t.x - best.x, t.y - best.y), a = Math.atan2(t.y - best.y, t.x - best.x) + (g.rng() < 0.5 ? 1 : -1) * (55 + g.rng() * 30) * DEG, r = clamp(d * 0.7, 15, 40);
+        this.startMove('flank', clamp(best.x + Math.cos(a) * r, 4, g.map.W - 4), clamp(best.y + Math.sin(a) * r, 4, g.map.H - 4), 6); return;
+      }
+      this.mode = 'engage'; return;
+    }
+    if (this.mode === 'engage') { this.mode = 'move'; this.goal = null; }
+    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
+    const en = g.alive(1 - t.team), hunt = (A > 0.75 && now > 90) || en <= 1 || now > 210;
+    if (chase && chaseD < 50 && A > 0.6 && this.stage >= 2) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
     if (hunt) {
       let k = null, kd = 1e9;
       for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 40) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd) { kd = d; k = kn; } }
@@ -702,23 +739,28 @@ class Brain {
       else { let s = this.search[this.searchI % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) < 8) { this.searchI++; s = this.search[this.searchI % this.search.length]; } this.setGoal(s.x, s.y); }
       return;
     }
+    // stick with a buddy: if they are far, regroup just behind them
+    const bud = this.buddy;
+    if (bud && this.stage >= 2 && Math.hypot(bud.x - t.x, bud.y - t.y) > 30 && (this.mode === 'hold' || !this.goal || Math.hypot(this.goal.x - bud.x, this.goal.y - bud.y) > 14)) {
+      this.mode = 'move'; this.releaseClaim(); this.setGoal(bud.x + (g.rng() - 0.5) * 8, bud.y + this.back() * 6); return;
+    }
     if (this.mode === 'hold') { if (now < this.holdUntil) return; if (this.stage < 2) this.stage++; else this.nextPoi(); this.goal = null; this.releaseClaim(); this.mode = 'move'; }
     if (!this.goal) {
-      const w = this.goalPoint(), c = g.findCover(w.x, w.y, this.stage < 2 ? 10 : 14, t);
+      const w = this.goalPoint(A), c = g.findCover(w.x, w.y, this.stage < 2 ? 9 : 12, t);
       this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
       this.setGoal(c.x, c.y, true);
     }
     if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.2) {
       this.mode = 'hold';
-      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 2 : 10 + g.rng() * 8;
-      this.holdUntil = now + base * this.lane.hold * (now > 100 ? 0.6 : 1);
+      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 3 : 9 + g.rng() * 8;
+      this.holdUntil = now + base * (1.6 - Math.min(1, A));
     }
   }
   idleAim() {
     const g = this.g, t = this.t, now = g.time;
     if (this.threat && now - this.threat.t < 8) return this.threat.a;
     let k = null, kd = 1e9;
-    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 90) { kd = d; k = kn; } }
+    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 80) { kd = d; k = kn; } }
     if (k) return Math.atan2(k.y - t.y, k.x - t.x);
     if (this.mode === 'move' && Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
     return this.enemySide();
@@ -730,44 +772,43 @@ class Brain {
     for (const o of g.tanks) { if (o === t || o === e) continue; if (!o.alive && Math.hypot(o.x - tp.x, o.y - tp.y) < d && pointSegDist(o.x, o.y, tp.x, tp.y, e.x, e.y) < 2.5) return false; }
     return true;
   }
+  leadAim(e) {
+    const g = this.g, t = this.t, tp = g.turretPos(t), now = g.time, d = Math.hypot(e.x - tp.x, e.y - tp.y);
+    if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 2.2; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
+    const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
+    return Math.atan2(e.y + e.vy * tt * this.skill + this.ey - tp.y, e.x + e.vx * tt * this.skill + this.ex - tp.x);
+  }
+  followPath(c) {
+    const t = this.t;
+    if (!this.path || this.pathI >= this.path.length) return false;
+    let p = this.path[this.pathI];
+    while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; }
+    const last = this.pathI === this.path.length - 1, dd = Math.hypot(p.x - t.x, p.y - t.y);
+    if (last && dd < 2) { this.pathI++; return false; }
+    c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? 0.55 : 1; return true;
+  }
   control(dt) {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
-    c.fire = false; c.holdHeading = null; c.aimRate = 1;
+    c.fire = false; c.holdHeading = null; c.aimRate = 1; c.throttle = 0;
     if (now < this.unstickUntil) { c.moveAngle = this.unstickAngle; c.throttle = 1; c.aimAngle = this.idleAim(); return; }
-    if (this.mode === 'flank' && this.target && this.target.alive) {
-      const e = this.target, tp = g.turretPos(t); c.aimAngle = Math.atan2(e.y - tp.y, e.x - tp.x);
-      if (this.path && this.pathI < this.path.length) { let p = this.path[this.pathI]; while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; } if (Math.hypot(p.x - t.x, p.y - t.y) < 2.5) this.pathI++; c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = 1; } else { c.throttle = 0; this.flankUntil = 0; }
-      if (Math.abs(t.v) < 0.6 && c.throttle > 0) { this.stuckT += dt; if (this.stuckT > 1.4) { this.stuckT = 0; this.flankUntil = 0; } } else this.stuckT = 0;
-      if (t.reload <= 0 && g.visibleTo(t.team, e) && g.inViewBox(t, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) c.fire = true;
-      return;
-    }
     if (this.mode === 'engage' && this.target && this.target.alive) {
-      const e = this.target, tp = g.turretPos(t), d = Math.hypot(e.x - tp.x, e.y - tp.y);
-      c.throttle = 0;
-      const b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
+      const e = this.target, b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
       c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
-      if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 2.5; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
-      const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
-      const px = e.x + e.vx * tt * this.skill + this.ex, py = e.y + e.vy * tt * this.skill + this.ey;
-      const aim = Math.atan2(py - tp.y, px - tp.x); c.aimAngle = aim;
+      const aim = this.leadAim(e); c.aimAngle = aim;
       if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < 1.35 || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
       return;
     }
-    let moving = false;
-    if (this.mode !== 'hold' && this.path && this.pathI < this.path.length) {
-      let p = this.path[this.pathI];
-      while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; }
-      const last = this.pathI === this.path.length - 1, dd = Math.hypot(p.x - t.x, p.y - t.y);
-      if (last && dd < 2) this.pathI++;
-      else { c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? 0.55 : 1; moving = true; }
-    }
+    const moving = this.mode !== 'hold' && this.followPath(c);
+    // while moving (flank / scoot / retreat / travel) keep the gun on a target if there is one and take snap shots
+    const e = this.target && this.target.alive && g.visibleTo(t.team, this.target) ? this.target : null;
+    if (e) { c.aimAngle = this.leadAim(e); if (t.reload <= 0 && g.inViewBox(t, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) { c.fire = true; this.lastShot = now; } }
+    else c.aimAngle = this.idleAim();
     if (!moving) { c.throttle = 0; c.holdHeading = this.threat && now - this.threat.t < 8 ? this.threat.a : this.enemySide(); }
-    c.aimAngle = this.idleAim();
     if (moving) {
       if (Math.abs(t.v) < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
-      if (this.stuckT > 1.4) { this.stuckT = 0; this.unstickUntil = now + 0.8 + g.rng() * 0.6; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; this.repathAt = this.unstickUntil + 0.05; }
+      if (this.stuckT > 1.4) { this.stuckT = 0; this.unstickUntil = now + 0.8 + g.rng() * 0.6; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; this.repathAt = this.unstickUntil + 0.05; if (this.mode !== 'move') this.until = 0; }
       if (now > this.repathAt && this.goal) this.setGoal(this.goal.x, this.goal.y, true);
-    } else if (this.mode === 'move' && this.goal && (!this.path || this.pathI >= this.path.length) && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) > 3.2 && now > this.repathAt) this.setGoal(this.goal.x, this.goal.y, true);
+    } else if (this.mode === 'move' && this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) > 3.2 && now > this.repathAt) this.setGoal(this.goal.x, this.goal.y, true);
   }
 }
 
@@ -802,27 +843,54 @@ class Renderer {
     const p = game.player; this.look = { x: p.x, y: p.y + 10 };
   }
   buildGround() {
-    const m = this.game.map, P = 4, cv = document.createElement('canvas'); cv.width = m.W * P; cv.height = m.H * P; const c = cv.getContext('2d'); const rng = mulberry32(99);
+    const m = this.game.map, P = 4, MX = 45, MY = 75, GW = m.W + 2 * MX, GH = m.H + 2 * MY, cv = document.createElement('canvas'); cv.width = GW * P; cv.height = GH * P; const c = cv.getContext('2d'); const rng = mulberry32(99);
+    this.margin = { MX: MX, MY: MY };
     c.fillStyle = '#86a85e'; c.fillRect(0, 0, cv.width, cv.height);
     for (let i = 0; i < 7000; i++) { c.fillStyle = rng() < 0.5 ? 'rgba(70,100,45,0.22)' : 'rgba(185,210,125,0.18)'; const s = 3 + rng() * 10; c.fillRect(rng() * cv.width, rng() * cv.height, s, s); }
-    const Y = y => (m.H - y) * P;
+    const X = x => (x + MX) * P, Y = y => (m.H + MY - y) * P;
+    // scenery beyond the boundary (ground): town continues west, fields east, road runs on north/south
+    const zr = (x0, y0, x1, y1, col) => { c.fillStyle = col; c.fillRect(X(x0), Y(y1), (x1 - x0) * P, (y1 - y0) * P); };
+    zr(-MX, 0, 2, m.H, '#a7a294'); zr(-30, -MY, -22, m.H + MY, '#c4bda9');
+    for (let y = -MY; y < m.H + MY; y += 26) { zr(m.W + 4, y, m.W + MX, y + 20, ['#d9c066', '#8f6d48', '#77a24b'][((y + MY) / 26 | 0) % 3]); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = y + 1; yy < y + 20; yy += 2) c.fillRect(X(m.W + 4), Y(yy), (MX - 4) * P, 3); }
+    zr(60, -MY, 72, 0, '#c2a372'); zr(60, m.H, 72, m.H + MY, '#c2a372');
     const FILL = { city: '#a7a294', street: '#c4bda9', road: '#c2a372', wheat: '#d9c066', plowed: '#8f6d48', crops: '#77a24b', yard: '#ad9670' };
     for (const z of m.zones) {
-      const x = z.x0 * P, y = Y(z.y1), w = (z.x1 - z.x0) * P, h = (z.y1 - z.y0) * P;
+      const x = X(z.x0), y = Y(z.y1), w = (z.x1 - z.x0) * P, h = (z.y1 - z.y0) * P;
       c.fillStyle = FILL[z.k] || '#888'; c.fillRect(x, y, w, h);
       if (z.k === 'city') { c.fillStyle = 'rgba(0,0,0,0.05)'; for (let gx = x; gx < x + w; gx += 8) c.fillRect(gx, y, 1, h); for (let gy = y; gy < y + h; gy += 8) c.fillRect(x, gy, w, 1); }
       if (z.k === 'wheat' || z.k === 'plowed' || z.k === 'crops') { c.fillStyle = z.k === 'wheat' ? 'rgba(150,120,40,0.28)' : z.k === 'plowed' ? 'rgba(60,40,20,0.32)' : 'rgba(40,80,30,0.32)'; for (let gy = y + 2; gy < y + h; gy += 8) c.fillRect(x, gy, w, 3); }
       if (z.k === 'road') { c.fillStyle = 'rgba(120,90,50,0.35)'; c.fillRect(x + w * 0.22, y, 7, h); c.fillRect(x + w * 0.72, y, 7, h); }
       const n = (w * h) / 500; c.fillStyle = 'rgba(0,0,0,0.07)'; for (let i = 0; i < n; i++) c.fillRect(x + rng() * w, y + rng() * h, 2 + rng() * 3, 2 + rng() * 3);
     }
+    // red painted boundary line
+    c.strokeStyle = '#d0342c'; c.lineWidth = 1.1 * P; c.strokeRect(X(0) - 0.55 * P, Y(m.H) - 0.55 * P, m.W * P + 1.1 * P, m.H * P + 1.1 * P);
+    c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 0.25 * P; c.strokeRect(X(0) - 1.35 * P, Y(m.H) - 1.35 * P, m.W * P + 2.7 * P, m.H * P + 2.7 * P);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(m.W, m.H), new THREE.MeshLambertMaterial({ map: tex }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(GW, GH), new THREE.MeshLambertMaterial({ map: tex }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(m.W / 2, 0, -m.H / 2); ground.receiveShadow = true; this.scene.add(ground);
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshLambertMaterial({ color: 0x55703f }));
     outer.rotation.x = -Math.PI / 2; outer.position.set(m.W / 2, -0.05, -m.H / 2); this.scene.add(outer);
-    const bw = 3, bh = 2.4, wood = this.mat(0xc8a46e);
-    const add = (x, y, w, h) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, bh, h), wood); b.position.set(x, bh / 2, -y); b.castShadow = true; b.receiveShadow = true; this.scene.add(b); };
-    add(m.W / 2, -bw / 2, m.W + 2 * bw, bw); add(m.W / 2, m.H + bw / 2, m.W + 2 * bw, bw); add(-bw / 2, m.H / 2, bw, m.H); add(m.W + bw / 2, m.H / 2, bw, m.H);
+    this.buildOutside(MX, MY);
+  }
+  // decorative scenery outside the red line (not part of the game world)
+  buildOutside(MX, MY) {
+    const m = this.game.map, s = this.scene, rng = mulberry32(4242), inside = (x, y, pad) => x > -pad && x < m.W + pad && y > -pad && y < m.H + pad;
+    const trees = [];
+    for (let i = 0; i < 900 && trees.length < 170; i++) { const x = -MX + rng() * (m.W + 2 * MX), y = -MY + rng() * (m.H + 2 * MY); if (inside(x, y, 4)) continue; if ((x > 58 && x < 74) || (x > -32 && x < -20)) continue; if (x < 2 && y > 0 && y < m.H && rng() < 0.6) continue; trees.push([x, y, 0.8 + rng() * 0.5]); }
+    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), dmy = new THREE.Object3D();
+    const ti = new THREE.InstancedMesh(trunkG, this.mat(0x6b4a2f), trees.length), ci = new THREE.InstancedMesh(crownG, this.mat(0x3f7a35, { flatShading: true }), trees.length);
+    trees.forEach((t, i) => { dmy.position.set(t[0], 1.5 * t[2], -t[1]); dmy.scale.setScalar(t[2]); dmy.rotation.set(0, t[0] * 3, 0); dmy.updateMatrix(); ti.setMatrixAt(i, dmy.matrix); dmy.position.y = 4.3 * t[2]; dmy.scale.set(t[2], t[2] * 1.2, t[2]); dmy.updateMatrix(); ci.setMatrixAt(i, dmy.matrix); });
+    ti.castShadow = ci.castShadow = true; s.add(ti, ci);
+    const box = new THREE.BoxGeometry(1, 1, 1), roofG = new THREE.ConeGeometry(1, 1, 4); roofG.rotateY(Math.PI / 4);
+    const BC = ['#d9c3a0', '#c98f6b', '#b9b2a6', '#e0d6c0'], RC = ['#8b3a2e', '#6d4c41', '#5d5d6a'];
+    for (let y = -MY + 6; y < m.H + MY - 10; y += 16 + rng() * 6) for (const x0 of [-44, -17]) {
+      const w = 9 + rng() * 4, h = 9 + rng() * 5, ht = 5 + rng() * 5, cx = x0 + w / 2 + rng() * 2, cy = y + h / 2;
+      if (x0 === -17 && cy > -2 && cy < m.H + 2) continue;
+      const b = new THREE.Mesh(box, this.mat(BC[(rng() * 4) | 0])); b.scale.set(w, ht, h); b.position.set(cx, ht / 2, -cy); b.castShadow = b.receiveShadow = true; s.add(b);
+      const r = new THREE.Mesh(roofG, this.mat(RC[(rng() * 3) | 0], { flatShading: true })); const rh = Math.min(w, h) * 0.38; r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, ht + rh / 2, -cy); r.castShadow = true; s.add(r);
+    }
+    const hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 1.1, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
   }
   buildStatic() {
     const m = this.game.map, s = this.scene, box = new THREE.BoxGeometry(1, 1, 1), roofG = new THREE.ConeGeometry(1, 1, 4); roofG.rotateY(Math.PI / 4);
@@ -1061,7 +1129,7 @@ class Hud {
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
-    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: aim (push further = turn faster), release to fire', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
+    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: slide left/right to turn turret, TAP to fire', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
   }
   drawAim(c, R, me, inp, opt) {
@@ -1142,7 +1210,15 @@ class Hud {
     this.text(c, (me.inBush ? 'In bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
   }
   drawSticks(c, inp) {
-    for (const [st, isAim] of [[inp.aim, true], [inp.drive, false]]) {
+    const a = inp.aim;
+    if (a.active) { // horizontal slider with dead zone
+      const dx = clamp(a.x - a.ox, -70, 70), y = a.oy;
+      c.fillStyle = 'rgba(255,190,60,0.14)'; this.rr(c, a.ox - 74, y - 14, 148, 28, 14); c.fill(); c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(a.ox - 12, y - 12, 24, 24);
+      c.fillStyle = 'rgba(255,190,60,0.8)'; c.beginPath(); c.arc(a.ox + dx, y, 16, 0, 7); c.fill();
+      this.text(c, '\u25C0 turn \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
+    }
+    for (const [st, isAim] of [[inp.drive, false]]) {
       if (!st.active) continue; const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
       c.fillStyle = isAim ? 'rgba(255,190,60,0.14)' : 'rgba(255,255,255,0.12)'; c.strokeStyle = isAim ? 'rgba(255,190,60,0.6)' : 'rgba(255,255,255,0.45)'; c.lineWidth = 2;
       c.beginPath(); c.arc(st.ox, st.oy, R, 0, 7); c.fill(); c.stroke();
@@ -1162,7 +1238,7 @@ class Input {
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
     el.addEventListener('pointerup', e => this.up(e, false));
     el.addEventListener('pointercancel', e => this.up(e, true));
-    window.addEventListener('keydown', e => { this.keys[e.code] = true; if (e.code === 'Space') this.fireQueued = true; });
+    window.addEventListener('keydown', e => { if (!this.keys[e.code] && e.code === 'Space') this.fireQueued = true; this.keys[e.code] = true; });
     window.addEventListener('keyup', e => { this.keys[e.code] = false; });
   }
   down(e) {
@@ -1171,18 +1247,19 @@ class Input {
     this.touched = true;
     const left = x < window.innerWidth / 2, isAim = this.aimRight ? !left : left, st = isAim ? this.aim : this.drive;
     if (st.active) return;
-    Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false });
+    Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() });
     try { this.el.setPointerCapture(e.pointerId); } catch (er) { }
   }
   move(e) {
     for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
       e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
-      const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 14) st.moved = true;
+      const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 12) st.moved = true;
       const R = 70; if (d > R) { st.ox = st.x - dx / d * R; st.oy = st.y - dy / d * R; }   // stick base follows the thumb
     }
   }
   up(e, cancel) {
-    if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel) this.fireQueued = true; }
+    // v3: fire = quick TAP with the aim (right) thumb; dragging never fires
+    if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel && !this.aim.moved && performance.now() - this.aim.t0 < 350) this.fireQueued = true; }
     if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
   }
   driveCmd() {
@@ -1190,8 +1267,12 @@ class Input {
     const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
   }
-  // direction = where the turret should point; distance from the stick centre = traverse speed (0.1 .. 1)
-  aimCmd() { if (!this.aim.active) return null; const dx = this.aim.x - this.aim.ox, dy = this.aim.y - this.aim.oy, d = Math.hypot(dx, dy); if (d < 12) return null; const u = clamp((d - 12) / 58, 0, 1); return { a: Math.atan2(-dy, dx), rate: 0.1 + 0.9 * Math.pow(u, 1.5) }; }
+  // v3: slide left/right turns the turret that way; further = faster; dead zone in the middle. Returns -1..1 (+ = counter-clockwise)
+  aimTurn() {
+    const k = this.keys; if (!this.aim.active) return (k.KeyJ ? 1 : 0) - (k.KeyL ? 1 : 0);
+    const dx = this.aim.x - this.aim.ox, DZ = 12; if (Math.abs(dx) < DZ) return 0;
+    const u = clamp((Math.abs(dx) - DZ) / 58, 0, 1); return -Math.sign(dx) * (0.06 + 0.94 * Math.pow(u, 1.6));
+  }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
   reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; }
 }
@@ -1212,6 +1293,7 @@ const App = {
     this.buildMenu();
     const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tank || 't34'); else this.show('menu');
     this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
+    this.checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkVersion(); });
     if (this.params.has('selftest')) setTimeout(() => this.selfTest(), 200);
   },
   // synthetic-touch test: right stick drives north, left stick aims east, release fires
@@ -1228,8 +1310,16 @@ const App = {
       setTimeout(() => { P('pointerup', 2, W * 0.75, H * 0.8 - 60); r.shotsFired = me.stats.shots - s0; r.gameTime = +g.time.toFixed(1); out.textContent = 'SELFTEST ' + JSON.stringify(r); }, 300);
     }, 50);
   },
+  // Safari/home-screen caching: ask the server which version is live; reload onto it (only when not mid-match)
+  checkVersion() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j || !j.v || j.v === VERSION) return; this.updateTo = j.v;
+      if (!this.game || this.game.over || document.getElementById('menu').classList.contains('hidden') === false) this.applyUpdate();
+    }).catch(() => { });
+  },
+  applyUpdate() { const v = this.updateTo; if (!v) return; const key = 'tk_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(v)); },
   measureSafe() { const d = document.getElementById('safe'); const cs = getComputedStyle(d); this.hud.safeTop = parseFloat(cs.paddingTop) || 0; this.hud.safeBot = parseFloat(cs.paddingBottom) || 0; this.inp.pauseRect.y = 4 + this.hud.safeTop; },
-  show(id) { for (const k of ['menu', 'end', 'pause']) document.getElementById(k).classList.toggle('hidden', k !== id); },
+  show(id) { for (const k of ['menu', 'end', 'pause']) document.getElementById(k).classList.toggle('hidden', k !== id); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); },
   buildMenu() {
     const el = document.getElementById('cards'); el.innerHTML = '';
     for (const k of TANK_KEYS) {
@@ -1301,13 +1391,10 @@ const App = {
     const c = me.ctrl, dc = this.inp.driveCmd();
     if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0;
     c.holdHeading = null;
-    const ac = this.inp.aimCmd(); this.hud.lock = null;
-    if (ac) {
-      let a = ac.a, best = null, bd = 7 * DEG; const tp = g.turretPos(me);
-      for (const e of g.tanks) { if (!e.alive || e.team === me.team || !g.visibleTo(me.team, e)) continue; const d = Math.hypot(e.x - tp.x, e.y - tp.y); if (d > CFG.shellRange) continue; const df = Math.abs(angNorm(Math.atan2(e.y - tp.y, e.x - tp.x) - a)); if (df < bd) { bd = df; best = e; } }
-      if (best) { a = Math.atan2(best.y - tp.y, best.x - tp.x); this.hud.lock = best; }
-      c.aimAngle = a; c.aimRate = ac.rate;
-    } else c.aimRate = 1;
+    // turret: rate control from the right thumb; slows down (sticky) while the barrel is over a spotted enemy
+    let rate = this.inp.aimTurn(); this.hud.lock = null; const tp = g.turretPos(me);
+    for (const e of g.tanks) { if (!e.alive || e.team === me.team || !g.visibleTo(me.team, e)) continue; const d = Math.hypot(e.x - tp.x, e.y - tp.y); if (d > CFG.shellRange) continue; const tol = Math.atan2(2.2, d) + 1 * DEG; if (Math.abs(angNorm(Math.atan2(e.y - tp.y, e.x - tp.x) - me.tur)) < tol) { this.hud.lock = e; rate *= 0.45; break; } }
+    c.turnRate = rate; c.aimAngle = null;
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
   },
 };
