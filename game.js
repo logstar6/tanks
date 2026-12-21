@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v9';
+const VERSION = 'v10';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -166,13 +166,19 @@ function buildMap() {
   S.zones.push(B(2, 50, 50, 60, { k: 'street' }));     // cross street
   S.zones.push(B(2, 76, 50, 90, { k: 'street' }));     // town square
   S.zones.push(B(60, 0, 72, 90, { k: 'road' }));
-  S.zones.push(B(86, 22, 131, 44, { k: 'wheat' }));
-  S.zones.push(B(86, 50, 106, 68, { k: 'plowed' }));
+  S.zones.push(B(87, 22, 131, 44, { k: 'wheat' }));
+  S.zones.push(B(87, 50, 106, 68, { k: 'plowed' }));
   S.zones.push(B(110, 50, 131, 68, { k: 'crops' }));
   S.zones.push(B(86, 70, 134, 90, { k: 'yard' }));
 
   const stone = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'stone', ht: 1.7 }));
   const fountain = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'fountain', ht: 1.0 }));
+  // v10 objects (all hard cover): sandbag nests, parked truck, abandoned tractor, hay cart, stone well
+  const sandbags = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'sandbags', ht: 1.3 }));
+  const truck = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'truck', ht: 2.8 }));
+  const tractor = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'tractor', ht: 2.4 }));
+  const cart = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'cart', ht: 2.6 }));
+  const well = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'well', ht: 1.3 }));
   // grove: n trees packed inside a radius (standing trees hide tanks like bushes; knocked-down crowns still do)
   const grove = (cx, cy, rad, n) => { const pts = []; for (let i = 0; i < 200 && pts.length < n; i++) { const a = rng() * 6.283, r = rad * Math.sqrt(rng()), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (pts.every(p => Math.hypot(p[0] - x, p[1] - y) > 3.4)) pts.push([x, y]); } for (const p of pts) tree(p[0], p[1]); };
   // v9: an isolated bush is a tank-sized clump (r 3.7 = 7.4 m across) so a parked tank fits completely inside it
@@ -188,48 +194,49 @@ function buildMap() {
   stone(17, 74.3, 21.5, 75.5);
   // block C (x34-50, y26-50): big house, low house, corner house; yard with wall + log pile
   H2(34.5, 26.5, 42, 40, 9, 4, 'pyr', 3); H2(42, 26.5, 49.5, 32, 6, 5, 'pyr', 0); H2(34.5, 40, 40, 49.5, 7, 0, 'flat', 4);
-  stone(45, 38.5, 49.5, 39.7); logs(42.5, 44, 44.1, 49);
+  stone(45, 38.5, 49.5, 39.7); truck(42.5, 42.5, 45.1, 49);                     // supply truck parked in the yard
   // block D (x34-50, y60-76): house, shop, clock tower
   H2(34.5, 60.5, 44, 70, 8, 2, 'pyr', 4); H2(44, 60.5, 49.5, 66, 5.5, 3, 'flat', 1); H2(34.5, 70, 39.5, 75.5, 13, 5, 'pyr', 2);
   stone(44.5, 71.5, 49.5, 72.7);
   // town square (y76-104 after mirroring): fountain in the middle, a wreck on the west side, low wall on the east
   // plaza across the main street: statue fountain + planters (blocks the long view down the street); wreck across the west lane
   fountain(25, 86.6, 31, 90); stone(16.5, 88.8, 23.5, 90); stone(32.5, 88.8, 36, 90); wreck(2.5, 84, 8.5, 87); stone(41, 82, 47, 83.2);
-  logs(36, 23.8, 42, 25.4); logs(12, 23.8, 18, 25.4);                            // log piles at the town's south edge
+  sandbags(22.5, 77, 26, 78.4);                                                   // sandbag nest at the street mouth, watching the plaza
 
-  // ---- spawn side ----
-  rock(40, 13, 44, 16.5); rock(44, 11, 48, 14.5); rock(46, 15, 49, 18.5);
-  rock(104, 10, 108, 13); rock(106, 13, 110, 16); rock(110, 10, 113, 12.5);
-  grove(6, 15, 5, 5); grove(86, 14, 5, 5); stone(25, 17, 32, 18.2);
+  // ---- v10 layout: every object has a job ----
+  // SPAWN PASTURES - staging + overwatch: a wood on each flank (bushes on its edge to hide in), a rocky knoll to shoot from
+  grove(7, 14, 5.5, 6); clump(14.5, 19.5);
+  grove(88, 12, 5.5, 6); clump(95, 15.5);
+  rock(40, 13, 44, 16.5); rock(44, 11, 48, 14.5); rock(46, 15, 49, 18.5);          // knoll west of the road
+  rock(104, 10, 108, 13); rock(106, 13, 110, 16); rock(110, 10, 113, 12.5);       // knoll in the east pasture
+  stone(25, 17, 32, 18.2);                                                          // old wall at the town gate
 
-  // ---- road band: short cover pieces, staggered, wide gaps ----
-  rock(52, 30, 55.5, 33.5); clump(55.5, 44); logs(52, 63, 53.6, 68); rock(59, 70, 62.5, 73.5); grove(55, 83, 3, 3);   // west roadside
-  wreck(64.5, 36, 67.5, 42); logs(63.5, 88.4, 68.5, 90); stone(49.5, 88.8, 55.5, 90); rock(70.5, 74, 73.5, 77);                                                         // in the road (+ barricade at the crossroads)
-  rock(75, 22, 78.5, 25.5); clump(78.5, 35); logs(74.5, 48, 76.1, 53); rock(77, 62, 80.5, 65.5); grove(78, 77, 4, 4); rock(76.5, 87.5, 80, 90); clump(80, 84);   // east roadside
+  // ROAD - the fast flank: verge trees hide you but don't stop shells; the burned-out tank is the one hard stop;
+  // the crossroads is the contested middle (sandbag roadblock, boulder with a bush, end of the plaza wall)
+  for (const y of [27, 34, 41, 63, 70, 77]) { tree(57.5, y); tree(74.5, y + 3); }
+  wreck(64.5, 36, 67.5, 42);
+  sandbags(63.5, 88.6, 68.5, 90);
+  stone(49.5, 88.8, 55.5, 90);
+  rock(76.5, 87.5, 80, 90); clump(80.5, 84.5);
 
-  // ---- farm ----
-  for (let y = 22; y < 44; y += 4) fence(84.8, y, 85.2, y + 4);
-  for (let x = 86; x < 130; x += 4) { if (x > 98 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }
-  // wheat field
-  rock(97, 30, 101, 33.5); rock(100, 33.5, 103.5, 37); wreck(111, 31, 117, 34); grove(125, 29, 4.5, 5); rock(128.5, 39, 132, 42.5);
-  clump(90, 36); clump(119, 40.5);
-  for (let i = 0; i < 5; i++) hay(88 + rng() * 6, 24 + rng() * 6);
-  for (let i = 0; i < 3; i++) hay(106 + rng() * 6, 24 + rng() * 4);
-  stone(114, 46, 122, 47.2);
-  // plowed field
-  stone(86.5, 61, 92, 62.2); logs(95, 54, 99, 55.6); clump(90.5, 55);
-  hedge(108, 53, 108, 59.4, 3, 2.2);                                                // short hedge between the fields
-  // crops
-  logs(114, 61.6, 120, 63.2); rock(126, 54, 129.5, 57.5); rock(128, 57.5, 131.5, 61); clump(115.5, 55.5);
-  // barn yard
+  // FIELDS - long-range sniping. Hedgerows on the field borders = lines to hide in while spotting;
+  // stone walls with gates between the fields = hard cover; one strongpoint in each field (field barn, tractor, hay cart)
+  hedge(84, 24, 84, 43, 7, 2.2);                                                    // hedgerow, road side of the wheat
+  hedge(84, 51, 84, 66, 6, 2.2);                                                    // hedgerow, road side of the plowed field
+  for (let x = 87; x < 130; x += 4) { if (x > 98 && x < 108) continue; fence(x, 20.8, x + 4, 21.2); }   // pasture fence (gate x99-108)
+  stone(87, 46.4, 97, 47.6); stone(109, 46.4, 121, 47.6);                          // field wall, gates at x97-109 and x121-131
+  hedge(108, 51, 108, 67, 6, 1.9);                                                  // hedgerow between plowed + crops
+  for (const x of [92, 99, 120]) hay(x, 27); for (const x of [95, 102, 117, 124]) hay(x, 39);   // harvested rows of round bales
+  wall(106, 29, 111, 35, 'shed');                                                   // wheat: field barn
+  tractor(95, 57, 99.2, 59.6);                                                      // plowed: tractor abandoned mid-furrow
+  cart(118, 57.4, 123, 59.8);                                                       // crops: hay cart
+
+  // BARN YARD - close-range strongpoint between the fields: barn + silo, shed with its woodpile, a well, yard walls
   bld(108, 72, 120, 82, 7, '#a8432f', 'pyr', '#5a3a2a');   // barn
   bld(120.5, 75, 124.5, 79, 12, '#cfc8b8', 'flat', '#8d8577');  // silo (against the barn)
-  wall(95, 74, 100, 80, 'shed'); logs(86, 84, 91, 85.6);
-  grove(90, 77, 3, 3);
-  stone(98.5, 88.8, 103, 90); rock(127.5, 88, 131.5, 90); clump(105, 85.5); clump(123, 86); clump(130.5, 70.5, 3.4);
-
-  // v9: extra clumps on the corners of hard cover (outside the town)
-  clump(58.5, 36.5); clump(105.5, 39.5); clump(125.5, 49.5); clump(51.5, 21); clump(116, 18.5); clump(83, 59.5); clump(73.5, 29); clump(95, 65);
+  wall(95, 74, 100, 80, 'shed'); logs(89, 74.2, 93.8, 75.8); logs(89, 77.2, 93.8, 78.8);   // shed + woodpile
+  // shared by both halves (placed once on the centre line, not mirrored): the yard well and a parked hay cart
+  const centre = [B(99.5, 88.5, 102.5, 91.5, { k: 'well', ht: 1.3 }), B(128.8, 87.5, 131.2, 92.5, { k: 'cart', ht: 2.6 })];
 
   // mirror
   const M = { W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
@@ -238,6 +245,7 @@ function buildMap() {
   for (const k of ['solids', 'walls', 'crush', 'zones']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
   for (const b of S.bushes) { M.bushes.push(b); if (Math.abs(b.y - H / 2) > 0.5) M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
   for (const o of M.crush) { o.crushed = false; if (o.k !== 'fence') { delete o.x0; delete o.y0; delete o.x1; delete o.y1; } }
+  for (const o of centre) M.solids.push(o);
   M.walls.forEach((w, i) => { w.id = i; });
   M.crush.forEach((c, i) => { c.id = i; });
   const sp = [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9]];
@@ -1113,6 +1121,8 @@ class Renderer {
         const bar = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, L * 0.5, 6), this.mat(0x24211f))); bar.rotation.z = Math.PI / 2 - 0.25; bar.position.set(L * 0.28, 1.7, 0.5); g.add(bar);
         const rust = new THREE.Mesh(box, this.mat(0x6b3b22)); rust.scale.set(L * 0.3, 0.05, D * 0.3); rust.position.set(L * 0.22, 1.6, -0.2); g.add(rust);
         s.add(g);
+      } else if (b.k === 'sandbags' || b.k === 'truck' || b.k === 'tractor' || b.k === 'cart' || b.k === 'well') {
+        s.add(this.propMesh(b, w, h, cx, cy, box, sh));
       } else if (b.k === 'fountain') {
         const mesh = sh(new THREE.Mesh(box, this.mat(0xb7b2a6))); mesh.scale.set(w, 1.0, h); mesh.position.set(cx, 0.5, -cy); s.add(mesh);
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
@@ -1162,6 +1172,44 @@ class Renderer {
       im.setMatrixAt(i, dmy.matrix); col.setHSL(0.25 + rng() * 0.07, 0.5, 0.26 + rng() * 0.08); im.setColorAt(i, col); i++;
     }
     im.castShadow = true; im.receiveShadow = true; s.add(im);
+  }
+  // v10 props. Each is built along its long axis (local x) then rotated to fit the box.
+  propMesh(b, w, h, cx, cy, box, sh) {
+    const along = w >= h, L = along ? w : h, D = along ? h : w, g = new THREE.Group(); g.position.set(cx, 0, -cy); if (!along) g.rotation.y = Math.PI / 2;
+    const part = (col, sx, sy, sz, x, y, z, geo) => { const o = sh(new THREE.Mesh(geo || box, this.mat(col))); o.scale.set(sx, sy, sz); o.position.set(x, y, z); g.add(o); return o; };
+    const wheel = (r, wd, x, z, col) => { const o = sh(new THREE.Mesh(new THREE.CylinderGeometry(r, r, wd, 12), this.mat(col || 0x222222))); o.rotation.x = Math.PI / 2; o.position.set(x, r, z); g.add(o); return o; };
+    if (b.k === 'sandbags') {
+      // two staggered courses of bags
+      const n = Math.max(2, Math.round(L / 1.1)), bl = L / n;
+      for (let row = 0; row < 2; row++) for (let i = 0; i < n - row; i++) { const o = part(row ? 0xbfae86 : 0xb3a27a, bl * 0.95, 0.6, D * 0.9, -L / 2 + bl * (i + 0.5 + row * 0.5), 0.3 + row * 0.58, 0, new THREE.BoxGeometry(1, 1, 1, 1, 1, 1)); o.rotation.y = (i % 2 ? 0.04 : -0.04); }
+    } else if (b.k === 'truck') {
+      part(0x56603a, L * 0.3, 1.7, D * 0.92, L * 0.32, 1.35, 0);                    // cab
+      part(0x3b4228, L * 0.06, 0.6, D * 0.8, L * 0.49, 0.95, 0);                    // grille/bumper
+      part(0x4a5232, L * 0.66, 0.35, D, -L * 0.15, 0.95, 0);                          // bed
+      const tarp = sh(new THREE.Mesh(new THREE.CylinderGeometry(D * 0.5, D * 0.5, L * 0.62, 10, 1, false, 0, Math.PI), this.mat(0x6f7550, { flatShading: true }))); tarp.rotation.z = Math.PI / 2; tarp.rotation.y = 0; tarp.position.set(-L * 0.15, 1.15, 0); tarp.rotation.x = -Math.PI / 2; g.add(tarp);
+      for (const x of [L * 0.32, -L * 0.05, -L * 0.33]) for (const z of [-D * 0.45, D * 0.45]) wheel(0.48, 0.35, x, z);
+    } else if (b.k === 'tractor') {
+      part(0xb5382c, L * 0.5, 0.9, D * 0.42, L * 0.12, 1.15, 0);                    // engine hood
+      part(0x8f2a20, L * 0.22, 0.5, D * 0.6, -L * 0.22, 1.0, 0);                    // seat housing
+      part(0x2b2b2b, 0.12, 0.9, 0.12, L * 0.28, 1.95, D * 0.08, new THREE.CylinderGeometry(0.5, 0.5, 1, 6));   // exhaust
+      part(0x333333, 0.5, 0.12, 0.5, -L * 0.25, 1.35, 0);                            // seat
+      for (const z of [-D * 0.4, D * 0.4]) { wheel(0.95, 0.55, -L * 0.25, z, 0x1c1c1c); wheel(0.5, 0.35, L * 0.32, z, 0x1c1c1c); }
+      for (const z of [-D * 0.4, D * 0.4]) { const hub = wheel(0.4, 0.58, -L * 0.25, z, 0xc8a12a); hub.position.y = 0.95; }
+    } else if (b.k === 'cart') {
+      part(0x7a5532, L * 0.78, 0.25, D * 0.95, -L * 0.06, 0.95, 0);                  // bed
+      for (const z of [-D * 0.45, D * 0.45]) part(0x6a4628, L * 0.78, 0.45, 0.12, -L * 0.06, 1.25, z);   // side boards
+      part(0xd9b65a, L * 0.74, 1.2, D * 0.9, -L * 0.06, 1.75, 0);                    // hay load
+      part(0xe3c46c, L * 0.6, 0.35, D * 0.7, -L * 0.06, 2.45, 0);                    // heaped top
+      for (const z of [-0.35, 0.35]) part(0x6a4628, L * 0.3, 0.1, 0.1, L * 0.45, 0.8, z);   // shafts
+      for (const z of [-D * 0.5, D * 0.5]) wheel(0.75, 0.15, -L * 0.1, z, 0x5a3c22);
+    } else if (b.k === 'well') {
+      const ring = sh(new THREE.Mesh(new THREE.CylinderGeometry(D * 0.46, D * 0.5, 1.1, 14), this.mat(0x9a948a, { flatShading: true }))); ring.position.y = 0.55; g.add(ring);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(D * 0.36, 14), this.mat(0x2f4f63)); water.rotation.x = -Math.PI / 2; water.position.y = 1.0; g.add(water);
+      for (const z of [-D * 0.42, D * 0.42]) part(0x6a4628, 0.18, 1.9, 0.18, 0, 1.6, z);
+      part(0x6a4628, 0.12, 0.12, D * 0.9, 0, 2.4, 0);                                // windlass beam
+      const roof = sh(new THREE.Mesh(new THREE.ConeGeometry(D * 0.62, 0.9, 4), this.mat(0x5a3a2a, { flatShading: true }))); roof.rotation.y = Math.PI / 4; roof.position.y = 2.95; g.add(roof);
+    }
+    return g;
   }
   buildTanks() {
     this.tankObjs = []; const ai = [0, 0];
