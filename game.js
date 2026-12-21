@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -154,6 +154,10 @@ function buildMap() {
   const bld = (x0, y0, x1, y1, ht, col, roof, rcol) => S.solids.push(B(x0, y0, x1, y1, { k: 'building', ht: ht, col: col, roof: roof, rcol: rcol }));
   const rock = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'rock', ht: 2.2 + rng() * 1.2 }));
   const pick = a => a[(rng() * a.length) | 0];
+  // v8 objects: log piles + burned-out tank wrecks (solid hard cover), hedges = rows of bushes
+  const logs = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'logs', ht: 1.5 }));
+  const wreck = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'wreck', ht: 2.2, rot: (rng() - 0.5) * 1.2 }));
+  const hedge = (x0, y0, x1, y1, n, r) => { for (let i = 0; i < n; i++) { const k = n === 1 ? 0.5 : i / (n - 1); bush(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, r || 1.9); } };
 
   // ground
   S.zones.push(B(2, 26, 54, 90, { k: 'city' }));
@@ -170,30 +174,36 @@ function buildMap() {
   // grove: n trees packed inside a radius (trees hide tanks like bushes while standing)
   const grove = (cx, cy, rad, n) => { const pts = []; for (let i = 0; i < 200 && pts.length < n; i++) { const a = rng() * 6.283, r = rad * Math.sqrt(rng()), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (pts.every(p => Math.hypot(p[0] - x, p[1] - y) > 3.4)) pts.push([x, y]); } for (const p of pts) tree(p[0], p[1]); };
 
-  // ---- town: 4 blocks; each split into two lots: building, or yard with crate stacks ----
+  // ---- town: 4 blocks; each split into two lots: building, or yard with a low wall + log pile / wreck ----
   const blocks = [[6, 28, 22, 48], [34, 28, 52, 48], [6, 58, 22, 80], [34, 58, 52, 80]];
   blocks.forEach((bl, bi) => {
     const [bx0, by0, bx1, by1] = bl, my = (by0 + by1) / 2;
     [[by0, my], [my, by1]].forEach(([ly0, ly1], li) => {
       if ((bi + li) % 3 !== 1) bld(bx0 + 0.4, ly0 + 0.4, bx1 - 0.4, ly1 - 0.4, 5 + rng() * 5, pick(BCOL), rng() < 0.55 ? 'pyr' : 'flat', pick(RCOL));
-      else { const sy = li === 0 ? ly0 + 0.4 : ly1 - 1.4; wall(bx0 + 1.5, sy, bx1 - 1.5, sy + 1.0, 'wall'); wall(bx0 + 2, (ly0 + ly1) / 2 - 1, bx0 + 5, (ly0 + ly1) / 2 + 1.5, 'wall'); }
+      else { const sy = li === 0 ? ly0 + 0.4 : ly1 - 1.6; stone(bx0 + 1.5, sy, bx1 - 1.5, sy + 1.2); const my2 = (ly0 + ly1) / 2; logs(bx0 + 2, my2 - 0.8, bx0 + 7, my2 + 0.8); }
     });
   });
-  wall(36, 24.5, 44, 25.5, 'wall'); wall(10, 24.5, 18, 25.5, 'wall');
-  wall(23, 50, 25.5, 52.5, 'wall'); wall(30.5, 82, 33, 84.5, 'wall');          // crate stacks on street corners
+  logs(36, 24.2, 42, 25.8); logs(10, 24.2, 16, 25.8);
+  wreck(23, 49, 26, 55); stone(30, 82, 33.5, 83.2);                              // burned-out wreck in the street
   stone(2.5, 84, 9, 85.2); stone(47, 84, 53.5, 85.2);                             // low stone walls at the square
 
   // ---- spawn side: rock clusters, groves, walls ----
   rock(40, 14, 44, 17); rock(44, 12, 48, 15); rock(46, 16, 49, 19);
   rock(104, 10, 108, 13); rock(106, 13, 110, 16); rock(110, 10, 113, 12.5);
   grove(6, 16, 5, 5); grove(86, 16, 5, 5);
-  stone(24, 17, 34, 18.2); wall(60, 18, 64, 20.5, 'wall');
+  stone(24, 17, 34, 18.2); wreck(66, 22, 69, 28);
 
   // ---- centre corridor ----
   rock(74, 30, 78, 33); rock(77, 33, 80, 36);
   rock(55.5, 62, 59, 66); rock(58, 66, 61, 69);
   stone(56.8, 38, 58, 46); stone(74, 60, 75.2, 68);
-  wall(62, 56, 70, 57, 'wall'); wall(65, 74, 69, 76.5, 'wall');
+  wreck(61, 55, 67, 58); logs(65, 74, 69.5, 75.6);
+  // v8 cover corridors so tanks can hop between cover while travelling
+  // east of the road (x 74-82)
+  rock(76, 20, 79, 23); bush(80.6, 23.8, 1.9); logs(75, 40, 76.6, 46); bush(77.4, 46.8, 1.8);
+  rock(76, 54, 79, 57); bush(80.6, 57.6, 1.9); rock(78, 70, 81, 73); bush(76.8, 74.6, 1.8); rock(75, 80, 78, 83); rock(76.5, 83, 79, 85.5);
+  // west of the road (x 54-60)
+  rock(55.5, 24, 58.5, 27); bush(59.6, 28.4, 1.8); logs(56.6, 29.5, 58.2, 35); bush(55.4, 36, 1.8);   // street mouth y48-58 stays open
   grove(79, 49, 4.5, 5); grove(57.5, 79, 3.5, 3);
 
   // ---- farm ----
@@ -204,11 +214,13 @@ function buildMap() {
   grove(125, 29, 5, 6);
   for (let i = 0; i < 5; i++) hay(88 + rng() * 8, 25 + rng() * 16);
   for (let i = 0; i < 3; i++) hay(110 + rng() * 10, 25 + rng() * 14);
-  stone(84, 60, 90, 61.2); wall(116, 62, 122, 63, 'wall'); wall(92, 52, 95, 55, 'wall');
+  stone(84, 60, 90, 61.2); logs(116, 61.6, 122, 63.2); logs(92, 52, 96, 53.6);
+  hedge(108, 51, 108, 67, 5, 1.8);                                                // hedgerow between plowed + crops
+  logs(112, 31.5, 117, 33.1); bush(118.6, 32.4, 1.8); bush(89.5, 36.5, 1.8); rock(129, 38, 132, 41); bush(131.4, 43.6, 1.8);
   rock(126, 56, 130, 59); rock(128, 59, 131, 62);
   bld(108, 72, 120, 82, 7, '#a8432f', 'pyr', '#5a3a2a');   // barn
   bld(124, 74, 128, 78, 12, '#cfc8b8', 'flat', '#8d8577');  // silo
-  wall(98, 74, 103, 80, 'shed'); wall(90, 78, 94, 79.2, 'wall');
+  wall(98, 74, 103, 80, 'shed'); logs(89.5, 77.6, 94.5, 79.2);
   grove(89, 86, 3.5, 4);
 
   // ---- bushes: only a few clumps, on the corners of hard cover ----
@@ -510,18 +522,22 @@ class Game {
     if (tank) { const pc = this.penChanceAt(t, tank, out.x, out.y, dx, dy, rr, out.dist); out.p = pc.p; out.face = pc.face; }
     return out;
   }
-  // v6 auto-aim helper: among points on the target's hull that the shooter can actually see,
-  // pick the one with the best pen chance (prefers the centre on ties). Returns null if none visible.
+  // auto-aim helper (v8): sample a 9x5 grid over the whole hull (edges + corners included); among points the shooter
+  // can actually see, pick the best pen chance, preferring points whose neighbours are also exposed (so spread doesn't
+  // clip the wall). Returns null if no part of the hull can be hit. fx/fy = hull-local fractions.
   softSpot(me, e) {
-    const tp = this.turretPos(me), c = Math.cos(e.h), s = Math.sin(e.h), hl = e.d.len / 2, hw = e.d.wid / 2; let best = null, bs = -1;
-    for (const fx of [-0.8, -0.4, 0, 0.4, 0.8]) for (const fy of [-0.75, 0, 0.75]) {
-      const px = e.x + c * hl * fx - s * hw * fy, py = e.y + s * hl * fx + c * hw * fy;
-      if (!this.losClear(tp.x, tp.y, px, py)) continue;
+    const tp = this.turretPos(me), c = Math.cos(e.h), s = Math.sin(e.h), hl = e.d.len / 2, hw = e.d.wid / 2;
+    const FX = [-0.97, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.97], FY = [-0.92, -0.46, 0, 0.46, 0.92], vis = [], P = [];
+    for (let i = 0; i < FX.length; i++) { vis.push([]); P.push([]); for (let j = 0; j < FY.length; j++) { const px = e.x + c * hl * FX[i] - s * hw * FY[j], py = e.y + s * hl * FX[i] + c * hw * FY[j]; P[i].push([px, py]); vis[i].push(this.losClear(tp.x, tp.y, px, py)); } }
+    let best = null, bs = -1;
+    for (let i = 0; i < FX.length; i++) for (let j = 0; j < FY.length; j++) {
+      if (!vis[i][j]) continue; const px = P[i][j][0], py = P[i][j][1];
       const d = Math.hypot(px - tp.x, py - tp.y) || 1, dx = (px - tp.x) / d, dy = (py - tp.y) / d;
       const r = segObb(tp.x, tp.y, tp.x + dx * (d + 8), tp.y + dy * (d + 8), e.x, e.y, e.h, hl, hw); if (!r) continue;
       const hx = tp.x + dx * (d + 8) * r.t, hy = tp.y + dy * (d + 8) * r.t;
-      const sc = this.penChanceAt(me, e, hx, hy, dx, dy, r, d).p - 0.03 * (Math.abs(fx) + Math.abs(fy));
-      if (sc > bs) { bs = sc; best = { x: px, y: py, ox: px - e.x, oy: py - e.y }; }
+      let nb = 0; for (const [a, b2] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (vis[a] && vis[a][b2]) nb++;
+      const sc = this.penChanceAt(me, e, hx, hy, dx, dy, r, d).p + 0.06 * nb - 0.02 * (Math.abs(FX[i]) + Math.abs(FY[j]));
+      if (sc > bs) { bs = sc; best = { x: px, y: py, ox: px - e.x, oy: py - e.y, fx: FX[i], fy: FY[j] }; }
     }
     return best;
   }
@@ -925,8 +941,8 @@ class Renderer {
       const b = new THREE.Mesh(box, this.mat(BC[(rng() * 4) | 0])); b.scale.set(w, ht, h); b.position.set(cx, ht / 2, -cy); b.castShadow = b.receiveShadow = true; s.add(b);
       const r = new THREE.Mesh(roofG, this.mat(RC[(rng() * 3) | 0], { flatShading: true })); const rh = Math.min(w, h) * 0.38; r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, ht + rh / 2, -cy); r.castShadow = true; s.add(r);
     }
-    const hayG = new THREE.CylinderGeometry(1.2, 1.2, 1.4, 14);
-    for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 0.7, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
+    const hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 1.1, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
   }
   buildStatic() {
     this.fadeB = [];
@@ -946,12 +962,28 @@ class Renderer {
         const cap = sh(new THREE.Mesh(box, this.mat(0x75706a))); cap.scale.set(w + 0.25, 0.25, h + 0.25); cap.position.set(cx, b.ht, -cy); s.add(cap);
       } else if (b.k === 'rock') {
         const mesh = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), this.mat(0x8c8a84, { flatShading: true }))); mesh.scale.set(w / 1.6, b.ht / 1.5, h / 1.6); mesh.position.set(cx, b.ht * 0.38, -cy); mesh.rotation.y = cx; s.add(mesh);
+      } else if (b.k === 'logs') {
+        // stacked log pile: 3 logs below, 2 on top, lying along the long axis
+        const along = w >= h, L = along ? w : h, D = along ? h : w, rr = D / 6, g = new THREE.Group(); g.position.set(cx, 0, -cy); if (!along) g.rotation.y = Math.PI / 2;
+        const lg = new THREE.CylinderGeometry(rr * 1.45, rr * 1.45, L, 9); lg.rotateZ(Math.PI / 2); const lm = this.mat(0x8a5a32), em = this.mat(0xd2a878);
+        const pos = [[-2, 1], [0, 1], [2, 1], [-1, 2.7], [1, 2.7]];
+        for (const [px, py] of pos) { const lo = sh(new THREE.Mesh(lg, lm)); lo.position.set(0, py * rr * 1.4, px * rr * 1.45); g.add(lo); for (const sd of [-1, 1]) { const cap = new THREE.Mesh(new THREE.CircleGeometry(rr * 1.2, 9), em); cap.position.set(sd * (L / 2 + 0.01), py * rr * 1.4, px * rr * 1.45); cap.rotation.y = sd * Math.PI / 2; g.add(cap); } }
+        s.add(g);
+      } else if (b.k === 'wreck') {
+        // burned-out tank hulk: charred hull, track blocks, knocked-askew turret, drooping barrel
+        const along = w >= h, L = along ? w : h, D = along ? h : w, g = new THREE.Group(); g.position.set(cx, 0, -cy); g.rotation.y = (along ? 0 : Math.PI / 2) + (b.rot || 0) * 0.15;
+        const hull = sh(new THREE.Mesh(box, this.mat(0x3a3530, { flatShading: true }))); hull.scale.set(L * 0.92, 1.25, D * 0.72); hull.position.y = 0.95; hull.rotation.z = 0.06; g.add(hull);
+        for (const sd of [-1, 1]) { const tr = sh(new THREE.Mesh(box, this.mat(0x1f1d1b))); tr.scale.set(L * 0.98, 0.9, D * 0.16); tr.position.set(0, 0.45, sd * D * 0.42); g.add(tr); }
+        const tur = sh(new THREE.Mesh(box, this.mat(0x2e2a27, { flatShading: true }))); tur.scale.set(L * 0.38, 0.8, D * 0.55); tur.position.set(-L * 0.05, 1.95, 0.1); tur.rotation.set(0.12, 0.7 + (b.rot || 0), 0.08); g.add(tur);
+        const bar = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, L * 0.5, 6), this.mat(0x24211f))); bar.rotation.z = Math.PI / 2 - 0.25; bar.position.set(L * 0.28, 1.7, 0.5); g.add(bar);
+        const rust = new THREE.Mesh(box, this.mat(0x6b3b22)); rust.scale.set(L * 0.3, 0.05, D * 0.3); rust.position.set(L * 0.22, 1.6, -0.2); g.add(rust);
+        s.add(g);
       } else if (b.k === 'fountain') {
         const mesh = sh(new THREE.Mesh(box, this.mat(0xb7b2a6))); mesh.scale.set(w, 1.0, h); mesh.position.set(cx, 0.5, -cy); s.add(mesh);
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
       }
     }
-    // v7: olive military crate stacks and wooden sheds - hard cover, can't be shot through or destroyed
+    // wooden sheds - hard cover, can't be shot through or destroyed (v8: crate stacks removed)
     for (const w of m.walls) {
       const ww = w.x1 - w.x0, hh = w.y1 - w.y0, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
       const g = new THREE.Group(); g.position.set(cx, 0, -cy);
@@ -971,12 +1003,12 @@ class Renderer {
       }
       w.mesh = g; w.mat = mat; s.add(g);
     }
-    // v7: hay = upright ROUND bales (crushable, shells pass through) so they can't be mistaken for crate stacks
-    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.2, 1.2, 1.4, 14), hayTopG = new THREE.CylinderGeometry(0.75, 0.75, 0.06, 14), hayTopM = this.mat(0xeed58f);
+    // round hay bales lying on their side (crushable; shells pass through)
+    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 12); hayG.rotateZ(Math.PI / 2);
     for (const c of m.crush) {
       let o;
       if (c.k === 'tree') { o = new THREE.Group(); const tr = sh(new THREE.Mesh(trunkG, this.mat(0x6b4a2f))); tr.position.y = 1.5; const cr = sh(new THREE.Mesh(crownG, this.mat(0x3f7a35, { flatShading: true }))); cr.position.y = 4.3; cr.scale.set(1, 1.2, 1); o.add(tr, cr); o.position.set(c.x, 0, -c.y); }
-      else if (c.k === 'hay') { o = new THREE.Group(); const hb = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); hb.position.y = 0.7; const tp = new THREE.Mesh(hayTopG, hayTopM); tp.position.y = 1.42; o.add(hb, tp); o.position.set(c.x, 0, -c.y); }
+      else if (c.k === 'hay') { o = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); o.position.set(c.x, 1.1, -c.y); }
       else { o = sh(new THREE.Mesh(box, this.mat(0x9a7448))); const w = Math.max(0.25, c.x1 - c.x0), h = Math.max(0.25, c.y1 - c.y0); o.scale.set(w, 1.1, h); o.position.set(c.x, 0.55, -c.y); }
       o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; s.add(o);
     }
@@ -1091,7 +1123,7 @@ class Renderer {
     for (const a of this.anims) {
       a.t = Math.min(1, a.t + dt / 0.5); const c = a.c, o = c.mesh, k = 1 - (1 - a.t) * (1 - a.t);
       if (c.k === 'tree') { const dx = Math.cos(c.fallA), dz = -Math.sin(c.fallA); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx).normalize(), k * 1.45); const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.spin); o.quaternion.copy(q).multiply(q2); }
-      else if (c.k === 'hay') o.scale.set(1 + 0.3 * k, 1 - 0.7 * k, 1 + 0.3 * k);
+      else if (c.k === 'hay') { o.scale.set(1, 1 - 0.6 * k, 1 + 0.3 * k); o.position.y = 1.1 - 0.65 * k; }
       else { o.scale.y = 1.1 * (1 - 0.85 * k); o.position.y = 0.55 * (1 - 0.85 * k); o.rotation.z = 0.25 * k; }
     }
     this.anims = this.anims.filter(a => a.t < 1);
@@ -1168,7 +1200,8 @@ class Hud {
       this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
       // v7: other targetable enemies get faint white brackets - tap one to switch to it
       if (this.lock && this.lock !== t && this.targets && this.targets.includes(t)) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; const q = R.project(t.x, t.y, 1.2), s = 18; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 6); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 6, q.y + sy * s * 0.8); } c.stroke(); }
-      if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
+      if (this.lock === t && !this.lockShot) this.text(c, 'NO SHOT', p.x, p.y - 17, '#c8c8c8', '800 10px system-ui,sans-serif');
+      if (this.lock === t) { c.strokeStyle = this.lockShot ? '#ffd23f' : 'rgba(200,200,200,0.85)'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
     if (me.alive && opt.goal) { // destination + route
       const pts = [R.project(me.x, me.y, 0.1)]; if (opt.path) for (let i = opt.pathI || 0; i < opt.path.length; i++) pts.push(R.project(opt.path[i].x, opt.path[i].y, 0.1));
@@ -1207,10 +1240,15 @@ class Hud {
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
     if (!inp.touched && g.time < 14 && me.alive) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
-      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle (bottom right): tap = fire.  Tap an enemy tank to target it', W / 2, y + 18, '#ffffff', f2); }
-      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap an enemy tank to target it', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
+      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle: tap = fire.  Tap a tank or \u21C4 to switch target', W / 2, y + 18, '#ffffff', f2); }
+      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap a tank or \u21C4 to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
     }
     if (inp.mode === 'tap' && me.alive) { const z = inp.fireZone(); c.fillStyle = 'rgba(255,190,60,0.13)'; c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); c.stroke(); this.text(c, 'FIRE', z.x, z.y + 5, 'rgba(255,214,130,0.9)', '800 15px system-ui,sans-serif'); if (this.nTargets > 1) this.text(c, '\u25C0 swipe \u25B6', z.x, z.y + 22, 'rgba(255,214,130,0.8)', '700 10px system-ui,sans-serif'); }
+    if (inp.showSwitch) { // v8: SWITCH TARGET button above the usual aim-thumb spot
+      const b = inp.switchBtn(), fl = inp.switchFlash && performance.now() - inp.switchFlash < 200;
+      c.fillStyle = fl ? 'rgba(255,210,63,0.55)' : 'rgba(20,20,20,0.45)'; c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();
+      this.text(c, '\u21C4', b.x, b.y + 3, '#ffd23f', '900 20px system-ui,sans-serif'); this.text(c, 'TARGET', b.x, b.y + 15, '#ffd23f', '800 8px system-ui,sans-serif');
+    }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
   }
   drawAim(c, R, me, inp, opt) {
@@ -1237,7 +1275,7 @@ class Hud {
     this.text(c, 'DMG ' + me.stats.dmg, 10, st + 58, '#ffe066', '800 12px system-ui,sans-serif', 'left');
   }
   drawMinimap(c, me, st) {
-    const g = this.game, m = g.map, mw = Math.round(Math.min(92, this.w * 0.24)), mh = Math.round(mw * m.H / m.W), x0 = this.w - mw - 8, y0 = st + 8, sx = mw / m.W;
+    const g = this.game, m = g.map, mw = Math.round(Math.min(74, this.w * 0.19)), mh = Math.round(mw * m.H / m.W), x0 = this.w - mw, y0 = st, sx = mw / m.W;
     if (!this.mini || this.mini.w !== mw) {
       const cv = document.createElement('canvas'), k = 2; cv.width = mw * k; cv.height = mh * k; const q = cv.getContext('2d'); q.scale(k * sx, k * sx);
       q.fillStyle = '#7d9a5a'; q.fillRect(0, 0, m.W, m.H);
@@ -1295,12 +1333,12 @@ class Hud {
   }
   drawSticks(c, inp) {
     const a = inp.aim;
-    if (a.active) { // horizontal slider with dead zone
-      const dx = clamp(a.x - a.ox, -70, 70), y = a.oy;
-      c.fillStyle = 'rgba(255,190,60,0.14)'; this.rr(c, a.ox - 74, y - 14, 148, 28, 14); c.fill(); c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(a.ox - 12, y - 12, 24, 24);
-      c.fillStyle = 'rgba(255,190,60,0.8)'; c.beginPath(); c.arc(a.ox + dx, y, 16, 0, 7); c.fill();
-      this.text(c, inp.autoAim ? 'tap = FIRE   (tap a tank to switch)' : '\u25C0 turn turret \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
+    if (a.active && !inp.autoAim) { // v8: turret joystick with dead zone (no targets)
+      const dx = a.x - a.ox, dy = a.y - a.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
+      c.fillStyle = 'rgba(255,190,60,0.10)'; c.strokeStyle = 'rgba(255,190,60,0.5)'; c.lineWidth = 2; c.beginPath(); c.arc(a.ox, a.oy, R, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,0.16)'; c.beginPath(); c.arc(a.ox, a.oy, 14, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,190,60,0.85)'; c.beginPath(); c.arc(a.ox + dx * k, a.oy + dy * k, 17, 0, 7); c.fill();
+      this.text(c, 'aim turret \u00B7 tap = FIRE', a.ox, a.oy + R + 18, '#ffd27a', '700 11px system-ui,sans-serif');
     }
     for (const [st, isAim] of [[inp.drive, false]]) {
       if (!st.active) continue; const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
@@ -1319,6 +1357,8 @@ class Input {
     this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.aimRight = localStorage.getItem('tk_aimside') !== 'left';   // v2 default: drive left, aim right
     this.fireQueued = false; this.keys = {}; this.swipes = []; this.autoAim = false;
     this.mode = localStorage.getItem('tk_drive') || 'point';   // 'point' | 'tank' | 'tap'
+    try { this.thumb = JSON.parse(localStorage.getItem('tk_thumb') || 'null'); } catch (er) { this.thumb = null; }   // where the aim thumb usually lands
+    this.showSwitch = false;
     this.dest = { active: false, fresh: false }; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
@@ -1332,6 +1372,7 @@ class Input {
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
     this.touched = true;
     // v7: touching another visible enemy tank selects it as the target (no drive / fire from that touch)
+    if (this.showSwitch) { const b = this.switchBtn(); if (Math.hypot(x - b.x, y - b.y) < b.r + 10) { this.swipes.push(1); this.switchFlash = performance.now(); return; } }
     if (this.pickTank) { const t = this.pickTank(x, y); if (t) { this.picked = t; return; } }
     if (this.mode === 'tap') {
       // tap-to-move: bottom-right FIRE zone = aim thumb (tap = fire); anywhere else = drive destination
@@ -1342,7 +1383,20 @@ class Input {
     const left = x < window.innerWidth / 2, isAim = this.aimRight ? !left : left, st = isAim ? this.aim : this.drive;
     if (st.active) return;
     Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() });
+    if (isAim) { const t = this.thumb || { x: x, y: y }; this.thumb = { x: t.x * 0.8 + x * 0.2, y: t.y * 0.8 + y * 0.2 }; try { localStorage.setItem('tk_thumb', JSON.stringify(this.thumb)); } catch (er) { } }
     try { this.el.setPointerCapture(e.pointerId); } catch (er) { }
+  }
+  // SWITCH TARGET button: just above where the aim thumb usually lands (above the FIRE circle in tap mode)
+  switchBtn() {
+    const W = window.innerWidth, H = window.innerHeight, r = 25;
+    if (this.mode === 'tap') { const z = this.fireZone(); return { x: z.x, y: z.y - z.r * 1.25 - r - 8, r: r }; }
+    const t = this.thumb || { x: this.aimRight ? W * 0.76 : W * 0.24, y: H * 0.8 };
+    return { x: clamp(t.x, r + 8, W - r - 8), y: clamp(t.y - 100, H * 0.45, H - 120), r: r };
+  }
+  // no targets: v2-style turret joystick - direction = where the gun points, distance past the dead zone = traverse speed
+  aimCmd() {
+    if (!this.aim.active) return null; const dx = this.aim.x - this.aim.ox, dy = this.aim.y - this.aim.oy, d = Math.hypot(dx, dy); if (d < 14) return null;
+    const u = clamp((d - 14) / 52, 0, 1); return { a: Math.atan2(-dy, dx), rate: 0.15 + 0.85 * Math.pow(u, 1.4) };
   }
   fireZone() { const W = window.innerWidth, H = window.innerHeight; return { x: W * 0.78, y: H * 0.8, r: Math.min(W, H) * 0.2 }; }
   inFireZone(x, y) { const z = this.fireZone(); return Math.hypot(x - z.x, y - z.y) < z.r * 1.25; }
@@ -1518,22 +1572,41 @@ const App = {
     if (mode === 'tank') { c.drive = this.inp.driveTank(); c.throttle = 0; }
     else if (mode === 'tap') this.tapDrive(g, me, c);
     else { const dc = this.inp.driveCmd(); if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0; }
-    // auto-aim: lock the closest spotted enemy in view; keep it until it dies or goes dark; v7: tap another enemy to switch (Q/E on keyboard)
+    // auto-aim (v8): lock the closest spotted enemy we can actually hit; keep it while it stays hittable.
+    // If it ducks behind cover (no shot for 0.5 s) and another enemy can be hit, switch automatically.
+    // Tap an enemy tank or the SWITCH button to pick manually (Q/E on keyboard).
     const tp = g.turretPos(me), targets = g.tanks.filter(e => e.alive && e.team !== me.team && g.visibleTo(me.team, e) && g.inViewBox(me, e) && Math.hypot(e.x - tp.x, e.y - tp.y) < CFG.shellRange);
+    if (!this.shotT || g.time - this.shotT > 0.15 || g.time < this.shotT) { this.shotT = g.time; this.shots = new Map(); for (const e of targets) this.shots.set(e, g.softSpot(me, e)); }
+    const spotOf = e => (this.shots && this.shots.get(e)) || null, hasShot = e => !!spotOf(e);
+    const closest = list => { let best = null, bd = 1e9; for (const e of list) { const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < bd) { bd = d; best = e; } } return best; };
     if (this.lockT && !targets.includes(this.lockT)) this.lockT = null;
-    if (targets.length && !this.lockT) { let bd = 1e9; for (const e of targets) { const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < bd) { bd = d; this.lockT = e; } } }
+    if (targets.length && !this.lockT) this.lockT = closest(targets.filter(hasShot)) || closest(targets);
     this.inp.pickTank = (sx, sy) => { let best = null, bd = 38; for (const e of targets) { if (e === this.lockT) continue; const q = this.r.project(e.x, e.y, 1.2); const d = Math.hypot(q.x - sx, q.y - sy); if (q.ok && d < bd) { bd = d; best = e; } } return best; };
-    if (this.inp.picked) { if (targets.includes(this.inp.picked)) this.lockT = this.inp.picked; this.inp.picked = null; }
+    if (this.inp.picked) { if (targets.includes(this.inp.picked)) { this.lockT = this.inp.picked; this.pickT = g.time; } this.inp.picked = null; }
     const sw = this.inp.consumeSwipe();
-    if (sw && targets.length > 1) { const s = targets.slice().sort((a, b) => a.x - b.x), i = s.indexOf(this.lockT); this.lockT = s[((i + Math.sign(sw)) % s.length + s.length) % s.length]; }
-    this.inp.autoAim = targets.length > 0; this.hud.lock = this.lockT; this.hud.nTargets = targets.length; this.hud.targets = targets;
+    if (sw && targets.length > 1) { const s = targets.slice().sort((a, b) => a.x - b.x), i = s.indexOf(this.lockT); this.lockT = s[((i + Math.sign(sw)) % s.length + s.length) % s.length]; this.pickT = g.time; }
+    if (this.lockT !== this.lockPrev) { this.lockPrev = this.lockT; this.lockShotT = g.time; }
     if (this.lockT) {
-      // aim at the softest part of the target we can see (so a tank half behind a building still gets shot), with lead
-      const e = this.lockT; this.aimPt = (g.time - (this.aimPtT || -9) > 0.15 || this.aimPtE !== e) ? g.softSpot(me, e) : this.aimPt; this.aimPtT = g.time; this.aimPtE = e;
-      const ax = e.x + (this.aimPt ? this.aimPt.ox : 0), ay = e.y + (this.aimPt ? this.aimPt.oy : 0), d = Math.hypot(ax - tp.x, ay - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale);
-      c.aimAngle = Math.atan2(ay + e.vy * tt - tp.y, ax + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1;
+      if (hasShot(this.lockT)) this.lockShotT = g.time;
+      else if (g.time - this.lockShotT > 0.5 && g.time - (this.pickT || -99) > 1.5) { const alt = closest(targets.filter(e => e !== this.lockT && hasShot(e))); if (alt) { this.lockT = this.lockPrev = alt; this.lockShotT = g.time; } }
     }
-    else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
+    this.inp.autoAim = targets.length > 0; this.inp.showSwitch = me.alive && targets.length > 1;
+    this.hud.lock = this.lockT; this.hud.nTargets = targets.length; this.hud.targets = targets; this.hud.lockShot = this.lockT ? hasShot(this.lockT) : false;
+    if (this.lockT) {
+      // aim at the softest exposed part; if it just ducked out of sight, keep aiming where it was last exposed
+      const e = this.lockT, sp = spotOf(e);
+      if (sp) this.lastSpot = { e: e, fx: sp.fx, fy: sp.fy, t: g.time };
+      const ls = sp || (this.lastSpot && this.lastSpot.e === e && g.time - this.lastSpot.t < 4 ? this.lastSpot : null);
+      const c2 = Math.cos(e.h), s2 = Math.sin(e.h), hl = e.d.len / 2 * (ls ? ls.fx : 0), hw = e.d.wid / 2 * (ls ? ls.fy : 0);
+      const ax = e.x + c2 * hl - s2 * hw, ay = e.y + s2 * hl + c2 * hw, d = Math.hypot(ax - tp.x, ay - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale);
+      c.aimAngle = Math.atan2(ay + e.vy * tt - tp.y, ax + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1;
+    } else {
+      // no targets: right thumb is a joystick again - push the way the gun should point, further = faster, dead zone in the middle
+      const ac = this.inp.aimCmd();
+      if (ac) { c.aimAngle = ac.a; c.aimRate = ac.rate; c.turnRate = null; }
+      else if (this.inp.aim.active) { c.turnRate = 0; c.aimAngle = null; }
+      else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
+    }
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
   },
 };
