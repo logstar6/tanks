@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -349,8 +349,8 @@ class Game {
   alive(team) { let n = 0; for (const t of this.tanks) if (t.alive && t.team === team) n++; return n; }
   litBy(team, e) { return this.time - e.spot[team] <= CFG.spotLinger; }   // can that team currently see e?
   visibleTo(team, e) { return e.team === team || !e.alive || this.over || (this.time - e.spot[team] <= CFG.spotLinger); }
-  // clear of solid (indestructible) cover only - crates/sheds can be shot through
-  losSolid(x0, y0, x1, y1) { for (const s of this.map.solids) if (s.k !== 'fountain' && segAabb(x0, y0, x1, y1, s) >= 0) return false; return true; }
+  // v7: nothing is destructible any more - crates/sheds block shots like any other hard cover
+  losSolid(x0, y0, x1, y1) { return this.losClear(x0, y0, x1, y1); }
   losClear(x0, y0, x1, y1) {
     for (const s of this.map.solids) if (s.k !== 'fountain' && segAabb(x0, y0, x1, y1, s) >= 0) return false;
     for (const w of this.map.walls) if (w.alive && segAabb(x0, y0, x1, y1, w) >= 0) return false;
@@ -453,12 +453,7 @@ class Game {
         const r = segObb(s.x, s.y, x1, y1, t.x, t.y, t.h, t.d.len / 2, t.d.wid / 2);
         if (r && r.t < best) { best = r.t; hit = { k: t.alive ? 'tank' : 'wreck', o: t, r: r }; }
       }
-      const lim = hit ? best : 1;
-      for (const c of m.crush) {
-        if (c.crushed) continue; if (Math.abs(c.x - s.x) > step + 4 || Math.abs(c.y - s.y) > step + 4) continue;
-        const tt = c.k === 'fence' ? segAabb(s.x, s.y, x1, y1, c) : segCircle(s.x, s.y, x1, y1, c.x, c.y, c.r);
-        if (tt >= 0 && tt <= lim) this.crush(c, Math.atan2(s.dy, s.dx), null);
-      }
+      // v7: shells pass straight through hay/fences/trees without touching them (only tanks crush those)
       if (hit) {
         const hx = s.x + (x1 - s.x) * best, hy = s.y + (y1 - s.y) * best; s.dist += step * best; s.alive = false; s.x = hx; s.y = hy;
         this.onShellHit(s, hit, hx, hy);
@@ -472,7 +467,7 @@ class Game {
   onShellHit(s, hit, hx, hy) {
     const o = s.owner;
     if (hit.k === 'solid') { this.events.push({ k: 'impact', x: hx, y: hy, owner: o }); return; }
-    if (hit.k === 'wall') { const w = hit.o; w.hp -= s.g.dmg; this.events.push({ k: 'impact', x: hx, y: hy, wall: w, owner: o }); if (w.hp <= 0) this.destroyWall(w); return; }
+    if (hit.k === 'wall') { this.events.push({ k: 'impact', x: hx, y: hy, owner: o }); return; }   // v7: indestructible
     if (hit.k === 'wreck') { this.events.push({ k: 'impact', x: hx, y: hy, owner: o, wreck: true }); return; }
     const t = hit.o, geo = this.hitGeometry(t, hx, hy, s.dx, s.dy, hit.r), pen = penAtDistance(s.g, s.dist);
     const plate = geo.part === 'turret' ? t.d.turret[geo.face] : t.d.hull[geo.face];
@@ -930,8 +925,8 @@ class Renderer {
       const b = new THREE.Mesh(box, this.mat(BC[(rng() * 4) | 0])); b.scale.set(w, ht, h); b.position.set(cx, ht / 2, -cy); b.castShadow = b.receiveShadow = true; s.add(b);
       const r = new THREE.Mesh(roofG, this.mat(RC[(rng() * 3) | 0], { flatShading: true })); const rh = Math.min(w, h) * 0.38; r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, ht + rh / 2, -cy); r.castShadow = true; s.add(r);
     }
-    const hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
-    for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 1.1, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
+    const hayG = new THREE.CylinderGeometry(1.2, 1.2, 1.4, 14);
+    for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 0.7, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
   }
   buildStatic() {
     this.fadeB = [];
@@ -940,12 +935,12 @@ class Renderer {
     for (const b of m.solids) {
       const w = b.x1 - b.x0, h = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
       if (b.k === 'building') {
-        // own materials so the building can fade out when it hides a tank behind it
-        const bm = this.mat(b.col).clone(), rm = this.mat(b.rcol, b.roof === 'pyr' ? { flatShading: true } : null).clone(); bm.transparent = rm.transparent = true;
-        const mesh = sh(new THREE.Mesh(box, bm)); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
+        // v7: walls stay solid; only the roof (and the box's top face) goes see-through when it hides a tank behind it
+        const bm = this.mat(b.col), top = this.mat(b.col).clone(), rm = this.mat(b.rcol, b.roof === 'pyr' ? { flatShading: true } : null).clone(); top.transparent = rm.transparent = true;
+        const mesh = sh(new THREE.Mesh(box, [bm, bm, top, bm, bm, bm])); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
         if (b.roof === 'pyr') { const rh = Math.min(w, h) * 0.38; const r = sh(new THREE.Mesh(roofG, rm)); r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, b.ht + rh / 2, -cy); s.add(r); }
         else { const r = sh(new THREE.Mesh(box, rm)); r.scale.set(Math.max(0.5, w - 1.0), 0.45, Math.max(0.5, h - 1.0)); r.position.set(cx, b.ht + 0.22, -cy); s.add(r); }
-        this.fadeB.push({ b: b, mats: [bm, rm], op: 1 });
+        this.fadeB.push({ b: b, top: top, roof: rm, op: 1 });
       } else if (b.k === 'stone') {
         const mesh = sh(new THREE.Mesh(box, this.mat(0x8f8a80))); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
         const cap = sh(new THREE.Mesh(box, this.mat(0x75706a))); cap.scale.set(w + 0.25, 0.25, h + 0.25); cap.position.set(cx, b.ht, -cy); s.add(cap);
@@ -956,17 +951,17 @@ class Renderer {
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
       }
     }
-    // destructible = wooden crate stacks and wooden sheds (buildings and grey rocks are solid)
+    // v7: olive military crate stacks and wooden sheds - hard cover, can't be shot through or destroyed
     for (const w of m.walls) {
       const ww = w.x1 - w.x0, hh = w.y1 - w.y0, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
       const g = new THREE.Group(); g.position.set(cx, 0, -cy);
-      const mat = new THREE.MeshLambertMaterial({ color: w.k === 'shed' ? 0xa8743e : 0xc99c5a });
+      const mat = new THREE.MeshLambertMaterial({ color: w.k === 'shed' ? 0xa8743e : 0x5e6b3a });
       if (w.k === 'shed') {
         const body = sh(new THREE.Mesh(box, mat)); body.scale.set(ww, w.ht, hh); body.position.y = w.ht / 2; g.add(body);
         for (let i = 1; i < 5; i++) { const pl = new THREE.Mesh(box, this.mat(0x7a5530)); pl.scale.set(ww + 0.04, 0.08, hh + 0.04); pl.position.y = w.ht * i / 5; g.add(pl); }
         const r = sh(new THREE.Mesh(roofG, this.mat(0x5a3a2a, { flatShading: true }))); r.scale.set(ww / 1.414 * 1.1, 1.3, hh / 1.414 * 1.1); r.position.y = w.ht + 0.65; g.add(r);
       } else {
-        const along = ww >= hh, len = along ? ww : hh, th = along ? hh : ww, n = Math.max(1, Math.round(len / 1.4)), cs = len / n, strapM = this.mat(0x6e4f2c);
+        const along = ww >= hh, len = along ? ww : hh, th = along ? hh : ww, n = Math.max(1, Math.round(len / 1.4)), cs = len / n, strapM = this.mat(0x2f3520);
         for (let i = 0; i < n; i++) {
           const off = -len / 2 + cs * (i + 0.5), cr = sh(new THREE.Mesh(box, mat));
           if (along) { cr.scale.set(cs - 0.12, w.ht, th); cr.position.set(off, w.ht / 2, 0); } else { cr.scale.set(th, w.ht, cs - 0.12); cr.position.set(0, w.ht / 2, -off); }
@@ -976,11 +971,12 @@ class Renderer {
       }
       w.mesh = g; w.mat = mat; s.add(g);
     }
-    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
+    // v7: hay = upright ROUND bales (crushable, shells pass through) so they can't be mistaken for crate stacks
+    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.2, 1.2, 1.4, 14), hayTopG = new THREE.CylinderGeometry(0.75, 0.75, 0.06, 14), hayTopM = this.mat(0xeed58f);
     for (const c of m.crush) {
       let o;
       if (c.k === 'tree') { o = new THREE.Group(); const tr = sh(new THREE.Mesh(trunkG, this.mat(0x6b4a2f))); tr.position.y = 1.5; const cr = sh(new THREE.Mesh(crownG, this.mat(0x3f7a35, { flatShading: true }))); cr.position.y = 4.3; cr.scale.set(1, 1.2, 1); o.add(tr, cr); o.position.set(c.x, 0, -c.y); }
-      else if (c.k === 'hay') { o = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); o.position.set(c.x, 1.1, -c.y); }
+      else if (c.k === 'hay') { o = new THREE.Group(); const hb = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); hb.position.y = 0.7; const tp = new THREE.Mesh(hayTopG, hayTopM); tp.position.y = 1.42; o.add(hb, tp); o.position.set(c.x, 0, -c.y); }
       else { o = sh(new THREE.Mesh(box, this.mat(0x9a7448))); const w = Math.max(0.25, c.x1 - c.x0), h = Math.max(0.25, c.y1 - c.y0); o.scale.set(w, 1.1, h); o.position.set(c.x, 0.55, -c.y); }
       o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; s.add(o);
     }
@@ -999,10 +995,7 @@ class Renderer {
     for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3; const col = t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx]); const o = this.buildTankMesh(t, col); this.scene.add(o.g); this.tankObjs[t.id] = o; }
   }
   buildTankMesh(t, col) {
-    const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true });
-    // the player's tank gets its own materials so it can turn see-through while not spotted
-    const dark = t.isPlayer ? new THREE.MeshLambertMaterial({ color: 0x2f2e2a }) : this.mat(0x2f2e2a), metal = t.isPlayer ? new THREE.MeshLambertMaterial({ color: 0x3d3d38 }) : this.mat(0x3d3d38);
-    if (t.isPlayer) for (const m of [body, dark, metal]) m.transparent = true;
+    const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = this.mat(0x2f2e2a), metal = this.mat(0x3d3d38);
     const g = new THREE.Group(), L = d.len, Wd = d.wid, hl = L / 2;
     for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.85, 0.62), dark); tr.position.set(0, 0.45, sd * (Wd / 2 - 0.31)); g.add(tr); }
     const prof = {
@@ -1023,7 +1016,7 @@ class Renderer {
     const barrel = new THREE.Mesh(bgeo, metal); barrel.position.set(front - 0.2, 0.45, 0); tg.add(barrel);
     if (t.key === 'pz4') { const mb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.32), metal); mb.position.set(bl, 0, 0); barrel.add(mb); }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, pmats: t.isPlayer ? [body, dark, metal] : null, op: 0.45, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
+    return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
   }
   buildFx() {
     this.shellMeshes = []; const sg = new THREE.BoxGeometry(1.8, 0.22, 0.22), sm = new THREE.MeshBasicMaterial({ color: 0xfff1a8 });
@@ -1055,7 +1048,6 @@ class Renderer {
         else { this.puff(e.x, e.y, 1.7, { col: 0xbfb8a8, life: 0.5, s0: 0.5, s1: 1.4, op: 0.8 }); for (let i = 0; i < 3; i++) this.puff(e.x, e.y, 1.7, { col: 0xffe0a0, life: 0.25, s0: 0.12, s1: 0.08, op: 1, vx: R() * 10, vy: R() * 10, vz: 2 }); }
       } else if (e.k === 'impact') {
         for (let i = 0; i < 3; i++) this.puff(e.x + R(), e.y + R(), 1.5, { col: 0xc9b48e, life: 0.9, s0: 0.5, s1: 2.0, op: 0.7, vz: 1.2 });
-        if (e.wall && e.wall.alive) e.wall.mat.color.multiplyScalar(0.9);
       } else if (e.k === 'fizzle') this.puff(e.x, e.y, 0.3, { col: 0xb9a57e, life: 0.8, s0: 0.4, s1: 1.6, op: 0.6, vz: 0.8 });
       else if (e.k === 'kill') {
         const o = this.tankObjs[e.t.id]; o.body.color.setHex(0x3c3833); o.tg.rotation.z = 0.1; o.smoke = true;
@@ -1083,7 +1075,6 @@ class Renderer {
     const g = this.game; if (!this.scene) return; this.perf(dt); this.onEvents(evs, viewTeam);
     for (const t of g.tanks) {
       const o = this.tankObjs[t.id], vis = g.visibleTo(viewTeam, t);
-      if (o.pmats) { const lit = !t.alive || g.over || g.litBy(1 - t.team, t), tgt = lit ? 1 : 0.42; o.op += (tgt - o.op) * Math.min(1, (dt || 0.016) * (lit ? 20 : 4)); for (const m of o.pmats) { m.opacity = o.op; m.depthWrite = o.op > 0.98; } }
       o.g.visible = vis; o.g.position.set(t.x, 0, -t.y); o.g.rotation.y = t.h; o.tg.rotation.y = t.tur - t.h;
       if (o.recoil > 0) o.recoil = Math.max(0, o.recoil - dt * 1.6); o.barrel.position.x = o.bx0 - o.recoil * 0.7;
       if (t.alive && vis) { o.dist += Math.hypot(t.x - o.lx, t.y - o.ly); if (o.dist > 1.1) { o.dist = 0; this.addMarks(t); } }
@@ -1100,16 +1091,17 @@ class Renderer {
     for (const a of this.anims) {
       a.t = Math.min(1, a.t + dt / 0.5); const c = a.c, o = c.mesh, k = 1 - (1 - a.t) * (1 - a.t);
       if (c.k === 'tree') { const dx = Math.cos(c.fallA), dz = -Math.sin(c.fallA); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx).normalize(), k * 1.45); const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.spin); o.quaternion.copy(q).multiply(q2); }
-      else if (c.k === 'hay') { o.scale.set(1, 1 - 0.6 * k, 1 + 0.3 * k); o.position.y = 1.1 - 0.65 * k; }
+      else if (c.k === 'hay') o.scale.set(1 + 0.3 * k, 1 - 0.7 * k, 1 + 0.3 * k);
       else { o.scale.y = 1.1 * (1 - 0.85 * k); o.position.y = 0.55 * (1 - 0.85 * k); o.rotation.z = 0.25 * k; }
     }
     this.anims = this.anims.filter(a => a.t < 1);
     // fade buildings that stand between the camera (south, tilted) and a visible tank
     for (const f of this.fadeB) {
       const b = f.b, reach = b.ht * 0.75 + 2.5; let hide = false;
-      for (const t of g.tanks) { if (!t.alive || !g.visibleTo(viewTeam, t)) continue; if (t.x > b.x0 - 1.5 && t.x < b.x1 + 1.5 && t.y > b.y1 - 1 && t.y < b.y1 + reach) { hide = true; break; } }
-      const target = hide ? 0.28 : 1; f.op += (target - f.op) * Math.min(1, (dt || 0.016) * 8);
-      for (const mm of f.mats) { mm.opacity = f.op; mm.depthWrite = f.op > 0.98; }
+      for (const t of g.tanks) { if (!t.alive || !g.visibleTo(viewTeam, t)) continue; if (t.x > b.x0 - 1.5 && t.x < b.x1 + 1.5 && t.y > (b.y0 + b.y1) / 2 && t.y < b.y1 + reach) { hide = true; break; } }
+      // roof goes ~45% see-through; the box top under it disappears so there's only one translucent layer
+      const target = hide ? 0 : 1; f.op += (target - f.op) * Math.min(1, (dt || 0.016) * 8);
+      f.roof.opacity = 0.45 + 0.55 * f.op; f.top.opacity = f.op; f.top.visible = f.op > 0.02; f.roof.depthWrite = f.top.depthWrite = f.op > 0.98;
     }
     this.updateCamera(dt, focus, aimA);
     this.gl.render(this.scene, this.camera);
@@ -1174,7 +1166,8 @@ class Hud {
       c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(p.x - bw / 2 - 1, p.y - 1, bw + 2, 6);
       c.fillStyle = ally ? '#5fd36a' : '#ff5a4a'; c.fillRect(p.x - bw / 2, p.y, bw * f, 4);
       this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
-      if (this.lock === t && this.nTargets > 1) this.text(c, '\u25C0 ' + this.nTargets + ' targets \u25B6', p.x, p.y - 17, '#ffd23f', '700 10px system-ui,sans-serif');
+      // v7: other targetable enemies get faint white brackets - tap one to switch to it
+      if (this.lock && this.lock !== t && this.targets && this.targets.includes(t)) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; const q = R.project(t.x, t.y, 1.2), s = 18; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 6); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 6, q.y + sy * s * 0.8); } c.stroke(); }
       if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
     if (me.alive && opt.goal) { // destination + route
@@ -1198,24 +1191,24 @@ class Hud {
     const lit = me.alive && !g.over && g.litBy(1 - me.team, me);
     if (lit && !this.wasLit) this.alertT = 0; this.wasLit = lit;
     if (lit) {
-      this.alertT = (this.alertT || 0) + dt; const a = this.alertT, x = W / 2, y = st + 70;
+      this.alertT = (this.alertT || 0) + dt; const a = this.alertT, x = W / 2, y = st + 84;
       if (a < 0.9) { // screen-edge flash + expanding ring + banner
         const k = 1 - a / 0.9, gr = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, 'rgba(255,140,0,0)'); gr.addColorStop(1, 'rgba(255,140,0,' + (0.55 * k) + ')'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
         c.strokeStyle = 'rgba(255,170,30,' + k + ')'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 18 + a * 90, 0, 7); c.stroke();
         this.text(c, 'SPOTTED!', W / 2, H * 0.32, 'rgba(255,200,80,' + Math.min(1, k * 1.5) + ')', '900 ' + Math.round(30 + 10 * k) + 'px system-ui,sans-serif');
       }
-      const s = a < 0.5 ? 2.4 - 2.8 * a : 1 + 0.08 * Math.sin(a * 6), R0 = 17 * Math.max(1, s);
+      const s = a < 0.5 ? 2.0 - 2.0 * a : 1 + 0.08 * Math.sin(a * 6), R0 = 27 * Math.max(1, s);   // v7: bigger steady lamp
       c.fillStyle = 'rgba(255,170,30,0.97)'; c.beginPath(); c.arc(x, y, R0, 0, 7); c.fill(); c.strokeStyle = '#3a2400'; c.lineWidth = 2.5; c.stroke();
       this.text(c, '!', x, y + R0 * 0.42, '#3a2400', '900 ' + Math.round(R0 * 1.25) + 'px system-ui,sans-serif');
-      this.text(c, 'SPOTTED', x, y + R0 + 15, '#ffbf40', '800 11px system-ui,sans-serif');
+      this.text(c, 'SPOTTED', x, y + R0 + 17, '#ffbf40', '900 14px system-ui,sans-serif');
     }
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
     if (!inp.touched && g.time < 14 && me.alive) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
-      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle (bottom right): tap = fire, swipe = switch target', W / 2, y + 18, '#ffffff', f2); }
-      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire, swipe to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
+      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle (bottom right): tap = fire.  Tap an enemy tank to target it', W / 2, y + 18, '#ffffff', f2); }
+      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap an enemy tank to target it', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
     }
     if (inp.mode === 'tap' && me.alive) { const z = inp.fireZone(); c.fillStyle = 'rgba(255,190,60,0.13)'; c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); c.stroke(); this.text(c, 'FIRE', z.x, z.y + 5, 'rgba(255,214,130,0.9)', '800 15px system-ui,sans-serif'); if (this.nTargets > 1) this.text(c, '\u25C0 swipe \u25B6', z.x, z.y + 22, 'rgba(255,214,130,0.8)', '700 10px system-ui,sans-serif'); }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
@@ -1307,7 +1300,7 @@ class Hud {
       c.fillStyle = 'rgba(255,190,60,0.14)'; this.rr(c, a.ox - 74, y - 14, 148, 28, 14); c.fill(); c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.stroke();
       c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(a.ox - 12, y - 12, 24, 24);
       c.fillStyle = 'rgba(255,190,60,0.8)'; c.beginPath(); c.arc(a.ox + dx, y, 16, 0, 7); c.fill();
-      this.text(c, inp.autoAim ? '\u25C0 swipe: switch target \u25B6   tap = FIRE' : '\u25C0 turn turret \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
+      this.text(c, inp.autoAim ? 'tap = FIRE   (tap a tank to switch)' : '\u25C0 turn turret \u25B6   tap = FIRE', a.ox, y + 32, '#ffd27a', '700 11px system-ui,sans-serif');
     }
     for (const [st, isAim] of [[inp.drive, false]]) {
       if (!st.active) continue; const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
@@ -1338,8 +1331,10 @@ class Input {
     e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
     this.touched = true;
+    // v7: touching another visible enemy tank selects it as the target (no drive / fire from that touch)
+    if (this.pickTank) { const t = this.pickTank(x, y); if (t) { this.picked = t; return; } }
     if (this.mode === 'tap') {
-      // tap-to-move: bottom-right FIRE zone = aim thumb (tap fire / swipe target); anywhere else = drive destination
+      // tap-to-move: bottom-right FIRE zone = aim thumb (tap = fire); anywhere else = drive destination
       if (this.inFireZone(x, y)) { if (!this.aim.active) { Object.assign(this.aim, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } } }
       else if (!this.dest.active) { Object.assign(this.dest, { active: true, fresh: true, id: e.pointerId, x: x, y: y }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } }
       return;
@@ -1356,8 +1351,6 @@ class Input {
     for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
       e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
       const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 12) st.moved = true;
-      // v4: with auto-aim targets present, a sideways swipe on the aim thumb switches target (repeatable within one drag)
-      if (st === this.aim && this.autoAim && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { this.swipes.push(Math.sign(dx)); st.ox = st.x; st.oy = st.y; continue; }
       const R = 70; if (d > R) { st.ox = st.x - dx / d * R; st.oy = st.y - dy / d * R; }   // stick base follows the thumb
     }
   }
@@ -1391,7 +1384,7 @@ class Input {
     const u = clamp((Math.abs(dx) - DZ) / 58, 0, 1); return -Math.sign(dx) * (0.06 + 0.94 * Math.pow(u, 1.6));
   }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
-  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; this.dest.active = false; this.dest.fresh = false; }
+  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; this.picked = null; this.dest.active = false; this.dest.fresh = false; }
 }
 
 // ==== 10_main.js ====
@@ -1525,13 +1518,15 @@ const App = {
     if (mode === 'tank') { c.drive = this.inp.driveTank(); c.throttle = 0; }
     else if (mode === 'tap') this.tapDrive(g, me, c);
     else { const dc = this.inp.driveCmd(); if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0; }
-    // v4 auto-aim: lock the closest spotted enemy in view; keep it until it dies or goes dark; swipe switches (by screen x)
+    // auto-aim: lock the closest spotted enemy in view; keep it until it dies or goes dark; v7: tap another enemy to switch (Q/E on keyboard)
     const tp = g.turretPos(me), targets = g.tanks.filter(e => e.alive && e.team !== me.team && g.visibleTo(me.team, e) && g.inViewBox(me, e) && Math.hypot(e.x - tp.x, e.y - tp.y) < CFG.shellRange);
     if (this.lockT && !targets.includes(this.lockT)) this.lockT = null;
     if (targets.length && !this.lockT) { let bd = 1e9; for (const e of targets) { const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < bd) { bd = d; this.lockT = e; } } }
+    this.inp.pickTank = (sx, sy) => { let best = null, bd = 38; for (const e of targets) { if (e === this.lockT) continue; const q = this.r.project(e.x, e.y, 1.2); const d = Math.hypot(q.x - sx, q.y - sy); if (q.ok && d < bd) { bd = d; best = e; } } return best; };
+    if (this.inp.picked) { if (targets.includes(this.inp.picked)) this.lockT = this.inp.picked; this.inp.picked = null; }
     const sw = this.inp.consumeSwipe();
     if (sw && targets.length > 1) { const s = targets.slice().sort((a, b) => a.x - b.x), i = s.indexOf(this.lockT); this.lockT = s[((i + Math.sign(sw)) % s.length + s.length) % s.length]; }
-    this.inp.autoAim = targets.length > 0; this.hud.lock = this.lockT; this.hud.nTargets = targets.length;
+    this.inp.autoAim = targets.length > 0; this.hud.lock = this.lockT; this.hud.nTargets = targets.length; this.hud.targets = targets;
     if (this.lockT) {
       // aim at the softest part of the target we can see (so a tank half behind a building still gets shot), with lead
       const e = this.lockT; this.aimPt = (g.time - (this.aimPtT || -9) > 0.15 || this.aimPtE !== e) ? g.softSpot(me, e) : this.aimPt; this.aimPtT = g.time; this.aimPtE = e;
