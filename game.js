@@ -54,13 +54,13 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
   speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
   travScale: 1.35,         // hull + turret traverse multiplier (arcade)
-  reloadScale: 1.0,        // reload multiplier (arcade)
+  reloadScale: 1.3,        // reload multiplier (arcade)
   hpScale: 0.5,            // all HP x1.4 so fights last (relative HP unchanged)
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
@@ -78,7 +78,7 @@ const CFG = {
   fireBushKeep: 0.2,       // fraction of bush camo kept after firing
   fireCamoTime: 4,         // seconds the firing penalty lasts
   turretHitChance: 0.33,    // chance a shot whose line crosses the turret hits the turret
-  sixthSenseDelay: 1.0,
+  sixthSenseDelay: 0,
   viewWidth: 56,           // metres visible across the screen
   penScale: 0.75,          // all guns' pen x0.75 so armor and angling matter (WoT tier-5 guns pen almost everything)
   ricochet: 70, normalization: 5,
@@ -347,6 +347,7 @@ class Game {
   turretPos(t) { return { x: t.x + Math.cos(t.h) * t.d.turret.off, y: t.y + Math.sin(t.h) * t.d.turret.off }; }
   circles(t) { const o = t.d.len / 2 - t.d.wid / 2, c = Math.cos(t.h), s = Math.sin(t.h), r = t.d.wid / 2 + 0.1; return [{ x: t.x + c * o, y: t.y + s * o, r: r }, { x: t.x - c * o, y: t.y - s * o, r: r }]; }
   alive(team) { let n = 0; for (const t of this.tanks) if (t.alive && t.team === team) n++; return n; }
+  litBy(team, e) { return this.time - e.spot[team] <= CFG.spotLinger; }   // can that team currently see e?
   visibleTo(team, e) { return e.team === team || !e.alive || this.over || (this.time - e.spot[team] <= CFG.spotLinger); }
   // clear of solid (indestructible) cover only - crates/sheds can be shot through
   losSolid(x0, y0, x1, y1) { for (const s of this.map.solids) if (s.k !== 'fountain' && segAabb(x0, y0, x1, y1, s) >= 0) return false; return true; }
@@ -514,6 +515,21 @@ class Game {
     if (tank) { const pc = this.penChanceAt(t, tank, out.x, out.y, dx, dy, rr, out.dist); out.p = pc.p; out.face = pc.face; }
     return out;
   }
+  // v6 auto-aim helper: among points on the target's hull that the shooter can actually see,
+  // pick the one with the best pen chance (prefers the centre on ties). Returns null if none visible.
+  softSpot(me, e) {
+    const tp = this.turretPos(me), c = Math.cos(e.h), s = Math.sin(e.h), hl = e.d.len / 2, hw = e.d.wid / 2; let best = null, bs = -1;
+    for (const fx of [-0.8, -0.4, 0, 0.4, 0.8]) for (const fy of [-0.75, 0, 0.75]) {
+      const px = e.x + c * hl * fx - s * hw * fy, py = e.y + s * hl * fx + c * hw * fy;
+      if (!this.losClear(tp.x, tp.y, px, py)) continue;
+      const d = Math.hypot(px - tp.x, py - tp.y) || 1, dx = (px - tp.x) / d, dy = (py - tp.y) / d;
+      const r = segObb(tp.x, tp.y, tp.x + dx * (d + 8), tp.y + dy * (d + 8), e.x, e.y, e.h, hl, hw); if (!r) continue;
+      const hx = tp.x + dx * (d + 8) * r.t, hy = tp.y + dy * (d + 8) * r.t;
+      const sc = this.penChanceAt(me, e, hx, hy, dx, dy, r, d).p - 0.03 * (Math.abs(fx) + Math.abs(fy));
+      if (sc > bs) { bs = sc; best = { x: px, y: py, ox: px - e.x, oy: py - e.y }; }
+    }
+    return best;
+  }
   kill(t, by) {
     t.alive = false; t.hp = 0; t.v = 0; t.deathTime = this.time; t.killedBy = by; if (by) by.stats.kills++;
     if (t.brain && t.brain.claim != null) this.claims.delete(t.brain.claim);
@@ -671,7 +687,7 @@ class Brain {
   // 0 = very passive, ~1.3 = all-in
   mood() {
     const g = this.g, t = g.time, al = g.alive(this.t.team), en = g.alive(1 - this.t.team);
-    const ph = t < 50 ? -0.4 : t < 130 ? -0.1 : t < 180 ? 0.2 : t < 210 ? 0.7 : 1.2;
+    const ph = t < 40 ? -0.1 : t < 120 ? 0.15 : t < 180 ? 0.35 : t < 210 ? 0.8 : 1.2;   // v6: seeks contact sooner
     if (t > 210) this.defensive = false;
     let a = this.aggr + ph + (al - en) * 0.08; if (this.t.hp / this.t.maxHp < 0.35 && t < 210) a -= 0.4;
     return clamp(a, 0, 1.3);
@@ -697,7 +713,7 @@ class Brain {
   goalPoint(A) {
     if (this.stage < 2) return this.pt(this.lane.pts[this.stage]);
     const p = this.g.map.pois[this.poi], r = this.g.rng;
-    const backOff = this.defensive ? 30 : 4 + (1 - Math.min(1, A)) * 16;   // passive bots hang back from the area
+    const backOff = this.defensive ? 30 : 2 + (1 - Math.min(1, A)) * 8;   // passive bots hang back from the area
     return { x: p.x + (r() - 0.5) * 14, y: p.y + this.back() * (backOff + r() * 6) };
   }
   nextPoi() {
@@ -753,8 +769,8 @@ class Brain {
     }
     if (this.mode === 'engage') { this.mode = 'move'; this.goal = null; }
     if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
-    const en = g.alive(1 - t.team), hunt = (A > 0.75 && now > 90) || en <= 1 || now > 180;
-    if (chase && chaseD < 50 && A > 0.6 && this.stage >= 2) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    const en = g.alive(1 - t.team), hunt = (A > 0.6 && now > 60) || en <= 1 || now > 170;
+    if (chase && chaseD < 65 && A > 0.4 && this.stage >= 1) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
     if (hunt) {
       let k = null, kd = 1e9;
       for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 40) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd) { kd = d; k = kn; } }
@@ -777,7 +793,7 @@ class Brain {
     }
     if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.2) {
       this.mode = 'hold';
-      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 3 : 9 + g.rng() * 8;
+      const base = this.stage === 0 ? 0.3 : this.stage === 1 ? 1.5 : 5 + g.rng() * 5;
       this.holdUntil = now + base * (1.6 - Math.min(1, A));
     }
   }
@@ -983,7 +999,10 @@ class Renderer {
     for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3; const col = t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx]); const o = this.buildTankMesh(t, col); this.scene.add(o.g); this.tankObjs[t.id] = o; }
   }
   buildTankMesh(t, col) {
-    const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = this.mat(0x2f2e2a), metal = this.mat(0x3d3d38);
+    const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true });
+    // the player's tank gets its own materials so it can turn see-through while not spotted
+    const dark = t.isPlayer ? new THREE.MeshLambertMaterial({ color: 0x2f2e2a }) : this.mat(0x2f2e2a), metal = t.isPlayer ? new THREE.MeshLambertMaterial({ color: 0x3d3d38 }) : this.mat(0x3d3d38);
+    if (t.isPlayer) for (const m of [body, dark, metal]) m.transparent = true;
     const g = new THREE.Group(), L = d.len, Wd = d.wid, hl = L / 2;
     for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.85, 0.62), dark); tr.position.set(0, 0.45, sd * (Wd / 2 - 0.31)); g.add(tr); }
     const prof = {
@@ -1004,7 +1023,7 @@ class Renderer {
     const barrel = new THREE.Mesh(bgeo, metal); barrel.position.set(front - 0.2, 0.45, 0); tg.add(barrel);
     if (t.key === 'pz4') { const mb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.32), metal); mb.position.set(bl, 0, 0); barrel.add(mb); }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
+    return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, pmats: t.isPlayer ? [body, dark, metal] : null, op: 0.45, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
   }
   buildFx() {
     this.shellMeshes = []; const sg = new THREE.BoxGeometry(1.8, 0.22, 0.22), sm = new THREE.MeshBasicMaterial({ color: 0xfff1a8 });
@@ -1064,6 +1083,7 @@ class Renderer {
     const g = this.game; if (!this.scene) return; this.perf(dt); this.onEvents(evs, viewTeam);
     for (const t of g.tanks) {
       const o = this.tankObjs[t.id], vis = g.visibleTo(viewTeam, t);
+      if (o.pmats) { const lit = !t.alive || g.over || g.litBy(1 - t.team, t), tgt = lit ? 1 : 0.42; o.op += (tgt - o.op) * Math.min(1, (dt || 0.016) * (lit ? 20 : 4)); for (const m of o.pmats) { m.opacity = o.op; m.depthWrite = o.op > 0.98; } }
       o.g.visible = vis; o.g.position.set(t.x, 0, -t.y); o.g.rotation.y = t.h; o.tg.rotation.y = t.tur - t.h;
       if (o.recoil > 0) o.recoil = Math.max(0, o.recoil - dt * 1.6); o.barrel.position.x = o.bx0 - o.recoil * 0.7;
       if (t.alive && vis) { o.dist += Math.hypot(t.x - o.lx, t.y - o.ly); if (o.dist > 1.1) { o.dist = 0; this.addMarks(t); } }
@@ -1101,6 +1121,10 @@ class Renderer {
     const dist = Math.max((CFG.viewHalfW + 2) / tanW, (CFG.viewHalfH + 4) * Math.sin(pitch) * 1.1 / tanH); cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
     cam.near = dist * 0.4; cam.far = dist * 2.5; cam.updateProjectionMatrix();
     this.sun.position.set(this.look.x + 35, 100, -this.look.y + 25); this.sun.target.position.set(this.look.x, 0, -this.look.y);
+  }
+  screenToGround(sx, sy) {
+    const v = new THREE.Vector3((sx / this.w) * 2 - 1, -(sy / this.h) * 2 + 1, 0.5).unproject(this.camera), o = this.camera.position, d = v.sub(o).normalize();
+    if (d.y >= -1e-4) return null; const t = -o.y / d.y; return { x: o.x + d.x * t, y: -(o.z + d.z * t) };
   }
   project(x, y, z) { const v = this.v3.set(x, z, -y).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
 }
@@ -1153,6 +1177,11 @@ class Hud {
       if (this.lock === t && this.nTargets > 1) this.text(c, '\u25C0 ' + this.nTargets + ' targets \u25B6', p.x, p.y - 17, '#ffd23f', '700 10px system-ui,sans-serif');
       if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
+    if (me.alive && opt.goal) { // destination + route
+      const pts = [R.project(me.x, me.y, 0.1)]; if (opt.path) for (let i = opt.pathI || 0; i < opt.path.length; i++) pts.push(R.project(opt.path[i].x, opt.path[i].y, 0.1));
+      c.setLineDash([4, 6]); c.strokeStyle = 'rgba(140,230,255,0.75)'; c.lineWidth = 2; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); c.setLineDash([]);
+      const q = R.project(opt.goal.x, opt.goal.y, 0.1); c.strokeStyle = 'rgba(140,230,255,0.95)'; c.lineWidth = 2.5; c.beginPath(); c.ellipse(q.x, q.y, 12, 8, 0, 0, 7); c.stroke();
+    }
     if (me.alive) { this.drawHalo(c, R, me); this.drawAim(c, R, me, inp, opt); }
     // floating text
     for (const f of this.floats) { f.t += dt; const k = f.t / f.max; const fx = f.follow ? f.follow.x : f.x, fy = f.follow ? f.follow.y : f.y; const p = R.project(fx, fy, f.z); c.globalAlpha = clamp(1.6 - k * 1.6, 0, 1); this.text(c, f.txt, p.x, p.y - k * 26, f.col, (f.big ? '800 17px' : '700 13px') + ' system-ui,sans-serif'); c.globalAlpha = 1; }
@@ -1165,11 +1194,30 @@ class Hud {
     let fy = st + 76; for (const f of this.feed) { f.t += dt; if (f.t > 7) continue; c.globalAlpha = clamp(7 - f.t, 0, 1); this.text(c, f.txt, 10, fy, f.col, '600 11px system-ui,sans-serif', 'left'); fy += 15; c.globalAlpha = 1; }
     this.feed = this.feed.filter(f => f.t < 7);
     // sixth sense
-    if (me.alive && me.spottedSince != null && g.time - me.spottedSince >= CFG.sixthSenseDelay) { const x = W / 2, y = st + 64; c.fillStyle = 'rgba(255,170,30,0.95)'; c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); c.strokeStyle = '#3a2400'; c.lineWidth = 2; c.stroke(); this.text(c, '!', x, y + 6, '#3a2400', '900 18px system-ui,sans-serif'); this.text(c, 'SPOTTED', x, y + 30, '#ffbf40', '800 11px system-ui,sans-serif'); }
+    // sixth sense: lamp stays up the whole time enemies can see you; big alert when it first lights
+    const lit = me.alive && !g.over && g.litBy(1 - me.team, me);
+    if (lit && !this.wasLit) this.alertT = 0; this.wasLit = lit;
+    if (lit) {
+      this.alertT = (this.alertT || 0) + dt; const a = this.alertT, x = W / 2, y = st + 70;
+      if (a < 0.9) { // screen-edge flash + expanding ring + banner
+        const k = 1 - a / 0.9, gr = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); gr.addColorStop(0, 'rgba(255,140,0,0)'); gr.addColorStop(1, 'rgba(255,140,0,' + (0.55 * k) + ')'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+        c.strokeStyle = 'rgba(255,170,30,' + k + ')'; c.lineWidth = 4; c.beginPath(); c.arc(x, y, 18 + a * 90, 0, 7); c.stroke();
+        this.text(c, 'SPOTTED!', W / 2, H * 0.32, 'rgba(255,200,80,' + Math.min(1, k * 1.5) + ')', '900 ' + Math.round(30 + 10 * k) + 'px system-ui,sans-serif');
+      }
+      const s = a < 0.5 ? 2.4 - 2.8 * a : 1 + 0.08 * Math.sin(a * 6), R0 = 17 * Math.max(1, s);
+      c.fillStyle = 'rgba(255,170,30,0.97)'; c.beginPath(); c.arc(x, y, R0, 0, 7); c.fill(); c.strokeStyle = '#3a2400'; c.lineWidth = 2.5; c.stroke();
+      this.text(c, '!', x, y + R0 * 0.42, '#3a2400', '900 ' + Math.round(R0 * 1.25) + 'px system-ui,sans-serif');
+      this.text(c, 'SPOTTED', x, y + R0 + 15, '#ffbf40', '800 11px system-ui,sans-serif');
+    }
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
-    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire, swipe to switch target', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: push the way you want to drive', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
+    if (!inp.touched && g.time < 14 && me.alive) {
+      const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
+      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle (bottom right): tap = fire, swipe = switch target', W / 2, y + 18, '#ffffff', f2); }
+      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire, swipe to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
+    }
+    if (inp.mode === 'tap' && me.alive) { const z = inp.fireZone(); c.fillStyle = 'rgba(255,190,60,0.13)'; c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); c.stroke(); this.text(c, 'FIRE', z.x, z.y + 5, 'rgba(255,214,130,0.9)', '800 15px system-ui,sans-serif'); if (this.nTargets > 1) this.text(c, '\u25C0 swipe \u25B6', z.x, z.y + 22, 'rgba(255,214,130,0.8)', '700 10px system-ui,sans-serif'); }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
   }
   drawAim(c, R, me, inp, opt) {
@@ -1234,6 +1282,9 @@ class Hud {
     if (ready) { path(N); c.strokeStyle = 'rgba(110,255,130,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     else if (p > 0.01) { path(Math.max(1, Math.round(p * N))); c.strokeStyle = 'rgba(255,214,90,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     c.lineCap = 'butt';
+    // hull-front chevron on the ring
+    const tip = R.project(me.x + Math.cos(me.h) * (rad + 1.5), me.y + Math.sin(me.h) * (rad + 1.5), 0.15), l1 = R.project(me.x + Math.cos(me.h + 0.22) * rad, me.y + Math.sin(me.h + 0.22) * rad, 0.15), l2 = R.project(me.x + Math.cos(me.h - 0.22) * rad, me.y + Math.sin(me.h - 0.22) * rad, 0.15);
+    c.fillStyle = 'rgba(255,255,255,0.95)'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(tip.x, tip.y); c.lineTo(l1.x, l1.y); c.lineTo(l2.x, l2.y); c.closePath(); c.fill(); c.stroke();
     const b = R.project(me.x, me.y - 5.8, 0), bw = 46, f = clamp(me.hp / me.maxHp, 0, 1);
     c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(b.x - bw / 2 - 1, b.y - 1, bw + 2, 7);
     c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(b.x - bw / 2, b.y, bw * f, 5);
@@ -1273,7 +1324,9 @@ class Hud {
 class Input {
   constructor(el) {
     this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.aimRight = localStorage.getItem('tk_aimside') !== 'left';   // v2 default: drive left, aim right
-    this.fireQueued = false; this.keys = {}; this.swipes = []; this.autoAim = false; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
+    this.fireQueued = false; this.keys = {}; this.swipes = []; this.autoAim = false;
+    this.mode = localStorage.getItem('tk_drive') || 'point';   // 'point' | 'tank' | 'tap'
+    this.dest = { active: false, fresh: false }; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
     el.addEventListener('pointerup', e => this.up(e, false));
@@ -1285,12 +1338,21 @@ class Input {
     e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
     this.touched = true;
+    if (this.mode === 'tap') {
+      // tap-to-move: bottom-right FIRE zone = aim thumb (tap fire / swipe target); anywhere else = drive destination
+      if (this.inFireZone(x, y)) { if (!this.aim.active) { Object.assign(this.aim, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } } }
+      else if (!this.dest.active) { Object.assign(this.dest, { active: true, fresh: true, id: e.pointerId, x: x, y: y }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } }
+      return;
+    }
     const left = x < window.innerWidth / 2, isAim = this.aimRight ? !left : left, st = isAim ? this.aim : this.drive;
     if (st.active) return;
     Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() });
     try { this.el.setPointerCapture(e.pointerId); } catch (er) { }
   }
+  fireZone() { const W = window.innerWidth, H = window.innerHeight; return { x: W * 0.78, y: H * 0.8, r: Math.min(W, H) * 0.2 }; }
+  inFireZone(x, y) { const z = this.fireZone(); return Math.hypot(x - z.x, y - z.y) < z.r * 1.25; }
   move(e) {
+    if (this.dest.active && this.dest.id === e.pointerId) { e.preventDefault(); this.dest.x = e.clientX; this.dest.y = e.clientY; this.dest.fresh = true; return; }
     for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
       e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
       const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 12) st.moved = true;
@@ -1303,6 +1365,7 @@ class Input {
     // v3: fire = quick TAP with the aim (right) thumb; dragging never fires
     if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel && !this.aim.moved && performance.now() - this.aim.t0 < 350) this.fireQueued = true; }
     if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
+    if (this.dest.active && this.dest.id === e.pointerId) this.dest.active = false;
   }
   // v5: back to v1 driving - push the way you want to go (screen direction); the tank turns and drives there,
   // reversing if you pull more than ~115 deg away from where it faces
@@ -1310,6 +1373,15 @@ class Input {
     if (this.drive.active) { const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return null; return { angle: Math.atan2(-dy, dx), throttle: clamp((d - 8) / 45, 0, 1) }; }
     const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
+  }
+  // 'tank' mode: the stick is the tank (up fwd, down reverse, sideways pivot)
+  driveTank() {
+    if (this.drive.active) {
+      const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return { fwd: 0, turn: 0 };
+      const m = clamp((d - 8) / 45, 0, 1), ux = dx / d, uy = -dy / d; let fwd = uy * m, turn = ux * m;
+      if (Math.abs(uy) < 0.34) fwd = 0; if (Math.abs(ux) < 0.26) turn = 0; return { fwd: fwd, turn: clamp(turn * 1.3, -1, 1) };
+    }
+    const k = this.keys; return { fwd: (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), turn: (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) };
   }
   consumeSwipe() { const s = this.swipes.length ? this.swipes.reduce((a, b) => a + b, 0) : 0; this.swipes = []; return s; }
   // v3: slide left/right turns the turret that way; further = faster; dead zone in the middle. Returns -1..1 (+ = counter-clockwise)
@@ -1319,7 +1391,7 @@ class Input {
     const u = clamp((Math.abs(dx) - DZ) / 58, 0, 1); return -Math.sign(dx) * (0.06 + 0.94 * Math.pow(u, 1.6));
   }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
-  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; }
+  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; this.dest.active = false; this.dest.fresh = false; }
 }
 
 // ==== 10_main.js ====
@@ -1381,8 +1453,10 @@ const App = {
         '<div class="note">' + d.note + '</div>';
       card.onclick = () => this.start(k); el.appendChild(card);
     }
-    const sw = document.getElementById('swap'), db = document.getElementById('dbg');
-    const upd = () => { sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
+    const sw = document.getElementById('swap'), db = document.getElementById('dbg'), dm = document.getElementById('dmode');
+    const MODES = { point: 'Point & go', tank: 'Tank stick', tap: 'Tap to move' }, ORDER = ['point', 'tank', 'tap'];
+    dm.onclick = () => { this.inp.mode = ORDER[(ORDER.indexOf(this.inp.mode) + 1) % 3]; localStorage.setItem('tk_drive', this.inp.mode); upd(); };
+    const upd = () => { dm.textContent = 'Driving: ' + MODES[this.inp.mode]; sw.style.display = this.inp.mode === 'tap' ? 'none' : ''; sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
     sw.onclick = () => { this.inp.aimRight = !this.inp.aimRight; localStorage.setItem('tk_aimside', this.inp.aimRight ? 'right' : 'left'); upd(); };
     db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
     upd();
@@ -1398,7 +1472,7 @@ const App = {
     this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed });
     this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
     const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
-    this.lockT = null; this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
+    this.lockT = null; this.goal = null; this.goalPath = null; this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
   },
   setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); },
   showEnd() {
@@ -1426,15 +1500,31 @@ const App = {
       this.hud.onEvents(evs, me, this.debug);
       const pdt = this.paused ? 0 : dt;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
-      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug });
+      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, goal: this.goal, path: this.goalPath, pathI: this.pathI });
       if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
       window.__state = { t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
     } catch (err) { showErr(err); this.game = null; }
   },
+  // tap-to-move: drive along a nav path to the tapped point; short moves backwards reverse (front stays toward the enemy)
+  tapDrive(g, me, c) {
+    const d = this.inp.dest;
+    if (d.fresh) { d.fresh = false; const w = this.r.screenToGround(d.x, d.y); if (w) { const gx = clamp(w.x, 2, g.map.W - 2), gy = clamp(w.y, 2, g.map.H - 2); if (!this.goal || Math.hypot(gx - this.goal.x, gy - this.goal.y) > 1.5) { this.goal = { x: gx, y: gy }; if (!this.pathT || g.time - this.pathT > 0.25) { this.goalPath = g.nav.findPath(me.x, me.y, gx, gy); this.pathI = 0; this.pathT = g.time; } } } }
+    c.throttle = 0; if (!this.goal) return;
+    if (!this.goalPath || (g.time - this.pathT > 1.5)) { this.goalPath = g.nav.findPath(me.x, me.y, this.goal.x, this.goal.y); this.pathI = 0; this.pathT = g.time; }
+    const path = this.goalPath; if (!path || !path.length) { this.goal = null; return; }
+    let p = path[Math.min(this.pathI, path.length - 1)];
+    while (this.pathI < path.length - 1 && Math.hypot(p.x - me.x, p.y - me.y) < 2.5) { this.pathI++; p = path[this.pathI]; }
+    const dg = Math.hypot(this.goal.x - me.x, this.goal.y - me.y);
+    if (dg < 1.8) { this.goal = null; this.goalPath = null; return; }
+    c.moveAngle = Math.atan2(p.y - me.y, p.x - me.x); c.throttle = dg < 6 ? 0.5 : 1;
+    c.revIn = dg < 14 ? 110 : 175; c.revOut = dg < 14 ? 70 : 150;
+  },
   applyInput(g) {
     const me = g.player; if (!me.alive || me.brain) { this.inp.consumeFire(); return; }
-    const c = me.ctrl, dc = this.inp.driveCmd(); c.drive = null; c.revIn = 115; c.revOut = 70; c.holdHeading = null;
-    if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0;
+    const c = me.ctrl, mode = this.inp.mode; c.holdHeading = null; c.drive = null; c.revIn = 115; c.revOut = 70;
+    if (mode === 'tank') { c.drive = this.inp.driveTank(); c.throttle = 0; }
+    else if (mode === 'tap') this.tapDrive(g, me, c);
+    else { const dc = this.inp.driveCmd(); if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0; }
     // v4 auto-aim: lock the closest spotted enemy in view; keep it until it dies or goes dark; swipe switches (by screen x)
     const tp = g.turretPos(me), targets = g.tanks.filter(e => e.alive && e.team !== me.team && g.visibleTo(me.team, e) && g.inViewBox(me, e) && Math.hypot(e.x - tp.x, e.y - tp.y) < CFG.shellRange);
     if (this.lockT && !targets.includes(this.lockT)) this.lockT = null;
@@ -1442,7 +1532,12 @@ const App = {
     const sw = this.inp.consumeSwipe();
     if (sw && targets.length > 1) { const s = targets.slice().sort((a, b) => a.x - b.x), i = s.indexOf(this.lockT); this.lockT = s[((i + Math.sign(sw)) % s.length + s.length) % s.length]; }
     this.inp.autoAim = targets.length > 0; this.hud.lock = this.lockT; this.hud.nTargets = targets.length;
-    if (this.lockT) { const e = this.lockT, d = Math.hypot(e.x - tp.x, e.y - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale); c.aimAngle = Math.atan2(e.y + e.vy * tt - tp.y, e.x + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1; }
+    if (this.lockT) {
+      // aim at the softest part of the target we can see (so a tank half behind a building still gets shot), with lead
+      const e = this.lockT; this.aimPt = (g.time - (this.aimPtT || -9) > 0.15 || this.aimPtE !== e) ? g.softSpot(me, e) : this.aimPt; this.aimPtT = g.time; this.aimPtE = e;
+      const ax = e.x + (this.aimPt ? this.aimPt.ox : 0), ay = e.y + (this.aimPt ? this.aimPt.oy : 0), d = Math.hypot(ax - tp.x, ay - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale);
+      c.aimAngle = Math.atan2(ay + e.vy * tt - tp.y, ax + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1;
+    }
     else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
   },
