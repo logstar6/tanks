@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Tanks">
+<meta name="theme-color" content="#2b3324"><title>Tank Arena</title><link rel="manifest" href="manifest.webmanifest">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2b3324;font-family:system-ui,-apple-system,sans-serif;color:#eee;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+#hud{z-index:2}
+#safe{position:fixed;left:0;top:0;width:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden}
+.ov{position:fixed;inset:0;z-index:5;background:rgba(22,26,18,.93);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 20px);box-sizing:border-box}
+.hidden{display:none}
+h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
+.sub{color:#b8c2a8;font-size:13px;margin-bottom:12px}
+.card{display:block;width:100%;text-align:left;background:#3a4430;border:2px solid #56653f;border-radius:12px;color:#eee;padding:10px 12px;margin:0 0 10px;font:inherit}
+.card:active{background:#4b5a3c}
+.tn{font-size:18px;font-weight:800;margin-bottom:4px}.tn span{font-size:12px;color:#b8c2a8;font-weight:600}
+.row{font-size:12.5px;line-height:1.55}.row b{color:#d8e6c0}.row i{color:#9aa58b;font-style:normal}
+.note{font-size:12px;color:#c9d3b6;margin-top:4px}
+.btn{display:inline-block;background:#56653f;border:0;color:#fff;font:700 14px system-ui;padding:11px 14px;border-radius:10px;margin:4px 6px 4px 0}
+.res{font-size:34px;font-weight:900;margin:30px 0 12px}.res.win{color:#7dff8a}.res.loss{color:#ff7a6a}.res.draw{color:#ffd23f}
+#err{display:none;position:fixed;left:6px;right:6px;bottom:6px;z-index:9;background:#600;color:#fff;font:11px ui-monospace,monospace;padding:8px;border-radius:6px;white-space:pre-wrap;max-height:40vh;overflow:auto}
+#ver{color:#8a947c;font-size:11px;margin-top:10px}
+</style></head><body>
+<div id="safe"></div>
+<canvas id="c3d"></canvas><canvas id="hud"></canvas>
+<div id="menu" class="ov scroll"><h1>TANK ARENA</h1><div class="sub">Gameplay test build. 6 v 6 against bots. Pick a tank.</div>
+<div id="cards" class="scroll"></div>
+<button class="btn" id="swap"></button><button class="btn" id="dbg"></button>
+<div class="sub" style="margin-top:10px">Aim stick: drag to aim (snaps to spotted enemies), lift your thumb to fire. Drive stick: push the way you want to go; pull back to reverse. Hold the phone upright.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div>
+<div id="ver"></div></div>
+<div id="pause" class="ov hidden"><h1>Paused</h1><button class="btn" id="resume">Resume</button><button class="btn" id="restart">Restart</button><button class="btn" id="quit">Tank select</button></div>
+<div id="end" class="ov hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="btn" id="again">Play again</button><button class="btn" id="change">Change tank</button></div></div>
+<div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
+<script type="module" src="game.js?v=v1"></script>
+</body></html>

@@ -1,0 +1,1269 @@
+import * as THREE from './three.module.min.js';
+// ==== 00_util.js ====
+'use strict';
+// ===== util =====
+const DEG = Math.PI / 180;
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function angNorm(a) { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; }
+function angStep(cur, target, maxStep) { const d = angNorm(target - cur); if (Math.abs(d) <= maxStep) return angNorm(target); return angNorm(cur + Math.sign(d) * maxStep); }
+function approach(v, target, step) { if (v < target) return Math.min(target, v + step); return Math.max(target, v - step); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// approx standard normal (sum of 6 uniforms)
+function randn(rng) { let u = 0; for (let i = 0; i < 6; i++) u += rng(); return (u - 3) / Math.SQRT1_2; }
+// WoT-style +/-25% roll: normal, sd 12.5%, clipped at +/-25%
+function spreadRoll(rng) { return 1 + clamp(randn(rng) * 0.125, -0.25, 0.25); }
+function normCdf(z) { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; }
+function boxDist(b, x, y) { const dx = Math.max(b.x0 - x, 0, x - b.x1), dy = Math.max(b.y0 - y, 0, y - b.y1); return Math.sqrt(dx * dx + dy * dy); }
+// segment (x0,y0)->(x1,y1) vs AABB {x0,y0,x1,y1}; returns entry t in [0,1] or -1
+function segAabb(x0, y0, x1, y1, b) {
+  const dx = x1 - x0, dy = y1 - y0; let tmin = 0, tmax = 1;
+  if (Math.abs(dx) < 1e-9) { if (x0 < b.x0 || x0 > b.x1) return -1; }
+  else { let t1 = (b.x0 - x0) / dx, t2 = (b.x1 - x0) / dx; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return -1; }
+  if (Math.abs(dy) < 1e-9) { if (y0 < b.y0 || y0 > b.y1) return -1; }
+  else { let t1 = (b.y0 - y0) / dy, t2 = (b.y1 - y0) / dy; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return -1; }
+  return tmin;
+}
+// segment vs circle: entry t or -1
+function segCircle(x0, y0, x1, y1, cx, cy, r) {
+  const dx = x1 - x0, dy = y1 - y0, fx = x0 - cx, fy = y0 - cy;
+  const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
+  if (c <= 0) return 0; if (a < 1e-12) return -1;
+  const disc = b * b - 4 * a * c; if (disc < 0) return -1;
+  const t = (-b - Math.sqrt(disc)) / (2 * a); return t >= 0 && t <= 1 ? t : -1;
+}
+function pointSegDist(px, py, x0, y0, x1, y1) { const dx = x1 - x0, dy = y1 - y0; const L = dx * dx + dy * dy; let t = L > 0 ? ((px - x0) * dx + (py - y0) * dy) / L : 0; t = clamp(t, 0, 1); const qx = x0 + dx * t - px, qy = y0 + dy * t - py; return Math.sqrt(qx * qx + qy * qy); }
+// segment vs oriented box (tank). Local +x = forward. Returns {t, face:'front'|'side'|'rear', cosH} or null
+function segObb(x0, y0, x1, y1, cx, cy, ang, hl, hw) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const ax = x0 - cx, ay = y0 - cy, bx = x1 - cx, by = y1 - cy;
+  const lx0 = ax * c + ay * s, ly0 = -ax * s + ay * c, lx1 = bx * c + by * s, ly1 = -bx * s + by * c;
+  const dx = lx1 - lx0, dy = ly1 - ly0; let tmin = 0, tmax = 1, face = null;
+  if (Math.abs(dx) < 1e-9) { if (lx0 < -hl || lx0 > hl) return null; }
+  else { let t1 = (-hl - lx0) / dx, t2 = (hl - lx0) / dx, f1 = 'rear'; if (t1 > t2) { const q = t1; t1 = t2; t2 = q; f1 = 'front'; } if (t1 > tmin) { tmin = t1; face = f1; } if (t2 < tmax) tmax = t2; if (tmin > tmax) return null; }
+  if (Math.abs(dy) < 1e-9) { if (ly0 < -hw || ly0 > hw) return null; }
+  else { let t1 = (-hw - ly0) / dy, t2 = (hw - ly0) / dy; if (t1 > t2) { const q = t1; t1 = t2; t2 = q; } if (t1 > tmin) { tmin = t1; face = 'side'; } if (t2 < tmax) tmax = t2; if (tmin > tmax) return null; }
+  const L = Math.sqrt(dx * dx + dy * dy) || 1;
+  if (face === null) { // started inside: use direction of travel
+    face = Math.abs(dx) / hl > Math.abs(dy) / hw ? (dx < 0 ? 'front' : 'rear') : 'side';
+  }
+  const cosH = face === 'front' ? -dx / L : face === 'rear' ? dx / L : Math.abs(dy) / L;
+  return { t: tmin, face: face, cosH: clamp(cosH, 0, 1) };
+}
+function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+// ==== 01_data.js ====
+// ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
+const VERSION = 'v1';
+const CFG = {
+  W: 240, H: 320,
+  distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
+  speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
+  travScale: 1.35,         // hull + turret traverse multiplier (arcade)
+  reloadScale: 0.8,        // reload multiplier (arcade)
+  hpScale: 2.2,            // all HP x1.4 so fights last (relative HP unchanged)
+  aimScale: 0.6,           // aim-time multiplier (arcade)
+  dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
+  dispMoveScale: 0.5,      // movement bloom multiplier
+  shellSpeedScale: 0.16,   // shell velocity multiplier (visible tracers)
+  shellRange: 165,
+  proxSpot: 15,            // always spotted inside this range (WoT 50 m)
+  spotLinger: 2.0,         // seconds an enemy stays drawn after losing spot
+  mapMemory: 6,            // seconds last-known marker stays on minimap
+  matchTime: 300,
+  teamSize: 6,
+  bushCamo: 0.5,           // camo added while in/behind a bush
+  fireBushKeep: 0.2,       // fraction of bush camo kept after firing
+  fireCamoTime: 4,         // seconds the firing penalty lasts
+  turretHitChance: 0.33,    // chance a shot whose line crosses the turret hits the turret
+  sixthSenseDelay: 1.0,
+  viewWidth: 48,           // metres visible across the screen
+  penScale: 0.75,          // all guns' pen x0.75 so armor and angling matter (WoT tier-5 guns pen almost everything)
+  ricochet: 70, normalization: 5,
+};
+// armor: t = nominal mm, s = vertical slope from vertical (deg). Line-of-sight = t / cos(s); horizontal angling stacks on top.
+const TANKS = {
+  t34: {
+    key: 't34', name: 'T-34', nation: 'USSR', hp: 520, len: 5.9, wid: 3.0, hullH: 1.55,
+    hull: { front: { t: 45, s: 60 }, side: { t: 45, s: 25 }, rear: { t: 40, s: 47 } },
+    turret: { front: { t: 52, s: 20 }, side: { t: 52, s: 30 }, rear: { t: 45, s: 30 }, off: 0.55, len: 2.4, wid: 2.3 },
+    speed: 56, reverse: 20, hullTrav: 45, turTrav: 49, vr: 350, camoStill: 0.288, camoMove: 0.216, accel: 4.6,
+    disp: { move: 0.25, hullRot: 0.25, tur: 0.16 },
+    gun: { name: '76 mm S-54', cal: 76, pen: 125, minPen: 115, dmg: 115, reload: 3.5, aim: 2.3, disp: 0.41, shellV: 816, firePen: 0.247, barrel: 3.0 },
+    note: 'Fast flanker. Heavily sloped front and rear, best side armor of the three.'
+  },
+  sherman: {
+    key: 'sherman', name: 'M4 Sherman', nation: 'USA', hp: 520, len: 5.9, wid: 2.65, hullH: 1.95,
+    hull: { front: { t: 50.8, s: 56 }, side: { t: 38.1, s: 0 }, rear: { t: 38.1, s: 10 } },
+    turret: { front: { t: 63.5, s: 25 }, side: { t: 63.5, s: 5 }, rear: { t: 63.5, s: 0 }, off: 0.1, len: 2.4, wid: 2.3 },
+    speed: 48, reverse: 18, hullTrav: 50, turTrav: 37, vr: 370, camoStill: 0.226, camoMove: 0.169, accel: 4.2,
+    disp: { move: 0.18, hullRot: 0.18, tur: 0.14 },
+    gun: { name: '76 mm M1A1', cal: 76, pen: 128, minPen: 110, dmg: 115, reload: 3.8, aim: 2.0, disp: 0.39, shellV: 792, firePen: 0.26, barrel: 3.4 },
+    note: 'Best gun handling, view range and turret armor. Flat sides.'
+  },
+  pz4: {
+    key: 'pz4', name: 'Pz.Kpfw. IV H', nation: 'Germany', hp: 560, len: 5.9, wid: 2.9, hullH: 1.7,
+    hull: { front: { t: 80, s: 14 }, side: { t: 30, s: 0 }, rear: { t: 20, s: 10 } },
+    turret: { front: { t: 50, s: 11 }, side: { t: 30, s: 25 }, rear: { t: 30, s: 15 }, off: 0.0, len: 2.3, wid: 2.1 },
+    speed: 40, reverse: 18, hullTrav: 43, turTrav: 44, vr: 350, camoStill: 0.262, camoMove: 0.196, accel: 4.6,
+    disp: { move: 0.2, hullRot: 0.2, tur: 0.12 },
+    gun: { name: '7.5 cm KwK 40 L/48', cal: 75, pen: 110, minPen: 94, dmg: 110, reload: 3.6, aim: 2.1, disp: 0.37, shellV: 790, firePen: 0.247, barrel: 3.7 },
+    note: 'Most HP, thick flat hull front, accurate gun. Paper-thin sides and rear.'
+  },
+};
+const TANK_KEYS = ['t34', 'sherman', 'pz4'];
+
+// ==== 02_armor.js ====
+// ===== armor / penetration (WoT rules) =====
+function penAtDistance(gun, d) { const wd = d / CFG.distScale, k = CFG.penScale; if (wd <= 100) return gun.pen * k; if (wd >= 500) return gun.minPen * k; return lerp(gun.pen, gun.minPen, (wd - 100) / 400) * k; }
+// plate {t,s}, cosH = cos of horizontal angle between shell path and plate normal
+function plateEval(gun, plate, cosH) {
+  const imp = Math.acos(clamp(Math.cos(plate.s * DEG) * cosH, 0, 1));
+  const over3 = gun.cal > 3 * plate.t, over2 = gun.cal > 2 * plate.t;
+  if (!over3 && imp > CFG.ricochet * DEG) return { ric: true, imp: imp, eff: Infinity, nominal: plate.t };
+  let norm = CFG.normalization * DEG; if (over2) norm = norm * 1.4 * gun.cal / (2 * plate.t);
+  const a = Math.max(0, imp - norm);
+  return { ric: false, imp: imp, eff: plate.t / Math.max(0.05, Math.cos(a)), nominal: plate.t };
+}
+function penChance(pen, ev) { if (ev.ric) return 0; if (ev.eff > pen * 1.25) return 0; if (ev.eff <= pen * 0.75) return 1; return normCdf((pen - ev.eff) / (pen * 0.125)); }
+function resolveHit(gun, pen, plate, cosH, rng) {
+  const ev = plateEval(gun, plate, cosH);
+  if (ev.ric) return { result: 'ricochet', ev: ev, roll: 0, dmg: 0 };
+  const roll = pen * spreadRoll(rng);
+  if (roll >= ev.eff) return { result: 'pen', ev: ev, roll: roll, dmg: Math.round(gun.dmg * spreadRoll(rng)) };
+  return { result: 'nopen', ev: ev, roll: roll, dmg: 0 };
+}
+function losArmor(plate) { return Math.round(plate.t / Math.cos(plate.s * DEG)); }
+
+// ==== 03_map.js ====
+// ===== map: 240 x 320 m, mirrored about y=160 so both teams get the same ground =====
+// West = town, middle = dirt road corridor, east = farm fields with hedgerows.
+function buildMap() {
+  const W = CFG.W, H = CFG.H, rng = mulberry32(20261221);
+  const S = { solids: [], walls: [], crush: [], bushes: [], zones: [] };
+  const B = (x0, y0, x1, y1, o) => Object.assign({ x0: x0, y0: y0, x1: x1, y1: y1 }, o || {});
+  const BCOL = ['#d9c3a0', '#c98f6b', '#b9b2a6', '#e0d6c0', '#a8795a', '#cfb08a'];
+  const RCOL = ['#8b3a2e', '#6d4c41', '#5d5d6a', '#9c5b3b', '#7a4a33'];
+  const bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: r || (1.8 + rng() * 1.2) });
+  const tree = (x, y) => S.crush.push({ k: 'tree', x: x, y: y, r: 1.0 });
+  const hay = (x, y) => S.crush.push({ k: 'hay', x: x, y: y, r: 1.2 });
+  const fence = (x0, y0, x1, y1) => S.crush.push(B(x0, y0, x1, y1, { k: 'fence', x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2 }));
+  const wall = (x0, y0, x1, y1, k) => S.walls.push(B(x0, y0, x1, y1, { k: k || 'wall', hp: k === 'shed' ? 300 : 230, maxHp: k === 'shed' ? 300 : 230, ht: k === 'shed' ? 3.2 : 1.9, alive: true }));
+  const bld = (x0, y0, x1, y1, ht, col, roof, rcol) => S.solids.push(B(x0, y0, x1, y1, { k: 'building', ht: ht, col: col, roof: roof, rcol: rcol }));
+  const rock = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'rock', ht: 2.2 + rng() * 1.2 }));
+
+  // ---- ground zones (drawn in order) ----
+  S.zones.push(B(2, 44, 106, 160, { k: 'city' }));
+  S.zones.push(B(48, 44, 64, 160, { k: 'street' }));
+  S.zones.push(B(2, 82, 106, 92, { k: 'street' }));
+  S.zones.push(B(2, 118, 106, 130, { k: 'street' }));
+  S.zones.push(B(2, 154, 106, 160, { k: 'street' }));
+  S.zones.push(B(110, 0, 126, 160, { k: 'road' }));
+  S.zones.push(B(142, 40, 232, 74, { k: 'wheat' }));
+  S.zones.push(B(142, 84, 186, 118, { k: 'plowed' }));
+  S.zones.push(B(192, 84, 232, 118, { k: 'crops' }));
+  S.zones.push(B(142, 128, 184, 158, { k: 'wheat' }));
+  S.zones.push(B(188, 126, 234, 160, { k: 'yard' }));
+
+  // ---- town blocks: lots split by 7 m alleys; gardens get destructible stone walls ----
+  const blocks = [[8, 48, 48, 82], [64, 48, 104, 82], [8, 92, 48, 118], [64, 92, 104, 118], [8, 130, 48, 154], [64, 130, 104, 154]];
+  for (const bl of blocks) {
+    const [bx0, by0, bx1, by1] = bl; const xs = [];
+    if (rng() < 0.6) { const m = bx0 + (bx1 - bx0) * (0.4 + rng() * 0.2); xs.push([bx0, m - 3.5], [m + 3.5, bx1]); } else xs.push([bx0, bx1]);
+    for (const [lx0, lx1] of xs) {
+      const ys = rng() < 0.5 ? [[by0, (by0 + by1) / 2], [(by0 + by1) / 2, by1]] : [[by0, by1]];
+      for (const [ly0, ly1] of ys) {
+        if (rng() < 0.74) {
+          const ht = 5 + rng() * 6;
+          bld(lx0 + 0.4, ly0 + 0.4, lx1 - 0.4, ly1 - 0.4, ht, BCOL[(rng() * BCOL.length) | 0], rng() < 0.55 ? 'pyr' : 'flat', RCOL[(rng() * RCOL.length) | 0]);
+        } else {
+          // garden: stone wall on the street side, bush + tree inside
+          const sideY = ly0 === by0 ? ly0 + 0.3 : ly1 - 1.3;
+          wall(lx0 + 1, sideY, lx1 - 1, sideY + 1.0, 'wall');
+          bush((lx0 + lx1) / 2, (ly0 + ly1) / 2, 2.6);
+          if (lx1 - lx0 > 10) tree(lx0 + 3, (ly0 + ly1) / 2);
+        }
+      }
+    }
+  }
+  // fountain on the main street at the centre line (mirrored half)
+  S.solids.push(B(54, 158, 58, 160, { k: 'fountain', ht: 1.4 }));
+  // town edge clutter
+  wall(64, 44, 74, 45.2, 'wall'); wall(30, 44, 40, 45.2, 'wall');
+  bush(4, 70); bush(5, 106); bush(104, 86); bush(106, 124); bush(60, 88, 2.2);
+
+  // ---- centre corridor ----
+  for (let y = 48; y < 156; y += 12) { if (rng() < 0.65) tree(107.5, y + rng() * 4); if (rng() < 0.65) tree(128.5, y + rng() * 4); }
+  rock(131, 96, 136, 101); rock(106, 136, 110, 141); rock(113, 62, 117, 65);
+  wall(113, 112, 123, 113.4, 'wall');
+  bush(134, 92); bush(137, 103); bush(104, 133); bush(112, 145); bush(124, 70); bush(132, 140); bush(108, 96);
+
+  // ---- farm ----
+  const hedge = (y, gaps) => { for (let x = 144; x <= 232; x += 4.2) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 1.2, 2.1 + rng() * 0.5); } };
+  hedge(79, [[166, 176], [204, 212]]);
+  hedge(123, [[158, 168], [214, 222]]);
+  for (let y = 40; y < 74; y += 4) fence(139.8, y, 140.2, y + 4);
+  for (let x = 142; x < 166; x += 4) fence(x, 39.8, x + 4, 40.2);
+  for (let x = 178; x < 232; x += 4) fence(x, 39.8, x + 4, 40.2);
+  for (let i = 0; i < 7; i++) hay(146 + rng() * 84, 44 + rng() * 28);
+  for (let i = 0; i < 4; i++) hay(146 + rng() * 36, 88 + rng() * 26);
+  for (let i = 0; i < 3; i++) hay(146 + rng() * 36, 131 + rng() * 24);
+  bld(196, 132, 212, 148, 7, '#a8432f', 'pyr', '#5a3a2a');      // barn
+  bld(218, 134, 223, 139, 13, '#cfc8b8', 'flat', '#8d8577');     // silo
+  wall(184, 136, 190, 144, 'shed');
+  wall(146, 104, 156, 105.2, 'wall'); wall(220, 88, 221.2, 98, 'wall'); wall(150, 140, 151.2, 150, 'wall'); wall(226, 150, 234, 151.2, 'wall');
+  tree(163, 98); tree(167, 102); tree(161, 106); tree(226, 104); tree(229, 108); tree(228, 152); tree(232, 145); tree(146, 58); tree(190, 112);
+  bush(165, 101); bush(227, 106); bush(194, 100); bush(176, 60); bush(214, 56); bush(150, 66); bush(182, 112); bush(200, 150); bush(178, 146); bush(236, 132);
+
+  // ---- spawn side ----
+  for (const x of [20, 46, 82, 100, 138, 160, 196, 226]) bush(x + (rng() - 0.5) * 6, 36 + rng() * 6);
+  rock(60, 34, 66, 38); rock(172, 30, 178, 34);
+  tree(12, 30); tree(92, 28); tree(130, 34); tree(206, 30);
+
+  // ---- mirror ----
+  const M = { W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
+  const mb = o => Object.assign({}, o, { y0: H - o.y1, y1: H - o.y0, y: o.y !== undefined ? H - o.y : undefined });
+  for (const k of ['solids', 'walls', 'crush', 'zones']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
+  for (const b of S.bushes) { M.bushes.push(b); M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
+  for (const o of M.crush) { o.crushed = false; if (o.k !== 'fence') { delete o.x0; delete o.y0; delete o.x1; delete o.y1; } }
+  M.walls.forEach((w, i) => { w.id = i; });
+  M.crush.forEach((c, i) => { c.id = i; });
+  const sp = [[30, 18], [70, 22], [110, 16], [150, 22], [190, 18], [222, 24]];
+  M.spawns[0] = sp.map(p => [p[0], p[1]]);
+  M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
+  return M;
+}
+// simple bucket grid for point-ish objects
+function makeBuckets(items, cell, W, H) {
+  const nx = Math.ceil(W / cell), ny = Math.ceil(H / cell), b = [];
+  for (let i = 0; i < nx * ny; i++) b.push([]);
+  for (const it of items) { const r = (it.r || 0) + 1; const ix0 = clamp(Math.floor((it.x - r) / cell), 0, nx - 1), ix1 = clamp(Math.floor((it.x + r) / cell), 0, nx - 1), iy0 = clamp(Math.floor((it.y - r) / cell), 0, ny - 1), iy1 = clamp(Math.floor((it.y + r) / cell), 0, ny - 1); for (let y = iy0; y <= iy1; y++) for (let x = ix0; x <= ix1; x++) b[y * nx + x].push(it); }
+  return { cell: cell, nx: nx, ny: ny, b: b, at(x, y) { const ix = clamp(Math.floor(x / cell), 0, nx - 1), iy = clamp(Math.floor(y / cell), 0, ny - 1); return b[iy * nx + ix]; } };
+}
+
+// ==== 04_world.js ====
+// ===== navigation grid + A* =====
+class NavGrid {
+  constructor(map, cell) {
+    this.m = map; this.c = cell || 2; this.nx = Math.ceil(map.W / this.c); this.ny = Math.ceil(map.H / this.c); this.n = this.nx * this.ny;
+    this.block = new Uint8Array(this.n); this.g = new Float32Array(this.n); this.came = new Int32Array(this.n);
+    this.stamp = new Int32Array(this.n); this.closed = new Int32Array(this.n); this.gen = 0; this.clear = 2.2;
+    this.heap = new Int32Array(this.n * 4); this.hf = new Float32Array(this.n * 4);
+    this.rebuild(null);
+  }
+  rebuild(region) {
+    const c = this.c, cl = this.clear, m = this.m; let ix0 = 0, iy0 = 0, ix1 = this.nx - 1, iy1 = this.ny - 1;
+    if (region) { ix0 = Math.max(0, Math.floor((region.x0 - cl - 2) / c)); iy0 = Math.max(0, Math.floor((region.y0 - cl - 2) / c)); ix1 = Math.min(this.nx - 1, Math.ceil((region.x1 + cl + 2) / c)); iy1 = Math.min(this.ny - 1, Math.ceil((region.y1 + cl + 2) / c)); }
+    for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+      const x = (ix + 0.5) * c, y = (iy + 0.5) * c; let b = (x < cl || y < cl || x > m.W - cl || y > m.H - cl) ? 1 : 0;
+      if (!b) for (const s of m.solids) { if (x < s.x0 - cl || x > s.x1 + cl || y < s.y0 - cl || y > s.y1 + cl) continue; if (boxDist(s, x, y) < cl) { b = 1; break; } }
+      if (!b) for (const w of m.walls) { if (!w.alive) continue; if (x < w.x0 - cl || x > w.x1 + cl || y < w.y0 - cl || y > w.y1 + cl) continue; if (boxDist(w, x, y) < cl) { b = 1; break; } }
+      this.block[iy * this.nx + ix] = b;
+    }
+  }
+  cellOf(x, y) { const ix = clamp(Math.floor(x / this.c), 0, this.nx - 1), iy = clamp(Math.floor(y / this.c), 0, this.ny - 1); return iy * this.nx + ix; }
+  free(x, y) { return !this.block[this.cellOf(x, y)]; }
+  nearestFree(i) {
+    if (!this.block[i]) return i; const nx = this.nx, cx = i % nx, cy = (i / nx) | 0;
+    for (let r = 1; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue; const x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= nx || y >= this.ny) continue; const j = y * nx + x; if (!this.block[j]) return j;
+    }
+    return -1;
+  }
+  center(i) { return { x: ((i % this.nx) + 0.5) * this.c, y: (((i / this.nx) | 0) + 0.5) * this.c }; }
+  lineFree(ax, ay, bx, by) { const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / (this.c * 0.5)); for (let k = 0; k <= n; k++) { const t = n ? k / n : 0; if (this.block[this.cellOf(ax + (bx - ax) * t, ay + (by - ay) * t)]) return false; } return true; }
+  findPath(sx, sy, gx, gy) {
+    const s = this.nearestFree(this.cellOf(sx, sy)), goal = this.nearestFree(this.cellOf(gx, gy));
+    if (s < 0 || goal < 0) return null;
+    const gen = ++this.gen, nx = this.nx, ny = this.ny, g = this.g, came = this.came, stamp = this.stamp, closed = this.closed, blk = this.block;
+    const gxC = goal % nx, gyC = (goal / nx) | 0; const heap = this.heap, hf = this.hf; let hn = 0;
+    const H = i => { const dx = Math.abs((i % nx) - gxC), dy = Math.abs(((i / nx) | 0) - gyC); return (dx + dy) + (1.4142 - 2) * Math.min(dx, dy); };
+    const push = (i, f) => { let k = hn++; heap[k] = i; hf[k] = f; while (k > 0) { const p = (k - 1) >> 1; if (hf[p] <= hf[k]) break; const ti = heap[p]; heap[p] = heap[k]; heap[k] = ti; const tf = hf[p]; hf[p] = hf[k]; hf[k] = tf; k = p; } };
+    const pop = () => { const top = heap[0]; hn--; if (hn > 0) { heap[0] = heap[hn]; hf[0] = hf[hn]; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hn && hf[l] < hf[m]) m = l; if (r < hn && hf[r] < hf[m]) m = r; if (m === k) break; const ti = heap[m]; heap[m] = heap[k]; heap[k] = ti; const tf = hf[m]; hf[m] = hf[k]; hf[k] = tf; k = m; } } return top; };
+    g[s] = 0; stamp[s] = gen; came[s] = -1; push(s, H(s)); let exp = 0, found = false;
+    while (hn > 0 && hn < heap.length - 16) {
+      const cur = pop(); if (closed[cur] === gen) continue; closed[cur] = gen;
+      if (cur === goal) { found = true; break; } if (++exp > 40000) break;
+      const cx = cur % nx, cy = (cur / nx) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue; const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+        const ni = y * nx + x; if (blk[ni] || closed[ni] === gen) continue;
+        if (dx && dy && (blk[cy * nx + x] || blk[y * nx + cx])) continue;
+        const ng = g[cur] + (dx && dy ? 1.4142 : 1);
+        if (stamp[ni] !== gen || ng < g[ni]) { g[ni] = ng; stamp[ni] = gen; came[ni] = cur; push(ni, ng + H(ni)); }
+      }
+    }
+    if (!found) return null;
+    const cells = []; for (let i = goal; i !== -1; i = came[i]) cells.push(i); cells.reverse();
+    const pts = cells.map(i => this.center(i)); pts[pts.length - 1] = this.free(gx, gy) ? { x: gx, y: gy } : pts[pts.length - 1];
+    // string-pull smoothing
+    const out = [pts[0]]; let i = 0;
+    while (i < pts.length - 1) { let j = pts.length - 1; while (j > i + 1 && !this.lineFree(pts[i].x, pts[i].y, pts[j].x, pts[j].y)) j--; out.push(pts[j]); i = j; }
+    out.shift(); return out;
+  }
+}
+
+// ==== 05_sim.js ====
+// ===== game simulation (pure, no rendering) =====
+class Game {
+  constructor(opt) {
+    opt = opt || {};
+    this.seed = opt.seed || ((Math.random() * 1e9) | 0);
+    this.rng = mulberry32(this.seed);
+    this.map = buildMap();
+    this.nav = new NavGrid(this.map, 2);
+    this.bushB = makeBuckets(this.map.bushes, 16, this.map.W, this.map.H);
+    this.crushB = makeBuckets(this.map.crush, 16, this.map.W, this.map.H);
+    this.time = 0; this.tanks = []; this.shells = []; this.events = []; this.over = false; this.result = null; this.spotTimer = 0;
+    this.claims = new Map(); this.playerTeam = 0;
+    const pType = TANKS[opt.playerTank] ? opt.playerTank : 't34';
+    const comp = [pType]; for (let i = 1; i < CFG.teamSize; i++) comp.push(TANK_KEYS[(this.rng() * TANK_KEYS.length) | 0]);
+    const ecomp = shuffle(comp.slice(), this.rng);
+    const slots = shuffle([0, 1, 3, 4, 5], this.rng); slots.unshift(2); // player spawns centre
+    const lanesA = [2, 0, 1, 3, 4, 5], lanesB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
+    for (let i = 0; i < CFG.teamSize; i++) {
+      const sp = this.map.spawns[0][slots[i]]; const t = this.addTank(comp[i], 0, sp, i === 0);
+      if (i > 0 || opt.autoplay) t.brain = new Brain(this, t, i === 0 ? 2 : lanesA[slots[i]]);
+    }
+    const slotsB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
+    for (let i = 0; i < CFG.teamSize; i++) { const t = this.addTank(ecomp[i], 1, this.map.spawns[1][slotsB[i]], false); t.brain = new Brain(this, t, lanesB[i]); }
+    this.player = this.tanks[0];
+  }
+  addTank(key, team, sp, isPlayer) {
+    const d = TANKS[key];
+    const t = {
+      id: this.tanks.length, key: key, d: d, team: team, isPlayer: isPlayer, name: d.name,
+      x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale), maxHp: Math.round(d.hp * CFG.hpScale), alive: true,
+      reload: 1.5, dispF: 3, rev: false, tur: 0, hullRate: 0, turRate: 0,
+      ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, fire: false },
+      lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, camoNow: 0,
+      lastHit: null, crushSlow: 0, deathTime: 0, killedBy: null,
+      stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0 },
+    };
+    t.tur = t.h; t.ctrl.aimAngle = t.h; t.ctrl.moveAngle = t.h;
+    this.tanks.push(t); return t;
+  }
+  turretPos(t) { return { x: t.x + Math.cos(t.h) * t.d.turret.off, y: t.y + Math.sin(t.h) * t.d.turret.off }; }
+  circles(t) { const o = t.d.len / 2 - t.d.wid / 2, c = Math.cos(t.h), s = Math.sin(t.h), r = t.d.wid / 2 + 0.1; return [{ x: t.x + c * o, y: t.y + s * o, r: r }, { x: t.x - c * o, y: t.y - s * o, r: r }]; }
+  alive(team) { let n = 0; for (const t of this.tanks) if (t.alive && t.team === team) n++; return n; }
+  visibleTo(team, e) { return e.team === team || !e.alive || this.over || (this.time - e.spot[team] <= CFG.spotLinger); }
+  losClear(x0, y0, x1, y1) {
+    for (const s of this.map.solids) if (s.k !== 'fountain' && segAabb(x0, y0, x1, y1, s) >= 0) return false;
+    for (const w of this.map.walls) if (w.alive && segAabb(x0, y0, x1, y1, w) >= 0) return false;
+    return true;
+  }
+
+  update(dt) {
+    if (!(dt > 0)) return;
+    this.time += dt;
+    if (!this.over) for (const t of this.tanks) if (t.alive && t.brain) t.brain.update(dt);
+    for (const t of this.tanks) {
+      if (!t.alive) continue;
+      const h0 = t.h, x0 = t.x, y0 = t.y;
+      if (this.over) { t.ctrl.throttle = 0; t.ctrl.fire = false; }
+      this.moveTank(t, dt);
+      this.turretUpdate(t, dt, angNorm(t.h - h0));
+      t.reload = Math.max(0, t.reload - dt);
+      t._x0 = x0; t._y0 = y0;
+    }
+    this.resolveCollisions();
+    for (const t of this.tanks) {
+      if (!t.alive) continue;
+      t.vx = (t.x - t._x0) / dt; t.vy = (t.y - t._y0) / dt;
+      this.dispUpdate(t, dt);
+      this.crushCheck(t);
+      t.inBush = this.inBush(t.x, t.y);
+      if (t.ctrl.fire) { this.tryFire(t); t.ctrl.fire = false; }
+    }
+    this.updateShells(dt);
+    this.spotTimer -= dt; if (this.spotTimer <= 0) { this.spotTimer = 0.2; this.updateSpotting(); }
+    if (!this.over) this.checkEnd();
+  }
+
+  moveTank(t, dt) {
+    const d = t.d, c = t.ctrl, fwdMax = d.speed * CFG.speedScale, revMax = d.reverse * CFG.speedScale, trav = d.hullTrav * CFG.travScale * DEG;
+    let targetV = 0;
+    if (c.throttle > 0.12) {
+      const ad = Math.abs(angNorm(c.moveAngle - t.h));
+      if (t.rev) { if (ad < 70 * DEG) t.rev = false; } else if (ad > 115 * DEG) t.rev = true;
+      const want = t.rev ? angNorm(c.moveAngle + Math.PI) : c.moveAngle;
+      const dd = Math.abs(angNorm(want - t.h));
+      t.h = angStep(t.h, want, trav * dt);
+      const al = Math.cos(Math.min(dd, Math.PI / 2)), f = Math.max(0, (al - 0.35) / 0.65);
+      targetV = (t.rev ? -revMax : fwdMax) * Math.min(1, c.throttle) * f;
+    } else if (c.holdHeading != null) t.h = angStep(t.h, c.holdHeading, trav * dt);
+    const braking = (t.v > 0 && targetV < t.v) || (t.v < 0 && targetV > t.v);
+    t.v = approach(t.v, targetV, (braking ? 10 : d.accel) * dt);
+    if (t.crushSlow > 0) t.crushSlow -= dt;
+    const sp = t.v * (t.crushSlow > 0 ? 0.7 : 1);
+    t.x += Math.cos(t.h) * sp * dt; t.y += Math.sin(t.h) * sp * dt;
+    t.hullRate = dt > 0 ? Math.abs(angNorm(t.h - (t._hPrev === undefined ? t.h : t._hPrev))) / dt : 0; t._hPrev = t.h;
+  }
+  turretUpdate(t, dt, hullDelta) {
+    t.tur = angNorm(t.tur + hullDelta); const prev = t.tur;
+    if (t.ctrl.aimAngle != null) t.tur = angStep(t.tur, t.ctrl.aimAngle, t.d.turTrav * CFG.travScale * DEG * dt);
+    t.turRate = dt > 0 ? Math.abs(angNorm(t.tur - prev)) / dt : 0;
+  }
+  dispUpdate(t, dt) {
+    const d = t.d, ms = CFG.dispMoveScale, kmh = Math.hypot(t.vx, t.vy) / CFG.speedScale;
+    const hr = t.hullRate / DEG / CFG.travScale, tr = t.turRate / DEG / CFG.travScale;
+    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms, cc = d.disp.tur * tr * ms;
+    const target = Math.sqrt(1 + a * a + b * b + cc * cc);
+    if (target > t.dispF) t.dispF = lerp(t.dispF, target, Math.min(1, dt * 12));
+    else t.dispF = Math.max(target, t.dispF * Math.exp(-dt / (d.gun.aim * CFG.aimScale)));
+  }
+  dispRad(t) { return t.d.gun.disp / 100 * CFG.dispScale * t.dispF; }
+  tryFire(t) {
+    if (!t.alive || t.reload > 0 || this.over) return false;
+    const g = t.d.gun, r = this.dispRad(t);
+    const a = t.tur + clamp(randn(this.rng) * 0.5, -1, 1) * r;
+    const tp = this.turretPos(t);
+    this.shells.push({ x: tp.x, y: tp.y, dx: Math.cos(a), dy: Math.sin(a), spd: g.shellV * CFG.shellSpeedScale, dist: 0, owner: t, g: g, alive: true, id: (this._sid = (this._sid || 0) + 1) });
+    t.reload = g.reload * CFG.reloadScale; t.dispF = Math.min(t.dispF + 3, 14); t.lastFire = this.time; t.stats.shots++;
+    this.events.push({ k: 'fire', t: t, x: tp.x + Math.cos(t.tur) * (g.barrel + 1.2), y: tp.y + Math.sin(t.tur) * (g.barrel + 1.2), a: t.tur });
+    return true;
+  }
+  updateShells(dt) {
+    const m = this.map;
+    for (const s of this.shells) {
+      if (!s.alive) continue;
+      let step = s.spd * dt; const rem = CFG.shellRange - s.dist; let end = false; if (step >= rem) { step = rem; end = true; }
+      const x1 = s.x + s.dx * step, y1 = s.y + s.dy * step;
+      let best = 2, hit = null;
+      for (const b of m.solids) { const tt = segAabb(s.x, s.y, x1, y1, b); if (tt >= 0 && tt < best) { best = tt; hit = { k: 'solid', o: b }; } }
+      for (const w of m.walls) { if (!w.alive) continue; const tt = segAabb(s.x, s.y, x1, y1, w); if (tt >= 0 && tt < best) { best = tt; hit = { k: 'wall', o: w }; } }
+      for (const t of this.tanks) {
+        if (t === s.owner || (t.alive && t.team === s.owner.team)) continue;
+        if (Math.abs(t.x - s.x) > step + 6 || Math.abs(t.y - s.y) > step + 6) continue;
+        const r = segObb(s.x, s.y, x1, y1, t.x, t.y, t.h, t.d.len / 2, t.d.wid / 2);
+        if (r && r.t < best) { best = r.t; hit = { k: t.alive ? 'tank' : 'wreck', o: t, r: r }; }
+      }
+      const lim = hit ? best : 1;
+      for (const c of m.crush) {
+        if (c.crushed) continue; if (Math.abs(c.x - s.x) > step + 4 || Math.abs(c.y - s.y) > step + 4) continue;
+        const tt = c.k === 'fence' ? segAabb(s.x, s.y, x1, y1, c) : segCircle(s.x, s.y, x1, y1, c.x, c.y, c.r);
+        if (tt >= 0 && tt <= lim) this.crush(c, Math.atan2(s.dy, s.dx), null);
+      }
+      if (hit) {
+        const hx = s.x + (x1 - s.x) * best, hy = s.y + (y1 - s.y) * best; s.dist += step * best; s.alive = false; s.x = hx; s.y = hy;
+        this.onShellHit(s, hit, hx, hy);
+      } else {
+        s.x = x1; s.y = y1; s.dist += step;
+        if (end || s.x < -5 || s.y < -5 || s.x > m.W + 5 || s.y > m.H + 5) { s.alive = false; this.events.push({ k: 'fizzle', x: s.x, y: s.y }); }
+      }
+    }
+    this.shells = this.shells.filter(s => s.alive);
+  }
+  onShellHit(s, hit, hx, hy) {
+    const o = s.owner;
+    if (hit.k === 'solid') { this.events.push({ k: 'impact', x: hx, y: hy, owner: o }); return; }
+    if (hit.k === 'wall') { const w = hit.o; w.hp -= s.g.dmg; this.events.push({ k: 'impact', x: hx, y: hy, wall: w, owner: o }); if (w.hp <= 0) this.destroyWall(w); return; }
+    if (hit.k === 'wreck') { this.events.push({ k: 'impact', x: hx, y: hy, owner: o, wreck: true }); return; }
+    const t = hit.o, geo = this.hitGeometry(t, hx, hy, s.dx, s.dy, hit.r), pen = penAtDistance(s.g, s.dist);
+    const plate = geo.part === 'turret' ? t.d.turret[geo.face] : t.d.hull[geo.face];
+    const res = resolveHit(s.g, pen, plate, geo.cosH, this.rng);
+    o.stats.hits++; t.lastHit = { x: o.x, y: o.y, t: this.time, by: o };
+    let dealt = 0;
+    if (res.result === 'pen') { dealt = Math.min(res.dmg, t.hp); t.hp -= res.dmg; o.stats.dmg += dealt; o.stats.pens++; t.stats.taken += dealt; }
+    else { if (res.result === 'ricochet') o.stats.rics++; else o.stats.nopens++; t.stats.blocked += s.g.dmg; if (o.brain && o.brain.target === t) o.brain.fails++; }
+    this.events.push({ k: 'hit', x: hx, y: hy, t: t, by: o, res: res, dealt: dealt, part: geo.part, face: geo.face, pen: pen, plate: plate, dist: s.dist, a: Math.atan2(s.dy, s.dx) });
+    if (t.hp <= 0) this.kill(t, o);
+  }
+  hitGeometry(t, hx, hy, dx, dy, r) {
+    const d = t.d, tp = this.turretPos(t), L = d.len + d.wid;
+    const tr = segObb(hx - dx * 0.01, hy - dy * 0.01, hx + dx * L, hy + dy * L, tp.x, tp.y, t.tur, d.turret.len / 2, d.turret.wid / 2);
+    if (tr && this.rng() < CFG.turretHitChance) return { part: 'turret', face: tr.face, cosH: tr.cosH };
+    return { part: 'hull', face: r.face, cosH: r.cosH };
+  }
+  // expected pen chance of a shot along (dx,dy) hitting t at (hx,hy) - used by the reticle colour
+  penChanceAt(shooter, t, hx, hy, dx, dy, r, dist) {
+    const g = shooter.d.gun, pen = penAtDistance(g, dist), d = t.d;
+    const ph = penChance(pen, plateEval(g, d.hull[r.face], r.cosH));
+    const tp = this.turretPos(t), L = d.len + d.wid;
+    const tr = segObb(hx - dx * 0.01, hy - dy * 0.01, hx + dx * L, hy + dy * L, tp.x, tp.y, t.tur, d.turret.len / 2, d.turret.wid / 2);
+    if (!tr) return { p: ph, face: r.face };
+    const pt = penChance(pen, plateEval(g, d.turret[tr.face], tr.cosH));
+    return { p: (1 - CFG.turretHitChance) * ph + CFG.turretHitChance * pt, face: r.face, tface: tr.face };
+  }
+  // what the gun is pointing at (for the reticle). Only tanks visible to viewTeam count.
+  aimTrace(t, viewTeam) {
+    const tp = this.turretPos(t), dx = Math.cos(t.tur), dy = Math.sin(t.tur), R = CFG.shellRange;
+    const x1 = tp.x + dx * R, y1 = tp.y + dy * R; let best = 1, tank = null, rr = null;
+    for (const b of this.map.solids) { const tt = segAabb(tp.x, tp.y, x1, y1, b); if (tt >= 0 && tt < best) { best = tt; tank = null; } }
+    for (const w of this.map.walls) { if (!w.alive) continue; const tt = segAabb(tp.x, tp.y, x1, y1, w); if (tt >= 0 && tt < best) { best = tt; tank = null; } }
+    for (const e of this.tanks) {
+      if (e === t || (e.alive && e.team === t.team)) continue; if (e.alive && !this.visibleTo(viewTeam, e)) continue;
+      const r = segObb(tp.x, tp.y, x1, y1, e.x, e.y, e.h, e.d.len / 2, e.d.wid / 2);
+      if (r && r.t < best) { best = r.t; tank = e.alive ? e : null; rr = r; }
+    }
+    const out = { x0: tp.x, y0: tp.y, x: tp.x + dx * R * best, y: tp.y + dy * R * best, dist: R * best, tank: tank };
+    if (tank) { const pc = this.penChanceAt(t, tank, out.x, out.y, dx, dy, rr, out.dist); out.p = pc.p; out.face = pc.face; }
+    return out;
+  }
+  kill(t, by) {
+    t.alive = false; t.hp = 0; t.v = 0; t.deathTime = this.time; t.killedBy = by; if (by) by.stats.kills++;
+    if (t.brain && t.brain.claim != null) this.claims.delete(t.brain.claim);
+    this.events.push({ k: 'kill', t: t, by: by, x: t.x, y: t.y });
+  }
+  destroyWall(w) { w.alive = false; this.nav.rebuild(w); this.events.push({ k: 'wallDown', w: w }); }
+  crush(c, ang, t) { c.crushed = true; c.crushTime = this.time; c.fallA = ang; this.events.push({ k: 'crush', c: c, by: t }); }
+  crushCheck(t) {
+    const cs = this.circles(t), list = this.crushB.at(t.x, t.y);
+    for (const c of list) {
+      if (c.crushed) continue;
+      for (const q of cs) { const hitc = c.k === 'fence' ? boxDist(c, q.x, q.y) < q.r : Math.hypot(c.x - q.x, c.y - q.y) < c.r + q.r; if (hitc) { this.crush(c, t.h + (t.v < 0 ? Math.PI : 0), t); t.crushSlow = 0.35; break; } }
+    }
+  }
+  inBush(x, y) {
+    for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 0.6) return true;
+    for (const c of this.crushB.at(x, y)) if (c.k === 'tree' && !c.crushed && Math.hypot(c.x - x, c.y - y) < 2.6) return true;
+    return false;
+  }
+  // bush between observer and target, within 15 m of the target
+  bushCover(e, o) {
+    if (e.inBush) return 1;
+    const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    for (let k = 4; k <= 15; k += 4) { const px = e.x + ux * k, py = e.y + uy * k; for (const b of this.bushB.at(px, py)) if (pointSegDist(b.x, b.y, e.x, e.y, e.x + ux * 15, e.y + uy * 15) < b.r) return 1; }
+    return 0;
+  }
+  camoOf(e, o) {
+    const base = Math.hypot(e.vx, e.vy) > 0.6 ? e.d.camoMove : e.d.camoStill;
+    const since = this.time - e.lastFire, fired = since < CFG.fireCamoTime;
+    const bush = CFG.bushCamo * this.bushCover(e, o) * (fired ? CFG.fireBushKeep : 1);
+    const fireTerm = fired ? e.d.gun.firePen * (1 - since / CFG.fireCamoTime) : 0;
+    return clamp(base + bush - fireTerm, 0, 0.92);
+  }
+  detectRange(o, e) { const vr = o.d.vr * CFG.distScale; return CFG.proxSpot + (vr - CFG.proxSpot) * (1 - this.camoOf(e, o)); }
+  canSee(o, e) {
+    const d = Math.hypot(e.x - o.x, e.y - o.y);
+    if (d <= CFG.proxSpot) return true;
+    if (d > o.d.vr * CFG.distScale) return false;
+    if (d > this.detectRange(o, e)) return false;
+    const tp = this.turretPos(o);
+    if (this.losClear(tp.x, tp.y, e.x, e.y)) return true;
+    const c = Math.cos(e.h) * e.d.len * 0.4, s = Math.sin(e.h) * e.d.len * 0.4;
+    return this.losClear(tp.x, tp.y, e.x + c, e.y + s) || this.losClear(tp.x, tp.y, e.x - c, e.y - s);
+  }
+  updateSpotting() {
+    for (const e of this.tanks) {
+      if (!e.alive) continue;
+      const T = 1 - e.team; let seen = false, by = null;
+      for (const o of this.tanks) { if (!o.alive || o.team !== T) continue; if (this.canSee(o, e)) { seen = true; by = o; break; } }
+      if (seen) {
+        if (this.time - e.spot[T] > CFG.spotLinger) { by.stats.spots++; this.events.push({ k: 'spotted', t: e, by: by }); }
+        e.spot[T] = this.time; e.known[T] = { x: e.x, y: e.y, t: this.time };
+        if (e.spottedSince == null) e.spottedSince = this.time;
+      } else if (this.time - e.spot[T] > 0.5) e.spottedSince = null;
+    }
+  }
+  checkEnd() {
+    const a0 = this.alive(0), a1 = this.alive(1);
+    if (a0 === 0 || a1 === 0 || this.time >= CFG.matchTime) {
+      this.over = true; this.endTime = this.time;
+      this.result = a1 === 0 && a0 > 0 ? 'win' : a0 === 0 && a1 > 0 ? 'loss' : 'draw';
+      this.events.push({ k: 'over', result: this.result });
+    }
+  }
+  resolveCollisions() {
+    const m = this.map, tanks = this.tanks;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const t of tanks) {
+        if (!t.alive) continue;
+        for (let ci = 0; ci < 2; ci++) {
+          const q = this.circles(t)[ci];
+          const push = (b) => {
+            if (q.x < b.x0 - q.r || q.x > b.x1 + q.r || q.y < b.y0 - q.r || q.y > b.y1 + q.r) return;
+            const cx = clamp(q.x, b.x0, b.x1), cy = clamp(q.y, b.y0, b.y1); let dx = q.x - cx, dy = q.y - cy; const d2 = dx * dx + dy * dy;
+            if (d2 >= q.r * q.r) return;
+            let px, py;
+            if (d2 < 1e-8) { const l = q.x - b.x0, r = b.x1 - q.x, bo = q.y - b.y0, tp = b.y1 - q.y, mn = Math.min(l, r, bo, tp); px = mn === l ? -(l + q.r) : mn === r ? r + q.r : 0; py = mn === bo ? -(bo + q.r) : mn === tp ? tp + q.r : 0; }
+            else { const d = Math.sqrt(d2); px = dx / d * (q.r - d); py = dy / d * (q.r - d); }
+            t.x += px; t.y += py; q.x += px; q.y += py;
+          };
+          for (const b of m.solids) push(b);
+          for (const w of m.walls) if (w.alive) push(w);
+          const bx = clamp(q.x, q.r, m.W - q.r) - q.x, by = clamp(q.y, q.r, m.H - q.r) - q.y; t.x += bx; t.y += by;
+        }
+      }
+      for (let i = 0; i < tanks.length; i++) for (let j = i + 1; j < tanks.length; j++) {
+        const a = tanks[i], b = tanks[j]; if (!a.alive && !b.alive) continue;
+        if (Math.abs(a.x - b.x) > 8 || Math.abs(a.y - b.y) > 8) continue;
+        const ca = this.circles(a), cb = this.circles(b);
+        for (const p of ca) for (const q of cb) {
+          const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy), min = p.r + q.r; if (d >= min || d < 1e-6) continue;
+          const o = (min - d), nx = dx / d, ny = dy / d;
+          const wa = !a.alive ? 0 : !b.alive ? 1 : 0.5, wb = 1 - wa;
+          a.x += nx * o * wa; a.y += ny * o * wa; b.x -= nx * o * wb; b.y -= ny * o * wb;
+        }
+      }
+    }
+  }
+  findCover(x, y, r, t) {
+    let best = null, bd = 1e9;
+    for (let i = 0; i < this.map.bushes.length; i++) {
+      const b = this.map.bushes[i], d = Math.hypot(b.x - x, b.y - y); if (d > r || d >= bd) continue;
+      const cl = this.claims.get(i); if (cl != null && cl !== t.id) continue;
+      if (!this.nav.free(b.x, b.y)) continue; best = i; bd = d;
+    }
+    if (best == null) return { x: x, y: y, claim: null };
+    return { x: this.map.bushes[best].x, y: this.map.bushes[best].y, claim: best };
+  }
+}
+
+// ==== 06_ai.js ====
+// ===== bot AI =====
+// Lane waypoints from team 0's side (y up = toward enemy). Team 1 mirrors y.
+const LANES = [
+  { pts: [[26, 40], [26, 87], [4, 124], [26, 160], [4, 196], [26, 233], [30, 292]], hold: 1.0 },      // town west
+  { pts: [[56, 42], [56, 86], [56, 124], [56, 150], [56, 172], [56, 234], [56, 292]], hold: 1.0 },    // main street
+  { pts: [[118, 40], [118, 80], [118, 124], [118, 160], [118, 196], [118, 240], [118, 292]], hold: 1.2 }, // centre road
+  { pts: [[160, 40], [171, 79], [160, 100], [163, 160], [160, 220], [171, 241], [160, 292]], hold: 1.0 }, // farm west
+  { pts: [[214, 44], [208, 79], [226, 100], [226, 160], [226, 220], [208, 241], [214, 292]], hold: 1.0 }, // farm east
+  { pts: [[110, 30], [135, 70], [118, 110], [100, 150], [118, 200], [118, 250], [118, 292]], hold: 1.7 }, // support
+];
+class Brain {
+  constructor(g, t, lane) {
+    this.g = g; this.t = t; this.lane = LANES[lane % LANES.length]; this.stage = 0; this.mode = 'move';
+    this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
+    this.target = null; this.reactAt = 0; this.aimSince = 0; this.ex = 0; this.ey = 0; this.errT = -9;
+    this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
+    this.skill = 0.55 + g.rng() * 0.4; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
+    this.fails = 0; this.flankUntil = 0; this.flankGoal = null; this.searchI = 0;
+    const sp = []; for (const L of LANES) for (let i = 2; i < L.pts.length; i++) sp.push({ x: L.pts[i][0], y: t.team === 0 ? L.pts[i][1] : g.map.H - L.pts[i][1] });
+    this.search = shuffle(sp, g.rng);
+  }
+  wp(i) { const p = this.lane.pts[Math.min(i, this.lane.pts.length - 1)]; return { x: p[0], y: this.t.team === 0 ? p[1] : this.g.map.H - p[1] }; }
+  enemySide() { return this.t.team === 0 ? Math.PI / 2 : -Math.PI / 2; }
+  update(dt) { this.thinkT -= dt; if (this.thinkT <= 0) { this.thinkT = 0.12; this.think(); } this.control(dt); }
+  setGoal(x, y, force) {
+    if (!force && this.goal && Math.hypot(this.goal.x - x, this.goal.y - y) < 5 && this.path) return;
+    this.goal = { x: x, y: y }; this.path = this.g.nav.findPath(this.t.x, this.t.y, x, y); this.pathI = 0; this.repathAt = this.g.time + 5;
+  }
+  releaseClaim() { if (this.claim != null) { this.g.claims.delete(this.claim); this.claim = null; } }
+  shouldHunt() { const g = this.g, en = g.alive(1 - this.t.team), al = g.alive(this.t.team); return g.time > 150 || en <= 2 || al - en >= 3 || this.stage >= this.lane.pts.length - 1; }
+  think() {
+    const g = this.g, t = this.t, now = g.time;
+    let best = null, bestS = 1e9, chase = null, chaseD = 1e9;
+    const tp = g.turretPos(t);
+    for (const e of g.tanks) {
+      if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e)) continue;
+      const d = Math.hypot(e.x - t.x, e.y - t.y);
+      if (d < CFG.shellRange - 8 && g.losClear(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp); if (sc < bestS) { bestS = sc; best = e; } }
+      else if (d < chaseD) { chaseD = d; chase = e; }
+    }
+    if (best !== this.target) { this.target = best; this.fails = 0; if (best) { this.reactAt = now + 0.5 + (1 - this.skill) * 1.2; this.aimSince = now; } }
+    // bounce fest: after 2 failed pens on this target, flank around it for a side shot
+    if (best && this.mode === 'engage' && now - Math.max(this.aimSince, this.lastShot || 0) > 6) this.fails = 2; // engaged but no shot for 6 s
+    if (best && this.fails >= 2 && now > this.flankUntil) {
+      this.fails = 0; const d = Math.hypot(t.x - best.x, t.y - best.y), a = Math.atan2(t.y - best.y, t.x - best.x) + (g.rng() < 0.5 ? 1 : -1) * (55 + g.rng() * 30) * DEG, r = clamp(d * 0.7, 25, 70);
+      const fx = clamp(best.x + Math.cos(a) * r, 6, g.map.W - 6), fy = clamp(best.y + Math.sin(a) * r, 6, g.map.H - 6);
+      this.flankUntil = now + 7; this.mode = 'flank'; this.releaseClaim(); this.setGoal(fx, fy, true);
+    }
+    if (this.mode === 'flank' && now < this.flankUntil) { if (!this.target) this.target = best || chase; return; }
+    if (t.lastHit && now - t.lastHit.t < 0.2) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
+    if (best) { this.mode = 'engage'; return; }
+    if (this.mode === 'engage' || this.mode === 'flank') { this.mode = 'move'; this.goal = null; }
+    // shot by something we cannot see: leave this spot
+    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.stage++; this.goal = null; this.releaseClaim(); }
+    const hunt = this.shouldHunt();
+    if (chase && chaseD < 75 && (hunt || this.stage >= 3)) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    if (hunt) {
+      let k = null, kd = 1e9;
+      for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 40) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd) { kd = d; k = kn; } }
+      if (this.mode === 'hold' && now < this.holdUntil && !k) return;
+      this.mode = 'move'; this.releaseClaim();
+      if (k) { if (kd < 6) k.t = -99; this.setGoal(k.x, k.y); }
+      else { let s = this.search[this.searchI % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) < 10) { this.searchI++; s = this.search[this.searchI % this.search.length]; } this.setGoal(s.x, s.y); }
+      return;
+    }
+    if (this.mode === 'hold') { if (now < this.holdUntil) return; this.stage++; this.goal = null; this.releaseClaim(); this.mode = 'move'; }
+    if (!this.goal) {
+      const w = this.wp(this.stage), c = g.findCover(w.x, w.y, 14, t);
+      this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
+      this.setGoal(c.x, c.y, true);
+    }
+    if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.5) {
+      this.mode = 'hold';
+      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 3 : this.stage <= 3 ? 9 : 4;
+      this.holdUntil = now + (base + g.rng() * 6) * this.lane.hold * (now > 100 ? 0.5 : 1);
+    }
+  }
+  idleAim() {
+    const g = this.g, t = this.t, now = g.time;
+    if (this.threat && now - this.threat.t < 8) return this.threat.a;
+    let k = null, kd = 1e9;
+    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 130) { kd = d; k = kn; } }
+    if (k) return Math.atan2(k.y - t.y, k.x - t.x);
+    if (this.mode === 'move' && Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
+    return this.enemySide();
+  }
+  clearShot(e) {
+    const g = this.g, t = this.t, tp = g.turretPos(t);
+    if (!g.losClear(tp.x, tp.y, e.x, e.y)) return false;
+    const d = Math.hypot(e.x - tp.x, e.y - tp.y);
+    for (const o of g.tanks) { if (o === t || o === e) continue; if (!o.alive && Math.hypot(o.x - tp.x, o.y - tp.y) < d && pointSegDist(o.x, o.y, tp.x, tp.y, e.x, e.y) < 2.5) return false; }
+    return true;
+  }
+  control(dt) {
+    const g = this.g, t = this.t, c = t.ctrl, now = g.time;
+    c.fire = false; c.holdHeading = null;
+    if (now < this.unstickUntil) { c.moveAngle = this.unstickAngle; c.throttle = 1; c.aimAngle = this.idleAim(); return; }
+    if (this.mode === 'flank' && this.target && this.target.alive) {
+      // drive the flank path while keeping the gun on the target; fire if a shot lines up
+      const e = this.target, tp = g.turretPos(t); c.aimAngle = Math.atan2(e.y - tp.y, e.x - tp.x);
+      if (this.path && this.pathI < this.path.length) { let p = this.path[this.pathI]; while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; } if (Math.hypot(p.x - t.x, p.y - t.y) < 2.5) this.pathI++; c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = 1; } else { c.throttle = 0; this.flankUntil = 0; }
+      if (Math.abs(t.v) < 0.6 && c.throttle > 0) { this.stuckT += dt; if (this.stuckT > 1.4) { this.stuckT = 0; this.flankUntil = 0; } } else this.stuckT = 0;
+      if (t.reload <= 0 && g.visibleTo(t.team, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) c.fire = true;
+      return;
+    }
+    if (this.mode === 'engage' && this.target && this.target.alive) {
+      const e = this.target, tp = g.turretPos(t), d = Math.hypot(e.x - tp.x, e.y - tp.y);
+      c.throttle = 0;
+      const b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
+      c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
+      if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 1.9; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
+      const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
+      const px = e.x + e.vx * tt * this.skill + this.ex, py = e.y + e.vy * tt * this.skill + this.ey;
+      const aim = Math.atan2(py - tp.y, px - tp.x); c.aimAngle = aim;
+      if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < 1.35 || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
+      return;
+    }
+    let moving = false;
+    if (this.mode !== 'hold' && this.path && this.pathI < this.path.length) {
+      let p = this.path[this.pathI];
+      while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; }
+      const last = this.pathI === this.path.length - 1, dd = Math.hypot(p.x - t.x, p.y - t.y);
+      if (last && dd < 2) this.pathI++;
+      else { c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? 0.55 : 1; moving = true; }
+    }
+    if (!moving) { c.throttle = 0; c.holdHeading = this.threat && now - this.threat.t < 8 ? this.threat.a : this.enemySide(); }
+    c.aimAngle = this.idleAim();
+    if (moving) {
+      if (Math.abs(t.v) < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
+      if (this.stuckT > 1.4) { this.stuckT = 0; this.unstickUntil = now + 0.8 + g.rng() * 0.6; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; this.repathAt = this.unstickUntil + 0.05; }
+      if (now > this.repathAt && this.goal) this.setGoal(this.goal.x, this.goal.y, true);
+    } else if (this.mode === 'move' && this.goal && (!this.path || this.pathI >= this.path.length) && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) > 3.5 && now > this.repathAt) this.setGoal(this.goal.x, this.goal.y, true);
+  }
+}
+
+// ==== 07_render.js ====
+// ===== Three.js renderer: tilted toy-box camera, low-poly tanks =====
+const PAL = { ally: [0x3f74b0, 0x3d8aa8, 0x5468b0], enemy: [0xc0503a, 0xb0643c, 0xb84a5a], player: 0x2bb3e8 };
+class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
+    this.camera = new THREE.PerspectiveCamera(30, 1, 20, 900);
+    this.look = { x: 120, y: 30 }; this.mats = new Map(); this.v3 = new THREE.Vector3();
+    this.resize();
+  }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.gl.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.w = w; this.h = h; }
+  mat(col, opts) { const k = col + (opts ? JSON.stringify(opts) : ''); let m = this.mats.get(k); if (!m) { m = new THREE.MeshLambertMaterial(Object.assign({ color: col }, opts || {})); this.mats.set(k, m); } return m; }
+  dispose() {
+    if (!this.scene) return; const cached = new Set(this.mats.values());
+    this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (!cached.has(m)) { if (m.map) m.map.dispose(); m.dispose(); } } });
+    this.scene = null;
+  }
+  setGame(game) {
+    this.dispose(); this.game = game; const s = this.scene = new THREE.Scene();
+    s.background = new THREE.Color(0x4f6a3c);
+    s.add(new THREE.HemisphereLight(0xfffbe8, 0x56684a, 1.9));
+    const sun = this.sun = new THREE.DirectionalLight(0xfff2d8, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera; sc.left = -85; sc.right = 85; sc.top = 85; sc.bottom = -85; sc.near = 1; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    s.add(sun); s.add(sun.target);
+    this.buildGround(); this.buildStatic(); this.buildTanks(); this.buildFx();
+    const p = game.player; this.look = { x: p.x, y: p.y + 10 };
+  }
+  buildGround() {
+    const m = this.game.map, P = 4, cv = document.createElement('canvas'); cv.width = m.W * P; cv.height = m.H * P; const c = cv.getContext('2d'); const rng = mulberry32(99);
+    c.fillStyle = '#86a85e'; c.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < 7000; i++) { c.fillStyle = rng() < 0.5 ? 'rgba(70,100,45,0.22)' : 'rgba(185,210,125,0.18)'; const s = 3 + rng() * 10; c.fillRect(rng() * cv.width, rng() * cv.height, s, s); }
+    const Y = y => (m.H - y) * P;
+    const FILL = { city: '#a7a294', street: '#c4bda9', road: '#c2a372', wheat: '#d9c066', plowed: '#8f6d48', crops: '#77a24b', yard: '#ad9670' };
+    for (const z of m.zones) {
+      const x = z.x0 * P, y = Y(z.y1), w = (z.x1 - z.x0) * P, h = (z.y1 - z.y0) * P;
+      c.fillStyle = FILL[z.k] || '#888'; c.fillRect(x, y, w, h);
+      if (z.k === 'city') { c.fillStyle = 'rgba(0,0,0,0.05)'; for (let gx = x; gx < x + w; gx += 8) c.fillRect(gx, y, 1, h); for (let gy = y; gy < y + h; gy += 8) c.fillRect(x, gy, w, 1); }
+      if (z.k === 'wheat' || z.k === 'plowed' || z.k === 'crops') { c.fillStyle = z.k === 'wheat' ? 'rgba(150,120,40,0.28)' : z.k === 'plowed' ? 'rgba(60,40,20,0.32)' : 'rgba(40,80,30,0.32)'; for (let gy = y + 2; gy < y + h; gy += 8) c.fillRect(x, gy, w, 3); }
+      if (z.k === 'road') { c.fillStyle = 'rgba(120,90,50,0.35)'; c.fillRect(x + w * 0.22, y, 7, h); c.fillRect(x + w * 0.72, y, 7, h); }
+      const n = (w * h) / 500; c.fillStyle = 'rgba(0,0,0,0.07)'; for (let i = 0; i < n; i++) c.fillRect(x + rng() * w, y + rng() * h, 2 + rng() * 3, 2 + rng() * 3);
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy());
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(m.W, m.H), new THREE.MeshLambertMaterial({ map: tex }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(m.W / 2, 0, -m.H / 2); ground.receiveShadow = true; this.scene.add(ground);
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshLambertMaterial({ color: 0x55703f }));
+    outer.rotation.x = -Math.PI / 2; outer.position.set(m.W / 2, -0.05, -m.H / 2); this.scene.add(outer);
+    const bw = 3, bh = 2.4, wood = this.mat(0xc8a46e);
+    const add = (x, y, w, h) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, bh, h), wood); b.position.set(x, bh / 2, -y); b.castShadow = true; b.receiveShadow = true; this.scene.add(b); };
+    add(m.W / 2, -bw / 2, m.W + 2 * bw, bw); add(m.W / 2, m.H + bw / 2, m.W + 2 * bw, bw); add(-bw / 2, m.H / 2, bw, m.H); add(m.W + bw / 2, m.H / 2, bw, m.H);
+  }
+  buildStatic() {
+    const m = this.game.map, s = this.scene, box = new THREE.BoxGeometry(1, 1, 1), roofG = new THREE.ConeGeometry(1, 1, 4); roofG.rotateY(Math.PI / 4);
+    const sh = o => { o.castShadow = true; o.receiveShadow = true; return o; };
+    for (const b of m.solids) {
+      const w = b.x1 - b.x0, h = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+      if (b.k === 'building') {
+        const mesh = sh(new THREE.Mesh(box, this.mat(b.col))); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
+        if (b.roof === 'pyr') { const rh = Math.min(w, h) * 0.38; const r = sh(new THREE.Mesh(roofG, this.mat(b.rcol, { flatShading: true }))); r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, b.ht + rh / 2, -cy); s.add(r); }
+        else { const r = sh(new THREE.Mesh(box, this.mat(b.rcol))); r.scale.set(Math.max(0.5, w - 1.0), 0.45, Math.max(0.5, h - 1.0)); r.position.set(cx, b.ht + 0.22, -cy); s.add(r); }
+      } else if (b.k === 'rock') {
+        const mesh = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), this.mat(0x8c8a84, { flatShading: true }))); mesh.scale.set(w / 1.6, b.ht / 1.5, h / 1.6); mesh.position.set(cx, b.ht * 0.38, -cy); mesh.rotation.y = cx; s.add(mesh);
+      } else if (b.k === 'fountain') {
+        const mesh = sh(new THREE.Mesh(box, this.mat(0xb7b2a6))); mesh.scale.set(w, 1.0, h); mesh.position.set(cx, 0.5, -cy); s.add(mesh);
+        const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
+      }
+    }
+    for (const w of m.walls) {
+      const ww = w.x1 - w.x0, hh = w.y1 - w.y0, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
+      const g = new THREE.Group(); g.position.set(cx, 0, -cy);
+      const mat = new THREE.MeshLambertMaterial({ color: w.k === 'shed' ? 0x8a6240 : 0x9d978c });
+      const body = sh(new THREE.Mesh(box, mat)); body.scale.set(ww, w.ht, hh); body.position.y = w.ht / 2; g.add(body);
+      if (w.k === 'shed') { const r = sh(new THREE.Mesh(roofG, this.mat(0x5a3a2a, { flatShading: true }))); r.scale.set(ww / 1.414 * 1.1, 1.3, hh / 1.414 * 1.1); r.position.y = w.ht + 0.65; g.add(r); w.roof = r; }
+      else { const cap = sh(new THREE.Mesh(box, this.mat(0x837d72))); cap.scale.set(ww + 0.2, 0.25, hh + 0.2); cap.position.y = w.ht; g.add(cap); w.roof = cap; }
+      w.mesh = g; w.mat = mat; w.body = body; s.add(g);
+    }
+    const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
+    for (const c of m.crush) {
+      let o;
+      if (c.k === 'tree') { o = new THREE.Group(); const tr = sh(new THREE.Mesh(trunkG, this.mat(0x6b4a2f))); tr.position.y = 1.5; const cr = sh(new THREE.Mesh(crownG, this.mat(0x3f7a35, { flatShading: true }))); cr.position.y = 4.3; cr.scale.set(1, 1.2, 1); o.add(tr, cr); o.position.set(c.x, 0, -c.y); }
+      else if (c.k === 'hay') { o = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); o.position.set(c.x, 1.1, -c.y); }
+      else { o = sh(new THREE.Mesh(box, this.mat(0x9a7448))); const w = Math.max(0.25, c.x1 - c.x0), h = Math.max(0.25, c.y1 - c.y0); o.scale.set(w, 1.1, h); o.position.set(c.x, 0.55, -c.y); }
+      o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; s.add(o);
+    }
+    const bushG = new THREE.IcosahedronGeometry(1, 0), n = m.bushes.length * 3;
+    const im = new THREE.InstancedMesh(bushG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), n);
+    const dmy = new THREE.Object3D(), col = new THREE.Color(), rng = mulberry32(5); let i = 0;
+    for (const b of m.bushes) for (let k = 0; k < 3; k++) {
+      const a = rng() * 6.28, rr = b.r * 0.45 * rng(), sz = b.r * (0.55 + rng() * 0.25);
+      dmy.position.set(b.x + Math.cos(a) * rr, sz * 0.7, -(b.y + Math.sin(a) * rr)); dmy.scale.set(sz, sz * 0.85, sz); dmy.rotation.set(rng(), rng() * 6, rng()); dmy.updateMatrix();
+      im.setMatrixAt(i, dmy.matrix); col.setHSL(0.25 + rng() * 0.07, 0.5, 0.26 + rng() * 0.08); im.setColorAt(i, col); i++;
+    }
+    im.castShadow = true; im.receiveShadow = true; s.add(im);
+  }
+  buildTanks() {
+    this.tankObjs = []; const ai = [0, 0];
+    for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3; const col = t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx]); const o = this.buildTankMesh(t, col); this.scene.add(o.g); this.tankObjs[t.id] = o; }
+  }
+  buildTankMesh(t, col) {
+    const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = this.mat(0x2f2e2a), metal = this.mat(0x3d3d38);
+    const g = new THREE.Group(), L = d.len, Wd = d.wid, hl = L / 2;
+    for (const sd of [-1, 1]) { const tr = new THREE.Mesh(new THREE.BoxGeometry(L * 0.98, 0.85, 0.62), dark); tr.position.set(0, 0.45, sd * (Wd / 2 - 0.31)); g.add(tr); }
+    const prof = {
+      t34: [[-hl, 0.55], [-hl, 0.95], [-hl + 0.45, d.hullH], [hl - 1.4, d.hullH], [hl, 0.75], [hl, 0.55]],
+      sherman: [[-hl, 0.5], [-hl + 0.05, d.hullH], [hl - 1.9, d.hullH], [hl - 0.25, 1.0], [hl, 0.6], [hl, 0.5]],
+      pz4: [[-hl, 0.5], [-hl, d.hullH], [hl - 0.7, d.hullH], [hl - 0.35, d.hullH - 0.15], [hl - 0.35, 1.05], [hl, 0.75], [hl, 0.5]],
+    }[t.key];
+    const shape = new THREE.Shape(); prof.forEach((p, i) => i ? shape.lineTo(p[0], p[1]) : shape.moveTo(p[0], p[1])); shape.closePath();
+    const depth = Wd * 0.92, hg = new THREE.ExtrudeGeometry(shape, { depth: depth, bevelEnabled: false }); hg.translate(0, 0, -depth / 2);
+    g.add(new THREE.Mesh(hg, body));
+    const tg = new THREE.Group(); tg.position.set(d.turret.off, d.hullH, 0); g.add(tg);
+    let tur, front;
+    if (t.key === 't34') { tur = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.8, 6), body); tur.scale.set(1.15, 1, 1); tur.position.y = 0.4; front = 1.2; }
+    else if (t.key === 'sherman') { tur = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.95, 12), body); tur.scale.set(1.1, 1, 1); tur.position.y = 0.47; front = 1.2; const man = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.9), body); man.position.set(1.2, 0.45, 0); tg.add(man); }
+    else { tur = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.8), body); tur.position.y = 0.43; front = 1.0; const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.35, 10), body); cup.position.set(-0.6, 1.0, 0); tg.add(cup); for (const sd of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(L * 0.62, 0.75, 0.06), body); sk.position.set(-0.2, 1.05, sd * (Wd / 2 + 0.06)); g.add(sk); } }
+    tg.add(tur);
+    const bl = d.gun.barrel, bgeo = new THREE.CylinderGeometry(0.09, 0.12, bl, 8); bgeo.rotateZ(-Math.PI / 2); bgeo.translate(bl / 2, 0, 0);
+    const barrel = new THREE.Mesh(bgeo, metal); barrel.position.set(front - 0.2, 0.45, 0); tg.add(barrel);
+    if (t.key === 'pz4') { const mb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.32), metal); mb.position.set(bl, 0, 0); barrel.add(mb); }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    if (t.isPlayer) { const ring = new THREE.Mesh(new THREE.RingGeometry(3.7, 4.1, 40), new THREE.MeshBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.6, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.07; g.add(ring); }
+    return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
+  }
+  buildFx() {
+    this.shellMeshes = []; const sg = new THREE.BoxGeometry(1.8, 0.22, 0.22), sm = new THREE.MeshBasicMaterial({ color: 0xfff1a8 });
+    for (let i = 0; i < 40; i++) { const mm = new THREE.Mesh(sg, sm); mm.visible = false; this.scene.add(mm); this.shellMeshes.push(mm); }
+    this.puffs = []; const pg = new THREE.IcosahedronGeometry(1, 1);
+    for (let i = 0; i < 180; i++) { const mm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false })); mm.visible = false; this.scene.add(mm); this.puffs.push({ m: mm, life: 0, max: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, o0: 1 }); }
+    this.puffI = 0;
+    const tmg = new THREE.PlaneGeometry(0.8, 0.5); tmg.rotateX(-Math.PI / 2);
+    this.marks = new THREE.InstancedMesh(tmg, new THREE.MeshBasicMaterial({ color: 0x3b2f22, transparent: true, opacity: 0.22, depthWrite: false }), 1600);
+    const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 1600; i++) this.marks.setMatrixAt(i, z);
+    this.marks.frustumCulled = false; this.scene.add(this.marks); this.markI = 0; this.dmy = new THREE.Object3D(); this.anims = [];
+  }
+  puff(x, y, z, o) {
+    const p = this.puffs[this.puffI++ % this.puffs.length]; p.m.visible = true; p.life = 0; p.max = o.life || 1;
+    p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.s0 = o.s0 || 0.5; p.s1 = o.s1 || 2; p.o0 = o.op == null ? 0.9 : o.op;
+    p.m.material.color.setHex(o.col || 0xffffff); p.m.position.set(x, z, -y); p.m.scale.setScalar(p.s0); p.m.material.opacity = p.o0;
+  }
+  onEvents(evs, viewTeam) {
+    const g = this.game, R = () => (Math.random() - 0.5);
+    for (const e of evs) {
+      if (e.k === 'fire') {
+        if (!g.visibleTo(viewTeam, e.t)) continue; const o = this.tankObjs[e.t.id]; o.recoil = 0.5;
+        this.puff(e.x, e.y, 2.1, { col: 0xffe27a, life: 0.12, s0: 0.7, s1: 1.6, op: 1 });
+        for (let i = 0; i < 3; i++) this.puff(e.x + R(), e.y + R(), 2.0, { col: 0xd8d4cc, life: 1.0 + Math.random() * 0.6, s0: 0.5, s1: 2.0, op: 0.5, vx: Math.cos(e.a) * 1.5 + R(), vy: Math.sin(e.a) * 1.5 + R(), vz: 0.8 });
+      } else if (e.k === 'hit') {
+        const r = e.res.result;
+        if (r === 'pen') { this.puff(e.x, e.y, 1.6, { col: 0xffa040, life: 0.25, s0: 0.7, s1: 2.2, op: 1 }); for (let i = 0; i < 3; i++) this.puff(e.x, e.y, 1.8, { col: 0x3a3632, life: 1.2, s0: 0.6, s1: 2.2, op: 0.6, vz: 1.5, vx: R() * 2, vy: R() * 2 }); }
+        else if (r === 'ricochet') { this.puff(e.x, e.y, 1.7, { col: 0xffffff, life: 0.15, s0: 0.4, s1: 1.1, op: 1 }); for (let i = 0; i < 4; i++) this.puff(e.x, e.y, 1.7, { col: 0xfff0b0, life: 0.3, s0: 0.15, s1: 0.1, op: 1, vx: R() * 16, vy: R() * 16, vz: 3 }); }
+        else { this.puff(e.x, e.y, 1.7, { col: 0xbfb8a8, life: 0.5, s0: 0.5, s1: 1.4, op: 0.8 }); for (let i = 0; i < 3; i++) this.puff(e.x, e.y, 1.7, { col: 0xffe0a0, life: 0.25, s0: 0.12, s1: 0.08, op: 1, vx: R() * 10, vy: R() * 10, vz: 2 }); }
+      } else if (e.k === 'impact') {
+        for (let i = 0; i < 3; i++) this.puff(e.x + R(), e.y + R(), 1.5, { col: 0xc9b48e, life: 0.9, s0: 0.5, s1: 2.0, op: 0.7, vz: 1.2 });
+        if (e.wall && e.wall.alive) e.wall.mat.color.multiplyScalar(0.9);
+      } else if (e.k === 'fizzle') this.puff(e.x, e.y, 0.3, { col: 0xb9a57e, life: 0.8, s0: 0.4, s1: 1.6, op: 0.6, vz: 0.8 });
+      else if (e.k === 'kill') {
+        const o = this.tankObjs[e.t.id]; o.body.color.setHex(0x3c3833); o.tg.rotation.z = 0.1; o.smoke = true;
+        this.puff(e.x, e.y, 2, { col: 0xffb040, life: 0.4, s0: 1.5, s1: 5, op: 1 });
+        for (let i = 0; i < 6; i++) this.puff(e.x + R() * 2, e.y + R() * 2, 2, { col: 0x2a2725, life: 2, s0: 1, s1: 4, op: 0.7, vz: 2.5, vx: R() * 3, vy: R() * 3 });
+      } else if (e.k === 'wallDown') {
+        const w = e.w; w.body.scale.y = w.ht * 0.22; w.body.position.y = w.ht * 0.11; w.mat.color.setHex(0x6f6a62); if (w.roof) w.roof.visible = false;
+        const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2; for (let i = 0; i < 6; i++) this.puff(cx + R() * 4, cy + R() * 4, 1, { col: 0xb8ab94, life: 1.4, s0: 1, s1: 3.5, op: 0.8, vz: 1.5 });
+      } else if (e.k === 'crush') this.anims.push({ c: e.c, t: 0 });
+    }
+  }
+  addMarks(t) {
+    const c = Math.cos(t.h), s = Math.sin(t.h), off = t.d.wid / 2 - 0.31, d = this.dmy;
+    for (const sd of [-1, 1]) { d.position.set(t.x - s * off * sd, 0.04, -(t.y + c * off * sd)); d.rotation.set(0, t.h, 0); d.scale.set(1, 1, 1); d.updateMatrix(); this.marks.setMatrixAt(this.markI++ % 1600, d.matrix); }
+    this.marks.instanceMatrix.needsUpdate = true;
+  }
+  // drop render resolution if the phone can't hold ~45 fps
+  perf(dt) {
+    if (!(dt > 0)) return; this.ft = (this.ft || 0) + dt; this.fn = (this.fn || 0) + 1;
+    if (this.ft > 3) { const avg = this.ft / this.fn; this.ft = 0; this.fn = 0; const pr = this.gl.getPixelRatio();
+      if (avg > 0.022 && pr > 1) { this.gl.setPixelRatio(Math.max(1, pr - 0.5)); this.resize(); this.lowered = true; } }
+  }
+  frame(dt, evs, viewTeam, focus, aimA) {
+    const g = this.game; if (!this.scene) return; this.perf(dt); this.onEvents(evs, viewTeam);
+    for (const t of g.tanks) {
+      const o = this.tankObjs[t.id], vis = g.visibleTo(viewTeam, t);
+      o.g.visible = vis; o.g.position.set(t.x, 0, -t.y); o.g.rotation.y = t.h; o.tg.rotation.y = t.tur - t.h;
+      if (o.recoil > 0) o.recoil = Math.max(0, o.recoil - dt * 1.6); o.barrel.position.x = o.bx0 - o.recoil * 0.7;
+      if (t.alive && vis) { o.dist += Math.hypot(t.x - o.lx, t.y - o.ly); if (o.dist > 1.1) { o.dist = 0; this.addMarks(t); } }
+      o.lx = t.x; o.ly = t.y;
+      if (!t.alive && o.smoke) { o.smokeT -= dt; if (o.smokeT <= 0 && g.time - t.deathTime < 30) { o.smokeT = 0.4; this.puff(t.x, t.y, 2.5, { col: 0x2e2b28, life: 2.5, s0: 0.8, s1: 3.2, op: 0.4, vz: 2.2, vx: 0.6, vy: 0.3 }); } }
+    }
+    let i = 0;
+    for (const s of g.shells) { if (i >= this.shellMeshes.length) break; const mm = this.shellMeshes[i++]; mm.visible = s.dist > 1.5; mm.position.set(s.x, 2.0, -s.y); mm.rotation.y = Math.atan2(s.dy, s.dx); }
+    for (; i < this.shellMeshes.length; i++) this.shellMeshes[i].visible = false;
+    for (const p of this.puffs) {
+      if (!p.m.visible) continue; p.life += dt; const k = p.life / p.max; if (k >= 1) { p.m.visible = false; continue; }
+      p.m.position.x += p.vx * dt; p.m.position.z -= p.vy * dt; p.m.position.y += p.vz * dt; p.m.scale.setScalar(lerp(p.s0, p.s1, Math.sqrt(k))); p.m.material.opacity = p.o0 * (1 - k);
+    }
+    for (const a of this.anims) {
+      a.t = Math.min(1, a.t + dt / 0.5); const c = a.c, o = c.mesh, k = 1 - (1 - a.t) * (1 - a.t);
+      if (c.k === 'tree') { const dx = Math.cos(c.fallA), dz = -Math.sin(c.fallA); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx).normalize(), k * 1.45); const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.spin); o.quaternion.copy(q).multiply(q2); }
+      else if (c.k === 'hay') { o.scale.set(1, 1 - 0.6 * k, 1 + 0.3 * k); o.position.y = 1.1 - 0.65 * k; }
+      else { o.scale.y = 1.1 * (1 - 0.85 * k); o.position.y = 0.55 * (1 - 0.85 * k); o.rotation.z = 0.25 * k; }
+    }
+    this.anims = this.anims.filter(a => a.t < 1);
+    this.updateCamera(dt, focus, aimA);
+    this.gl.render(this.scene, this.camera);
+  }
+  updateCamera(dt, focus, aimA) {
+    const la = 10, tx = focus.x + Math.cos(aimA) * la, ty = focus.y + Math.sin(aimA) * la, k = dt > 0 ? Math.min(1, dt * 3.5) : 0;
+    this.look.x += (tx - this.look.x) * k; this.look.y += (ty - this.look.y) * k;
+    const cam = this.camera, vf = cam.fov * DEG / 2, half = cam.aspect < 1 ? Math.atan(Math.tan(vf) * cam.aspect) : vf * 0.8, dist = (CFG.viewWidth / 2) / Math.tan(half);
+    const pitch = 54 * DEG; cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
+    cam.near = dist * 0.4; cam.far = dist * 2.5; cam.updateProjectionMatrix();
+    this.sun.position.set(this.look.x + 35, 100, -this.look.y + 25); this.sun.target.position.set(this.look.x, 0, -this.look.y);
+  }
+  project(x, y, z) { const v = this.v3.set(x, z, -y).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
+}
+
+// ==== 08_hud.js ====
+// ===== HUD overlay (2D canvas) =====
+class Hud {
+  constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext('2d'); this.safeTop = 0; this.safeBot = 0; this.resize(); this.setGame(null); }
+  resize() { const dpr = Math.min(window.devicePixelRatio || 1, 2); this.dpr = dpr; this.w = window.innerWidth; this.h = window.innerHeight; this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr); this.cv.style.width = this.w + 'px'; this.cv.style.height = this.h + 'px'; this.mini = null; }
+  setGame(g) { this.game = g; this.floats = []; this.feed = []; this.hitDirs = []; this.debugLines = []; this.mini = null; this.lock = null; this.warn = 0; this.time = 0; }
+  onEvents(evs, me, debug) {
+    const g = this.game;
+    for (const e of evs) {
+      if (e.k === 'hit') {
+        const mine = e.by === me, onMe = e.t === me;
+        if (mine || onMe) {
+          let txt, col; const r = e.res.result;
+          if (r === 'pen') { txt = '-' + e.dealt; col = onMe ? '#ff5a4a' : '#ffe066'; }
+          else if (r === 'ricochet') { txt = 'RICOCHET'; col = onMe ? '#9fe0ff' : '#d6dde3'; }
+          else { txt = onMe ? 'BLOCKED' : 'NO PEN'; col = onMe ? '#9fe0ff' : '#d6dde3'; }
+          this.floats.push({ x: e.x, y: e.y, z: 3, txt: txt, col: col, t: 0, max: 1.5, big: r === 'pen' });
+        }
+        if (onMe) this.hitDirs.push({ a: Math.atan2(e.by.y - me.y, e.by.x - me.x), t: 0 });
+        if (debug && (mine || onMe)) {
+          const ev = e.res.ev;
+          this.debugLines.unshift((mine ? 'YOU' : e.by.name) + ' > ' + (onMe ? 'YOU' : e.t.name) + ': ' + e.part + ' ' + e.face + ' ' + e.plate.t + 'mm/' + e.plate.s + '\u00b0  imp ' + Math.round(ev.imp / DEG) + '\u00b0  eff ' + (ev.ric ? 'RIC' : Math.round(ev.eff)) + '  pen ' + Math.round(e.pen) + (e.res.roll ? ' (roll ' + Math.round(e.res.roll) + ')' : '') + ' = ' + e.res.result.toUpperCase() + (e.dealt ? ' ' + e.dealt : ''));
+          this.debugLines.length = Math.min(this.debugLines.length, 6);
+        }
+      } else if (e.k === 'kill') {
+        this.feed.unshift({ txt: (e.by ? e.by.name + (e.by === me ? ' (you)' : '') : '?') + '  \u2716  ' + e.t.name + (e.t === me ? ' (you)' : ''), col: e.t.team === g.playerTeam ? '#ff9c8c' : '#a6f0a8', t: 0 });
+        this.feed.length = Math.min(this.feed.length, 4);
+        if (e.by === me) this.floats.push({ x: e.x, y: e.y, z: 4.5, txt: 'DESTROYED', col: '#ffffff', t: 0, max: 2, big: true });
+      } else if (e.k === 'spotted' && e.t.team !== g.playerTeam) this.floats.push({ x: e.t.x, y: e.t.y, z: 5, txt: '!', col: '#ff6a5a', t: 0, max: 1.2, big: true, follow: e.t });
+    }
+  }
+  text(c, s, x, y, col, font, align) { c.font = font; c.textAlign = align || 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.65)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }
+  rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  draw(dt, R, me, focus, inp, opt) {
+    const c = this.ctx, g = this.game, W = this.w, H = this.h, st = this.safeTop; this.time += dt;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.clearRect(0, 0, W, H);
+    if (!g) return;
+    // tank labels
+    for (const t of g.tanks) {
+      if (!t.alive || t === me || !g.visibleTo(g.playerTeam, t)) continue;
+      const p = R.project(t.x, t.y, 3.6); if (!p.ok || p.x < -40 || p.x > W + 40 || p.y < -20 || p.y > H + 20) continue;
+      const ally = t.team === g.playerTeam, bw = 40, f = clamp(t.hp / t.maxHp, 0, 1);
+      c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(p.x - bw / 2 - 1, p.y - 1, bw + 2, 6);
+      c.fillStyle = ally ? '#5fd36a' : '#ff5a4a'; c.fillRect(p.x - bw / 2, p.y, bw * f, 4);
+      this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
+      if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
+    }
+    if (me.alive) this.drawAim(c, R, me, inp, opt);
+    // floating text
+    for (const f of this.floats) { f.t += dt; const k = f.t / f.max; const fx = f.follow ? f.follow.x : f.x, fy = f.follow ? f.follow.y : f.y; const p = R.project(fx, fy, f.z); c.globalAlpha = clamp(1.6 - k * 1.6, 0, 1); this.text(c, f.txt, p.x, p.y - k * 26, f.col, (f.big ? '800 17px' : '700 13px') + ' system-ui,sans-serif'); c.globalAlpha = 1; }
+    this.floats = this.floats.filter(f => f.t < f.max);
+    // hit direction
+    if (me.alive) { const p = R.project(me.x, me.y, 1); for (const hd of this.hitDirs) { hd.t += dt; const a = -hd.a; c.strokeStyle = 'rgba(255,60,40,' + clamp(1 - hd.t / 1.6, 0, 1) + ')'; c.lineWidth = 7; c.beginPath(); c.arc(p.x, p.y, 62, a - 0.32, a + 0.32); c.stroke(); } }
+    this.hitDirs = this.hitDirs.filter(h => h.t < 1.6);
+    this.drawTop(c, me, st); this.drawMinimap(c, me, st);
+    // kill feed
+    let fy = st + 76; for (const f of this.feed) { f.t += dt; if (f.t > 7) continue; c.globalAlpha = clamp(7 - f.t, 0, 1); this.text(c, f.txt, 10, fy, f.col, '600 11px system-ui,sans-serif', 'left'); fy += 15; c.globalAlpha = 1; }
+    this.feed = this.feed.filter(f => f.t < 7);
+    // sixth sense
+    if (me.alive && me.spottedSince != null && g.time - me.spottedSince >= CFG.sixthSenseDelay) { const x = W / 2, y = st + 64; c.fillStyle = 'rgba(255,170,30,0.95)'; c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); c.strokeStyle = '#3a2400'; c.lineWidth = 2; c.stroke(); this.text(c, '!', x, y + 6, '#3a2400', '900 18px system-ui,sans-serif'); this.text(c, 'SPOTTED', x, y + 30, '#ffbf40', '800 11px system-ui,sans-serif'); }
+    this.drawBottom(c, me, opt);
+    this.drawSticks(c, inp);
+    if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
+    if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
+    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.swap ? 'RIGHT' : 'LEFT') + ' thumb: aim \u2022 release to fire', W / 2, y, '#ffffff', '700 13px system-ui,sans-serif'); this.text(c, (inp.swap ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
+    this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
+  }
+  drawAim(c, R, me, inp, opt) {
+    const g = this.game, tr = g.aimTrace(me, g.playerTeam), L = tr.dist, r = g.dispRad(me), bl = me.d.gun.barrel + 1;
+    const p0 = R.project(tr.x0 + Math.cos(me.tur) * bl, tr.y0 + Math.sin(me.tur) * bl, 2.0), p1 = R.project(tr.x, tr.y, 1.6);
+    let col = 'rgba(255,255,255,0.9)';
+    if (tr.tank) col = tr.p > 0.7 ? '#4cff6a' : tr.p > 0.3 ? '#ffd23f' : '#ff4a3a';
+    c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,0.28)'; const ends = [];
+    for (const sd of [-1, 1]) { const a = me.tur + sd * r; const q = R.project(tr.x0 + Math.cos(a) * L, tr.y0 + Math.sin(a) * L, 1.6); ends.push(q); c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(q.x, q.y); c.stroke(); }
+    c.setLineDash([6, 5]); c.strokeStyle = col; c.globalAlpha = 0.75; c.lineWidth = 1.5; c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+    const rad = Math.max(5, Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) / 2);
+    c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.arc(p1.x, p1.y, rad, 0, 7); c.stroke();
+    // reload arc
+    const rl = me.reload / (me.d.gun.reload * CFG.reloadScale);
+    if (rl > 0) { c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 3; c.beginPath(); c.arc(p1.x, p1.y, rad + 6, -Math.PI / 2, -Math.PI / 2 + (1 - rl) * Math.PI * 2); c.stroke(); }
+    if (tr.tank && opt.debug) this.text(c, Math.round(tr.p * 100) + '% ' + tr.face, p1.x, p1.y - rad - 10, col, '700 11px system-ui,sans-serif');
+    if (this.warn > 0) { this.warn -= 1 / 60; this.text(c, 'RELOADING', p1.x, p1.y + rad + 18, '#ffffff', '800 12px system-ui,sans-serif'); }
+  }
+  drawTop(c, me, st) {
+    const g = this.game, W = this.w, tl = Math.max(0, CFG.matchTime - g.time), mm = Math.floor(tl / 60), ss = Math.floor(tl % 60);
+    const a0 = g.alive(g.playerTeam), a1 = g.alive(1 - g.playerTeam), bw = 132, x = W / 2 - bw / 2 - 30, y = st + 8;
+    c.fillStyle = 'rgba(20,24,18,0.62)'; this.rr(c, x, y, bw, 34, 9); c.fill();
+    this.text(c, mm + ':' + (ss < 10 ? '0' : '') + ss, x + bw / 2, y + 23, '#ffffff', '800 17px system-ui,sans-serif');
+    this.text(c, String(a0), x + 18, y + 24, '#7dff8a', '900 18px system-ui,sans-serif'); this.text(c, String(a1), x + bw - 18, y + 24, '#ff7a6a', '900 18px system-ui,sans-serif');
+    // pause button
+    c.fillStyle = 'rgba(20,24,18,0.62)'; this.rr(c, 8, st + 8, 36, 34, 9); c.fill(); c.fillStyle = '#fff'; c.fillRect(19, st + 17, 4, 16); c.fillRect(29, st + 17, 4, 16);
+    this.text(c, 'DMG ' + me.stats.dmg, 10, st + 58, '#ffe066', '800 12px system-ui,sans-serif', 'left');
+  }
+  drawMinimap(c, me, st) {
+    const g = this.game, m = g.map, mw = Math.round(Math.min(130, this.w * 0.33)), mh = Math.round(mw * m.H / m.W), x0 = this.w - mw - 8, y0 = st + 8, sx = mw / m.W;
+    if (!this.mini || this.mini.w !== mw) {
+      const cv = document.createElement('canvas'), k = 2; cv.width = mw * k; cv.height = mh * k; const q = cv.getContext('2d'); q.scale(k * sx, k * sx);
+      q.fillStyle = '#7d9a5a'; q.fillRect(0, 0, m.W, m.H);
+      const F = { city: '#9d988a', street: '#b6af9c', road: '#b39468', wheat: '#c9b25e', plowed: '#86684a', crops: '#6f9548', yard: '#a08b68' };
+      for (const z of m.zones) { q.fillStyle = F[z.k] || '#888'; q.fillRect(z.x0, m.H - z.y1, z.x1 - z.x0, z.y1 - z.y0); }
+      q.fillStyle = '#3f5a32'; for (const b of m.bushes) { q.beginPath(); q.arc(b.x, m.H - b.y, b.r, 0, 7); q.fill(); }
+      q.fillStyle = '#4a4640'; for (const b of m.solids) q.fillRect(b.x0, m.H - b.y1, b.x1 - b.x0, b.y1 - b.y0);
+      this.mini = { w: mw, cv: cv };
+    }
+    c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x0 - 2, y0 - 2, mw + 4, mh + 4); c.drawImage(this.mini.cv, x0, y0, mw, mh);
+    const P = (x, y) => [x0 + x * sx, y0 + (m.H - y) * sx];
+    c.fillStyle = '#777065'; for (const w of m.walls) if (w.alive) { const p = P(w.x0, w.y1); c.fillRect(p[0], p[1], Math.max(1, (w.x1 - w.x0) * sx), Math.max(1, (w.y1 - w.y0) * sx)); }
+    if (me.alive) { const p = P(me.x, me.y); c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.arc(p[0], p[1], me.d.vr * CFG.distScale * sx, 0, 7); c.stroke(); c.setLineDash([]); }
+    const tri = (x, y, a, s, fill, hollow) => { c.save(); c.translate(x, y); c.rotate(-a); c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.65); c.lineTo(-s * 0.7, -s * 0.65); c.closePath(); if (hollow) { c.strokeStyle = fill; c.lineWidth = 1.2; c.stroke(); } else { c.fillStyle = fill; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 0.8; c.stroke(); } c.restore(); };
+    for (const t of g.tanks) {
+      const p = P(t.x, t.y), ally = t.team === g.playerTeam;
+      if (!t.alive) { if (ally || g.visibleTo(g.playerTeam, t)) { c.strokeStyle = 'rgba(30,30,30,0.8)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(p[0] - 3, p[1] - 3); c.lineTo(p[0] + 3, p[1] + 3); c.moveTo(p[0] + 3, p[1] - 3); c.lineTo(p[0] - 3, p[1] + 3); c.stroke(); } continue; }
+      if (t === me) continue;
+      if (ally) tri(p[0], p[1], t.h, 4.5, '#6dff7c');
+      else if (g.visibleTo(g.playerTeam, t)) tri(p[0], p[1], t.h, 4.5, '#ff4a3a');
+      else { const kn = t.known[g.playerTeam]; if (kn && g.time - kn.t < CFG.mapMemory) { const q = P(kn.x, kn.y); c.globalAlpha = 1 - (g.time - kn.t) / CFG.mapMemory; c.strokeStyle = '#ff7a6a'; c.lineWidth = 1.2; c.beginPath(); c.arc(q[0], q[1], 3.5, 0, 7); c.stroke(); c.globalAlpha = 1; } }
+    }
+    if (me.alive) { const p = P(me.x, me.y); tri(p[0], p[1], me.h, 6, '#ffffff'); c.strokeStyle = 'rgba(255,255,160,0.9)'; c.lineWidth = 1; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + Math.cos(me.tur) * 12, p[1] - Math.sin(me.tur) * 12); c.stroke(); }
+  }
+  drawBottom(c, me, opt) {
+    if (!me.alive) return;
+    const W = this.w, H = this.h - this.safeBot, bw = Math.min(220, W * 0.56), x = W / 2 - bw / 2, y = H - 52;
+    c.fillStyle = 'rgba(20,24,18,0.62)'; this.rr(c, x - 8, y - 18, bw + 16, 58, 10); c.fill();
+    this.text(c, me.name, x, y - 4, '#ffffff', '700 12px system-ui,sans-serif', 'left');
+    this.text(c, me.hp + ' / ' + me.maxHp, x + bw, y - 4, '#ffffff', '700 12px system-ui,sans-serif', 'right');
+    const f = me.hp / me.maxHp; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y, bw, 9); c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(x, y, bw * f, 9);
+    const rmax = me.d.gun.reload * CFG.reloadScale, rl = me.reload; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y + 15, bw, 6); c.fillStyle = rl > 0 ? '#e8e8e8' : '#7dff8a'; c.fillRect(x, y + 15, bw * (1 - rl / rmax), 6);
+    this.text(c, rl > 0 ? 'Reload ' + rl.toFixed(1) + 's' : 'READY', x, y + 34, rl > 0 ? '#dddddd' : '#7dff8a', '700 11px system-ui,sans-serif', 'left');
+    this.text(c, (me.inBush ? 'In bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
+  }
+  drawSticks(c, inp) {
+    for (const [st, isAim] of [[inp.aim, true], [inp.drive, false]]) {
+      if (!st.active) continue; const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy), R = 56, k = d > R ? R / d : 1;
+      c.fillStyle = isAim ? 'rgba(255,190,60,0.14)' : 'rgba(255,255,255,0.12)'; c.strokeStyle = isAim ? 'rgba(255,190,60,0.6)' : 'rgba(255,255,255,0.45)'; c.lineWidth = 2;
+      c.beginPath(); c.arc(st.ox, st.oy, R, 0, 7); c.fill(); c.stroke();
+      c.fillStyle = isAim ? 'rgba(255,190,60,0.7)' : 'rgba(255,255,255,0.6)'; c.beginPath(); c.arc(st.ox + dx * k, st.oy + dy * k, 22, 0, 7); c.fill();
+      if (isAim) this.text(c, 'release = FIRE', st.ox, st.oy + R + 16, '#ffd27a', '700 11px system-ui,sans-serif');
+    }
+  }
+}
+
+// ==== 09_input.js ====
+// ===== touch input: two relative (floating) joysticks =====
+class Input {
+  constructor(el) {
+    this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.swap = localStorage.getItem('tk_swap') === '1';
+    this.fireQueued = false; this.keys = {}; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
+    el.addEventListener('pointerdown', e => this.down(e), { passive: false });
+    el.addEventListener('pointermove', e => this.move(e), { passive: false });
+    el.addEventListener('pointerup', e => this.up(e, false));
+    el.addEventListener('pointercancel', e => this.up(e, true));
+    window.addEventListener('keydown', e => { this.keys[e.code] = true; if (e.code === 'Space') this.fireQueued = true; });
+    window.addEventListener('keyup', e => { this.keys[e.code] = false; });
+  }
+  down(e) {
+    e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
+    if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
+    this.touched = true;
+    const left = x < window.innerWidth / 2, isAim = this.swap ? !left : left, st = isAim ? this.aim : this.drive;
+    if (st.active) return;
+    Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false });
+    try { this.el.setPointerCapture(e.pointerId); } catch (er) { }
+  }
+  move(e) {
+    for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
+      e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
+      const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 14) st.moved = true;
+      const R = 70; if (d > R) { st.ox = st.x - dx / d * R; st.oy = st.y - dy / d * R; }   // stick base follows the thumb
+    }
+  }
+  up(e, cancel) {
+    if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel) this.fireQueued = true; }
+    if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
+  }
+  driveCmd() {
+    if (this.drive.active) { const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return null; return { angle: Math.atan2(-dy, dx), throttle: clamp((d - 8) / 45, 0, 1) }; }
+    const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+    if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
+  }
+  aimCmd() { if (!this.aim.active) return null; const dx = this.aim.x - this.aim.ox, dy = this.aim.y - this.aim.oy; if (Math.hypot(dx, dy) < 14) return null; return Math.atan2(-dy, dx); }
+  consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
+  reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; }
+}
+
+// ==== 10_main.js ====
+// ===== app shell =====
+const App = {
+  init() {
+    this.params = new URLSearchParams(location.search);
+    this.debug = this.params.has('debug') ? this.params.get('debug') !== '0' : localStorage.getItem('tk_debug') === '1';
+    this.r = new Renderer(document.getElementById('c3d')); this.hud = new Hud(document.getElementById('hud')); this.inp = new Input(document.getElementById('hud'));
+    this.inp.onPause = () => this.setPaused(true);
+    this.measureSafe();
+    window.addEventListener('resize', () => { this.r.resize(); this.hud.resize(); this.measureSafe(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.game && !this.game.over) this.setPaused(true); });
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('touchmove', e => { if (e.target.closest && !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
+    this.buildMenu();
+    const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tank || 't34'); else this.show('menu');
+    this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
+    if (this.params.has('selftest')) setTimeout(() => this.selfTest(), 200);
+  },
+  // synthetic-touch test: right stick drives north, left stick aims east, release fires
+  selfTest() {
+    const el = document.getElementById('hud'), W = innerWidth, H = innerHeight, g = this.game, me = g.player, out = document.getElementById('st');
+    const P = (type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const y0 = me.y, x0 = me.x, s0 = me.stats.shots, t0 = g.time;
+    P('pointerdown', 2, W * 0.75, H * 0.8); P('pointermove', 2, W * 0.75, H * 0.8 - 60);
+    P('pointerdown', 1, W * 0.25, H * 0.8); P('pointermove', 1, W * 0.25 + 60, H * 0.8);
+    const iv = setInterval(() => {
+      if (g.time - t0 < 2.6) return; clearInterval(iv);
+      const r = { dy: +(me.y - y0).toFixed(1), dx: +(me.x - x0).toFixed(1), turDeg: Math.round(me.tur / DEG), aimSticks: this.inp.aim.active, reloadBefore: +me.reload.toFixed(2) };
+      P('pointerup', 1, W * 0.25 + 60, H * 0.8);
+      setTimeout(() => { P('pointerup', 2, W * 0.75, H * 0.8 - 60); r.shotsFired = me.stats.shots - s0; r.gameTime = +g.time.toFixed(1); out.textContent = 'SELFTEST ' + JSON.stringify(r); }, 300);
+    }, 50);
+  },
+  measureSafe() { const d = document.getElementById('safe'); const cs = getComputedStyle(d); this.hud.safeTop = parseFloat(cs.paddingTop) || 0; this.hud.safeBot = parseFloat(cs.paddingBottom) || 0; this.inp.pauseRect.y = 4 + this.hud.safeTop; },
+  show(id) { for (const k of ['menu', 'end', 'pause']) document.getElementById(k).classList.toggle('hidden', k !== id); },
+  buildMenu() {
+    const el = document.getElementById('cards'); el.innerHTML = '';
+    for (const k of TANK_KEYS) {
+      const d = TANKS[k], g = d.gun, hpx = Math.round(d.hp * CFG.hpScale);
+      const card = document.createElement('button'); card.className = 'card';
+      card.innerHTML = '<div class="tn">' + d.name + ' <span>' + d.nation + '</span></div>' +
+        '<div class="row"><b>HP</b> ' + hpx + ' <i>(WoT ' + d.hp + ')</i></div>' +
+        '<div class="row"><b>Gun</b> ' + g.name + '</div>' +
+        '<div class="row"><b>Pen</b> ' + Math.round(g.pen * CFG.penScale) + ' mm <i>(WoT ' + g.pen + ')</i> &nbsp;<b>Dmg</b> ' + g.dmg + '</div>' +
+        '<div class="row"><b>Reload</b> ' + (g.reload * CFG.reloadScale).toFixed(1) + ' s &nbsp;<b>Aim</b> ' + (g.aim * CFG.aimScale).toFixed(1) + ' s &nbsp;<b>Acc</b> ' + g.disp + '</div>' +
+        '<div class="row"><b>Hull</b> ' + d.hull.front.t + '/' + d.hull.side.t + '/' + d.hull.rear.t + ' mm &rarr; LOS ' + losArmor(d.hull.front) + '/' + losArmor(d.hull.side) + '/' + losArmor(d.hull.rear) + '</div>' +
+        '<div class="row"><b>Turret</b> ' + d.turret.front.t + '/' + d.turret.side.t + '/' + d.turret.rear.t + ' mm &rarr; LOS ' + losArmor(d.turret.front) + '/' + losArmor(d.turret.side) + '/' + losArmor(d.turret.rear) + '</div>' +
+        '<div class="row"><b>Speed</b> ' + d.speed + ' km/h &nbsp;<b>View</b> ' + d.vr + ' m &nbsp;<b>Camo</b> ' + Math.round(d.camoStill * 100) + '%</div>' +
+        '<div class="note">' + d.note + '</div>';
+      card.onclick = () => this.start(k); el.appendChild(card);
+    }
+    const sw = document.getElementById('swap'), db = document.getElementById('dbg');
+    const upd = () => { sw.textContent = 'Fire stick: ' + (this.inp.swap ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
+    sw.onclick = () => { this.inp.swap = !this.inp.swap; localStorage.setItem('tk_swap', this.inp.swap ? '1' : '0'); upd(); };
+    db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
+    upd();
+    document.getElementById('ver').textContent = VERSION;
+    document.getElementById('resume').onclick = () => this.setPaused(false);
+    document.getElementById('restart').onclick = () => this.start(this.lastKey);
+    document.getElementById('quit').onclick = () => { this.game = null; this.show('menu'); };
+    document.getElementById('again').onclick = () => this.start(this.lastKey);
+    document.getElementById('change').onclick = () => { this.game = null; this.show('menu'); };
+  },
+  start(key) {
+    const seed = this.params.get('seed') ? +this.params.get('seed') : undefined;
+    this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed });
+    this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
+    const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
+    this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
+  },
+  setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); },
+  showEnd() {
+    this.endShown = true; const g = this.game, me = g.player, s = me.stats;
+    const title = { win: 'VICTORY', loss: 'DEFEAT', draw: 'DRAW' }[g.result];
+    const el = document.getElementById('endbody');
+    el.innerHTML = '<div class="res ' + g.result + '">' + title + '</div>' +
+      '<div class="row"><b>Damage dealt</b> ' + s.dmg + '</div><div class="row"><b>Kills</b> ' + s.kills + '</div>' +
+      '<div class="row"><b>Shots / hits</b> ' + s.shots + ' / ' + s.hits + '</div>' +
+      '<div class="row"><b>Pens / no-pens / ricochets</b> ' + s.pens + ' / ' + s.nopens + ' / ' + s.rics + '</div>' +
+      '<div class="row"><b>Damage taken / blocked</b> ' + s.taken + ' / ' + s.blocked + '</div>' +
+      '<div class="row"><b>Enemies spotted</b> ' + s.spots + '</div>' +
+      '<div class="row"><b>Match time</b> ' + Math.floor(g.endTime / 60) + ':' + String(Math.floor(g.endTime % 60)).padStart(2, '0') + '</div>';
+    this.show('end');
+  },
+  loop(ts) {
+    requestAnimationFrame(t => this.loop(t));
+    const dt = Math.min(0.05, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
+    const g = this.game; if (!g) return;
+    try {
+      if (!this.paused) { this.applyInput(g); const n = dt > 0.034 ? 2 : 1; for (let i = 0; i < n; i++) g.update(dt / n); }
+      const evs = g.events.splice(0, g.events.length), me = g.player;
+      let focus = me;
+      if (!me.alive) { if (!this.spec || !this.spec.alive) this.spec = g.tanks.find(t => t.alive && t.team === g.playerTeam) || me; focus = this.spec.alive ? this.spec : me; }
+      this.hud.onEvents(evs, me, this.debug);
+      const pdt = this.paused ? 0 : dt;
+      this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
+      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug });
+      if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
+      window.__state = { t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
+    } catch (err) { showErr(err); this.game = null; }
+  },
+  applyInput(g) {
+    const me = g.player; if (!me.alive || me.brain) { this.inp.consumeFire(); return; }
+    const c = me.ctrl, dc = this.inp.driveCmd();
+    if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0;
+    c.holdHeading = null;
+    let a = this.inp.aimCmd(); this.hud.lock = null;
+    if (a != null) {
+      let best = null, bd = 10 * DEG; const tp = g.turretPos(me);
+      for (const e of g.tanks) { if (!e.alive || e.team === me.team || !g.visibleTo(me.team, e)) continue; const d = Math.hypot(e.x - tp.x, e.y - tp.y); if (d > CFG.shellRange) continue; const df = Math.abs(angNorm(Math.atan2(e.y - tp.y, e.x - tp.x) - a)); if (df < bd) { bd = df; best = e; } }
+      if (best) { a = Math.atan2(best.y - tp.y, best.x - tp.x); this.hud.lock = best; }
+      c.aimAngle = a;
+    }
+    if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
+  },
+};
+function showErr(err) { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent = 'ERROR (screenshot this): ' + (err && (err.stack || err.message) || err); }
+window.addEventListener('error', e => showErr(e.error || e.message));
+window.addEventListener('unhandledrejection', e => showErr(e.reason));
+window.App = App;
+try { App.init(); } catch (err) { showErr(err); }

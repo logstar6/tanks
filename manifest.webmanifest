@@ -1,0 +1,9 @@
+{
+ "name": "Tank Arena",
+ "short_name": "Tanks",
+ "display": "fullscreen",
+ "orientation": "portrait",
+ "background_color": "#2b3324",
+ "theme_color": "#2b3324",
+ "start_url": "./"
+}
