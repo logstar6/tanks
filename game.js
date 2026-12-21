@@ -54,20 +54,22 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CFG = {
-  W: 240, H: 320,
+  W: 180, H: 240,          // v2: 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
   speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
   travScale: 1.35,         // hull + turret traverse multiplier (arcade)
-  reloadScale: 0.8,        // reload multiplier (arcade)
+  reloadScale: 1.0,        // reload multiplier (arcade)
   hpScale: 2.2,            // all HP x1.4 so fights last (relative HP unchanged)
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
   dispMoveScale: 0.5,      // movement bloom multiplier
   shellSpeedScale: 0.16,   // shell velocity multiplier (visible tracers)
-  shellRange: 165,
-  proxSpot: 15,            // always spotted inside this range (WoT 50 m)
+  shellRange: 75,
+  proxSpot: 10,            // always spotted inside this range
+  viewHalfW: 26,           // v2: everyone's view box = the screen (metres either side, east-west)
+  viewHalfH: 54,           //     ... and north-south. Camo shrinks the box toward proxSpot.
   spotLinger: 2.0,         // seconds an enemy stays drawn after losing spot
   mapMemory: 6,            // seconds last-known marker stays on minimap
   matchTime: 300,
@@ -77,7 +79,7 @@ const CFG = {
   fireCamoTime: 4,         // seconds the firing penalty lasts
   turretHitChance: 0.33,    // chance a shot whose line crosses the turret hits the turret
   sixthSenseDelay: 1.0,
-  viewWidth: 48,           // metres visible across the screen
+  viewWidth: 56,           // metres visible across the screen
   penScale: 0.75,          // all guns' pen x0.75 so armor and angling matter (WoT tier-5 guns pen almost everything)
   ricochet: 70, normalization: 5,
 };
@@ -144,11 +146,11 @@ function buildMap() {
   const B = (x0, y0, x1, y1, o) => Object.assign({ x0: x0, y0: y0, x1: x1, y1: y1 }, o || {});
   const BCOL = ['#d9c3a0', '#c98f6b', '#b9b2a6', '#e0d6c0', '#a8795a', '#cfb08a'];
   const RCOL = ['#8b3a2e', '#6d4c41', '#5d5d6a', '#9c5b3b', '#7a4a33'];
-  const bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: r || (1.8 + rng() * 1.2) });
+  const bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: (r || (1.8 + rng() * 1.2)) * 1.25 });
   const tree = (x, y) => S.crush.push({ k: 'tree', x: x, y: y, r: 1.0 });
   const hay = (x, y) => S.crush.push({ k: 'hay', x: x, y: y, r: 1.2 });
   const fence = (x0, y0, x1, y1) => S.crush.push(B(x0, y0, x1, y1, { k: 'fence', x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2 }));
-  const wall = (x0, y0, x1, y1, k) => S.walls.push(B(x0, y0, x1, y1, { k: k || 'wall', hp: k === 'shed' ? 300 : 230, maxHp: k === 'shed' ? 300 : 230, ht: k === 'shed' ? 3.2 : 1.9, alive: true }));
+  const wall = (x0, y0, x1, y1, k) => S.walls.push(B(x0, y0, x1, y1, { k: k || 'wall', hp: k === 'shed' ? 300 : 230, maxHp: k === 'shed' ? 300 : 230, ht: k === 'shed' ? 3.2 : 1.4, alive: true }));
   const bld = (x0, y0, x1, y1, ht, col, roof, rcol) => S.solids.push(B(x0, y0, x1, y1, { k: 'building', ht: ht, col: col, roof: roof, rcol: rcol }));
   const rock = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'rock', ht: 2.2 + rng() * 1.2 }));
 
@@ -169,7 +171,7 @@ function buildMap() {
   const blocks = [[8, 48, 48, 82], [64, 48, 104, 82], [8, 92, 48, 118], [64, 92, 104, 118], [8, 130, 48, 154], [64, 130, 104, 154]];
   for (const bl of blocks) {
     const [bx0, by0, bx1, by1] = bl; const xs = [];
-    if (rng() < 0.6) { const m = bx0 + (bx1 - bx0) * (0.4 + rng() * 0.2); xs.push([bx0, m - 3.5], [m + 3.5, bx1]); } else xs.push([bx0, bx1]);
+    if (rng() < 0.6) { const m = bx0 + (bx1 - bx0) * (0.4 + rng() * 0.2); xs.push([bx0, m - 4.7], [m + 4.7, bx1]); } else xs.push([bx0, bx1]);
     for (const [lx0, lx1] of xs) {
       const ys = rng() < 0.5 ? [[by0, (by0 + by1) / 2], [(by0 + by1) / 2, by1]] : [[by0, by1]];
       for (const [ly0, ly1] of ys) {
@@ -186,8 +188,6 @@ function buildMap() {
       }
     }
   }
-  // fountain on the main street at the centre line (mirrored half)
-  S.solids.push(B(54, 158, 58, 160, { k: 'fountain', ht: 1.4 }));
   // town edge clutter
   wall(64, 44, 74, 45.2, 'wall'); wall(30, 44, 40, 45.2, 'wall');
   bush(4, 70); bush(5, 106); bush(104, 86); bush(106, 124); bush(60, 88, 2.2);
@@ -199,7 +199,7 @@ function buildMap() {
   bush(134, 92); bush(137, 103); bush(104, 133); bush(112, 145); bush(124, 70); bush(132, 140); bush(108, 96);
 
   // ---- farm ----
-  const hedge = (y, gaps) => { for (let x = 144; x <= 232; x += 4.2) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 1.2, 2.1 + rng() * 0.5); } };
+  const hedge = (y, gaps) => { for (let x = 144; x <= 232; x += 3.3) { if (gaps.some(g => x > g[0] && x < g[1])) continue; bush(x, y + (rng() - 0.5) * 1.2, 2.1 + rng() * 0.5); } };
   hedge(79, [[166, 176], [204, 212]]);
   hedge(123, [[158, 168], [214, 222]]);
   for (let y = 40; y < 74; y += 4) fence(139.8, y, 140.2, y + 4);
@@ -220,8 +220,14 @@ function buildMap() {
   rock(60, 34, 66, 38); rock(172, 30, 178, 34);
   tree(12, 30); tree(92, 28); tree(130, 34); tree(206, 30);
 
+  // ---- scale the layout (drawn at 240 x 320) down to CFG.W x CFG.H; bush radii keep their size ----
+  const K = W / 240;
+  const sc = o => { const r = Object.assign({}, o); if (o.x0 !== undefined) { r.x0 = o.x0 * K; r.x1 = o.x1 * K; r.y0 = o.y0 * K; r.y1 = o.y1 * K; if (o.k === 'wall') { if (r.x1 - r.x0 < 1) { const c = (r.x0 + r.x1) / 2; r.x0 = c - 0.5; r.x1 = c + 0.5; } if (r.y1 - r.y0 < 1) { const c = (r.y0 + r.y1) / 2; r.y0 = c - 0.5; r.y1 = c + 0.5; } } } if (o.x !== undefined) { r.x = o.x * K; r.y = o.y * K; } if (o.k === 'fence') r.r = Math.max(r.x1 - r.x0, r.y1 - r.y0) / 2; return r; };
+  for (const k of ['solids', 'walls', 'crush', 'zones', 'bushes']) S[k] = S[k].map(sc);
   // ---- mirror ----
-  const M = { W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
+  const M = { W: W, H: H, K: K, solids: [], walls: [], crush: [], bushes: [], zones: [], spawns: [[], []] };
+  // areas of interest (bots gather and fight here)
+  M.pois = [{ name: 'Town square', x: 56 * K, y: H / 2 }, { name: 'Crossroads', x: 118 * K, y: H / 2 }, { name: 'Barn yard', x: 204 * K, y: H / 2 }];
   const mb = o => Object.assign({}, o, { y0: H - o.y1, y1: H - o.y0, y: o.y !== undefined ? H - o.y : undefined });
   for (const k of ['solids', 'walls', 'crush', 'zones']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
   for (const b of S.bushes) { M.bushes.push(b); M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
@@ -229,8 +235,8 @@ function buildMap() {
   M.walls.forEach((w, i) => { w.id = i; });
   M.crush.forEach((c, i) => { c.id = i; });
   const sp = [[30, 18], [70, 22], [110, 16], [150, 22], [190, 18], [222, 24]];
-  M.spawns[0] = sp.map(p => [p[0], p[1]]);
-  M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
+  M.spawns[0] = sp.map(p => [p[0] * K, p[1] * K]);
+  M.spawns[1] = sp.map(p => [p[0] * K, H - p[1] * K]);
   return M;
 }
 // simple bucket grid for point-ish objects
@@ -336,7 +342,7 @@ class Game {
       id: this.tanks.length, key: key, d: d, team: team, isPlayer: isPlayer, name: d.name,
       x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale), maxHp: Math.round(d.hp * CFG.hpScale), alive: true,
       reload: 1.5, dispF: 3, rev: false, tur: 0, hullRate: 0, turRate: 0,
-      ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, fire: false },
+      ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, aimRate: 1, fire: false },
       lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, camoNow: 0,
       lastHit: null, crushSlow: 0, deathTime: 0, killedBy: null,
       stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0 },
@@ -402,14 +408,15 @@ class Game {
   }
   turretUpdate(t, dt, hullDelta) {
     t.tur = angNorm(t.tur + hullDelta); const prev = t.tur;
-    if (t.ctrl.aimAngle != null) t.tur = angStep(t.tur, t.ctrl.aimAngle, t.d.turTrav * CFG.travScale * DEG * dt);
+    const rate = t.ctrl.aimRate == null ? 1 : t.ctrl.aimRate;
+    if (t.ctrl.aimAngle != null) t.tur = angStep(t.tur, t.ctrl.aimAngle, t.d.turTrav * CFG.travScale * DEG * dt * rate);
     t.turRate = dt > 0 ? Math.abs(angNorm(t.tur - prev)) / dt : 0;
   }
   dispUpdate(t, dt) {
     const d = t.d, ms = CFG.dispMoveScale, kmh = Math.hypot(t.vx, t.vy) / CFG.speedScale;
-    const hr = t.hullRate / DEG / CFG.travScale, tr = t.turRate / DEG / CFG.travScale;
-    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms, cc = d.disp.tur * tr * ms;
-    const target = Math.sqrt(1 + a * a + b * b + cc * cc);
+    const hr = t.hullRate / DEG / CFG.travScale;
+    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms;   // v2: turret rotation no longer blooms
+    const target = Math.sqrt(1 + a * a + b * b);
     if (target > t.dispF) t.dispF = lerp(t.dispF, target, Math.min(1, dt * 12));
     else t.dispF = Math.max(target, t.dispF * Math.exp(-dt / (d.gun.aim * CFG.aimScale)));
   }
@@ -516,7 +523,7 @@ class Game {
     }
   }
   inBush(x, y) {
-    for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 0.6) return true;
+    for (const b of this.bushB.at(x, y)) if (Math.hypot(b.x - x, b.y - y) < b.r + 1.5) return true;   // effect wider than the visible bush
     for (const c of this.crushB.at(x, y)) if (c.k === 'tree' && !c.crushed && Math.hypot(c.x - x, c.y - y) < 2.6) return true;
     return false;
   }
@@ -524,7 +531,7 @@ class Game {
   bushCover(e, o) {
     if (e.inBush) return 1;
     const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-    for (let k = 4; k <= 15; k += 4) { const px = e.x + ux * k, py = e.y + uy * k; for (const b of this.bushB.at(px, py)) if (pointSegDist(b.x, b.y, e.x, e.y, e.x + ux * 15, e.y + uy * 15) < b.r) return 1; }
+    for (let k = 3; k <= 12; k += 3) { const px = e.x + ux * k, py = e.y + uy * k; for (const b of this.bushB.at(px, py)) if (pointSegDist(b.x, b.y, e.x, e.y, e.x + ux * 12, e.y + uy * 12) < b.r + 1.0) return 1; }
     return 0;
   }
   camoOf(e, o) {
@@ -534,12 +541,14 @@ class Game {
     const fireTerm = fired ? e.d.gun.firePen * (1 - since / CFG.fireCamoTime) : 0;
     return clamp(base + bush - fireTerm, 0, 0.92);
   }
-  detectRange(o, e) { const vr = o.d.vr * CFG.distScale; return CFG.proxSpot + (vr - CFG.proxSpot) * (1 - this.camoOf(e, o)); }
+  // v2 spotting: same screen-sized view box for every tank, shrunk by the target's camo
+  inViewBox(o, e) { return Math.abs(e.x - o.x) <= CFG.viewHalfW && Math.abs(e.y - o.y) <= CFG.viewHalfH; }
   canSee(o, e) {
-    const d = Math.hypot(e.x - o.x, e.y - o.y);
-    if (d <= CFG.proxSpot) return true;
-    if (d > o.d.vr * CFG.distScale) return false;
-    if (d > this.detectRange(o, e)) return false;
+    const dx = Math.abs(e.x - o.x), dy = Math.abs(e.y - o.y), p = CFG.proxSpot;
+    if (dx * dx + dy * dy <= p * p) return true;
+    if (dx > CFG.viewHalfW || dy > CFG.viewHalfH) return false;
+    const k = 1 - this.camoOf(e, o);
+    if (dx > p + (CFG.viewHalfW - p) * k || dy > p + (CFG.viewHalfH - p) * k) return false;
     const tp = this.turretPos(o);
     if (this.losClear(tp.x, tp.y, e.x, e.y)) return true;
     const c = Math.cos(e.h) * e.d.len * 0.4, s = Math.sin(e.h) * e.d.len * 0.4;
@@ -613,27 +622,31 @@ class Game {
 
 // ==== 06_ai.js ====
 // ===== bot AI =====
-// Lane waypoints from team 0's side (y up = toward enemy). Team 1 mirrors y.
+// Deploy along a lane (2 stops on own side), then fight over the map's areas of interest (map.pois).
+// Lane points are in the 240x320 layout coordinates; scaled by map.K. Team 1 mirrors y.
 const LANES = [
-  { pts: [[26, 40], [26, 87], [4, 124], [26, 160], [4, 196], [26, 233], [30, 292]], hold: 1.0 },      // town west
-  { pts: [[56, 42], [56, 86], [56, 124], [56, 150], [56, 172], [56, 234], [56, 292]], hold: 1.0 },    // main street
-  { pts: [[118, 40], [118, 80], [118, 124], [118, 160], [118, 196], [118, 240], [118, 292]], hold: 1.2 }, // centre road
-  { pts: [[160, 40], [171, 79], [160, 100], [163, 160], [160, 220], [171, 241], [160, 292]], hold: 1.0 }, // farm west
-  { pts: [[214, 44], [208, 79], [226, 100], [226, 160], [226, 220], [208, 241], [214, 292]], hold: 1.0 }, // farm east
-  { pts: [[110, 30], [135, 70], [118, 110], [100, 150], [118, 200], [118, 250], [118, 292]], hold: 1.7 }, // support
+  { pts: [[26, 40], [26, 87], [4, 196], [26, 233], [30, 292]], hold: 1.0 },       // town west
+  { pts: [[56, 42], [56, 86], [56, 196], [56, 234], [56, 292]], hold: 1.0 },      // main street
+  { pts: [[118, 40], [118, 80], [118, 196], [118, 240], [118, 292]], hold: 1.2 }, // centre road
+  { pts: [[160, 40], [171, 79], [160, 220], [171, 241], [160, 292]], hold: 1.0 }, // farm west
+  { pts: [[214, 44], [208, 79], [226, 220], [208, 241], [214, 292]], hold: 1.0 }, // farm east
+  { pts: [[110, 30], [135, 70], [118, 200], [118, 250], [118, 292]], hold: 1.6 }, // support
 ];
+const LANE_POI = [0, 0, 1, 2, 2, 1];
 class Brain {
   constructor(g, t, lane) {
-    this.g = g; this.t = t; this.lane = LANES[lane % LANES.length]; this.stage = 0; this.mode = 'move';
-    this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
-    this.target = null; this.reactAt = 0; this.aimSince = 0; this.ex = 0; this.ey = 0; this.errT = -9;
+    this.g = g; this.t = t; this.laneIdx = lane % LANES.length; this.lane = LANES[this.laneIdx]; this.poi = LANE_POI[this.laneIdx];
+    this.stage = 0; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
+    this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = 0; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.skill = 0.55 + g.rng() * 0.4; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
-    this.fails = 0; this.flankUntil = 0; this.flankGoal = null; this.searchI = 0;
-    const sp = []; for (const L of LANES) for (let i = 2; i < L.pts.length; i++) sp.push({ x: L.pts[i][0], y: t.team === 0 ? L.pts[i][1] : g.map.H - L.pts[i][1] });
+    this.fails = 0; this.flankUntil = 0; this.searchI = 0;
+    const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
+    for (const L of LANES) for (let i = 2; i < L.pts.length; i++) sp.push(this.lanePt(L.pts[i]));
     this.search = shuffle(sp, g.rng);
   }
-  wp(i) { const p = this.lane.pts[Math.min(i, this.lane.pts.length - 1)]; return { x: p[0], y: this.t.team === 0 ? p[1] : this.g.map.H - p[1] }; }
+  lanePt(p) { const K = this.g.map.K; return { x: p[0] * K, y: this.t.team === 0 ? p[1] * K : this.g.map.H - p[1] * K }; }
+  wp(i) { return this.lanePt(this.lane.pts[Math.min(i, this.lane.pts.length - 1)]); }
   enemySide() { return this.t.team === 0 ? Math.PI / 2 : -Math.PI / 2; }
   update(dt) { this.thinkT -= dt; if (this.thinkT <= 0) { this.thinkT = 0.12; this.think(); } this.control(dt); }
   setGoal(x, y, force) {
@@ -641,59 +654,71 @@ class Brain {
     this.goal = { x: x, y: y }; this.path = this.g.nav.findPath(this.t.x, this.t.y, x, y); this.pathI = 0; this.repathAt = this.g.time + 5;
   }
   releaseClaim() { if (this.claim != null) { this.g.claims.delete(this.claim); this.claim = null; } }
-  shouldHunt() { const g = this.g, en = g.alive(1 - this.t.team), al = g.alive(this.t.team); return g.time > 150 || en <= 2 || al - en >= 3 || this.stage >= this.lane.pts.length - 1; }
+  shouldHunt() { const g = this.g, en = g.alive(1 - this.t.team), al = g.alive(this.t.team); return g.time > 150 || en <= 2 || al - en >= 3; }
+  goalPoint() {
+    if (this.stage < 2) return this.wp(this.stage);
+    const p = this.g.map.pois[this.poi], back = this.t.team === 0 ? -1 : 1, r = this.g.rng;
+    return { x: p.x + (r() - 0.5) * 16, y: p.y + back * (3 + r() * 10) };
+  }
+  // next area: where enemies were seen recently, else a different one
+  nextPoi() {
+    const g = this.g, now = g.time; let best = this.poi, bs = -1e9;
+    for (let i = 0; i < g.map.pois.length; i++) {
+      const p = g.map.pois[i]; let s = g.rng() * 0.6 - (i === this.poi ? 0.5 : 0);
+      for (const e of g.tanks) { if (!e.alive || e.team === this.t.team) continue; const kn = e.known[this.t.team]; if (kn && now - kn.t < 20 && Math.hypot(kn.x - p.x, kn.y - p.y) < 40) s += 1; }
+      if (s > bs) { bs = s; best = i; }
+    }
+    this.poi = best;
+  }
   think() {
-    const g = this.g, t = this.t, now = g.time;
+    const g = this.g, t = this.t, now = g.time, tp = g.turretPos(t);
     let best = null, bestS = 1e9, chase = null, chaseD = 1e9;
-    const tp = g.turretPos(t);
     for (const e of g.tanks) {
       if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e)) continue;
       const d = Math.hypot(e.x - t.x, e.y - t.y);
-      if (d < CFG.shellRange - 8 && g.losClear(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp); if (sc < bestS) { bestS = sc; best = e; } }
+      if (d < CFG.shellRange && g.inViewBox(t, e) && g.losClear(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp); if (sc < bestS) { bestS = sc; best = e; } }
       else if (d < chaseD) { chaseD = d; chase = e; }
     }
     if (best !== this.target) { this.target = best; this.fails = 0; if (best) { this.reactAt = now + 0.5 + (1 - this.skill) * 1.2; this.aimSince = now; } }
-    // bounce fest: after 2 failed pens on this target, flank around it for a side shot
-    if (best && this.mode === 'engage' && now - Math.max(this.aimSince, this.lastShot || 0) > 6) this.fails = 2; // engaged but no shot for 6 s
+    if (best && this.mode === 'engage' && now - Math.max(this.aimSince, this.lastShot) > 6) this.fails = 2;
     if (best && this.fails >= 2 && now > this.flankUntil) {
-      this.fails = 0; const d = Math.hypot(t.x - best.x, t.y - best.y), a = Math.atan2(t.y - best.y, t.x - best.x) + (g.rng() < 0.5 ? 1 : -1) * (55 + g.rng() * 30) * DEG, r = clamp(d * 0.7, 25, 70);
-      const fx = clamp(best.x + Math.cos(a) * r, 6, g.map.W - 6), fy = clamp(best.y + Math.sin(a) * r, 6, g.map.H - 6);
-      this.flankUntil = now + 7; this.mode = 'flank'; this.releaseClaim(); this.setGoal(fx, fy, true);
+      this.fails = 0; const d = Math.hypot(t.x - best.x, t.y - best.y), a = Math.atan2(t.y - best.y, t.x - best.x) + (g.rng() < 0.5 ? 1 : -1) * (55 + g.rng() * 30) * DEG, r = clamp(d * 0.7, 18, 45);
+      const fx = clamp(best.x + Math.cos(a) * r, 5, g.map.W - 5), fy = clamp(best.y + Math.sin(a) * r, 5, g.map.H - 5);
+      this.flankUntil = now + 6; this.mode = 'flank'; this.releaseClaim(); this.setGoal(fx, fy, true);
     }
     if (this.mode === 'flank' && now < this.flankUntil) { if (!this.target) this.target = best || chase; return; }
-    if (t.lastHit && now - t.lastHit.t < 0.2) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
+    if (t.lastHit && now - t.lastHit.t < 0.2) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now };
     if (best) { this.mode = 'engage'; return; }
     if (this.mode === 'engage' || this.mode === 'flank') { this.mode = 'move'; this.goal = null; }
-    // shot by something we cannot see: leave this spot
-    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.stage++; this.goal = null; this.releaseClaim(); }
+    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.holdUntil = 0; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
     const hunt = this.shouldHunt();
-    if (chase && chaseD < 75 && (hunt || this.stage >= 3)) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    if (chase && chaseD < 55 && (hunt || this.stage >= 2)) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
     if (hunt) {
       let k = null, kd = 1e9;
       for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 40) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd) { kd = d; k = kn; } }
       if (this.mode === 'hold' && now < this.holdUntil && !k) return;
       this.mode = 'move'; this.releaseClaim();
       if (k) { if (kd < 6) k.t = -99; this.setGoal(k.x, k.y); }
-      else { let s = this.search[this.searchI % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) < 10) { this.searchI++; s = this.search[this.searchI % this.search.length]; } this.setGoal(s.x, s.y); }
+      else { let s = this.search[this.searchI % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) < 8) { this.searchI++; s = this.search[this.searchI % this.search.length]; } this.setGoal(s.x, s.y); }
       return;
     }
-    if (this.mode === 'hold') { if (now < this.holdUntil) return; this.stage++; this.goal = null; this.releaseClaim(); this.mode = 'move'; }
+    if (this.mode === 'hold') { if (now < this.holdUntil) return; if (this.stage < 2) this.stage++; else this.nextPoi(); this.goal = null; this.releaseClaim(); this.mode = 'move'; }
     if (!this.goal) {
-      const w = this.wp(this.stage), c = g.findCover(w.x, w.y, 14, t);
+      const w = this.goalPoint(), c = g.findCover(w.x, w.y, this.stage < 2 ? 10 : 14, t);
       this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
       this.setGoal(c.x, c.y, true);
     }
-    if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.5) {
+    if (this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 3.2) {
       this.mode = 'hold';
-      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 3 : this.stage <= 3 ? 9 : 4;
-      this.holdUntil = now + (base + g.rng() * 6) * this.lane.hold * (now > 100 ? 0.5 : 1);
+      const base = this.stage === 0 ? 0.5 : this.stage === 1 ? 2 : 10 + g.rng() * 8;
+      this.holdUntil = now + base * this.lane.hold * (now > 100 ? 0.6 : 1);
     }
   }
   idleAim() {
     const g = this.g, t = this.t, now = g.time;
     if (this.threat && now - this.threat.t < 8) return this.threat.a;
     let k = null, kd = 1e9;
-    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 130) { kd = d; k = kn; } }
+    for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 15) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd && d < 90) { kd = d; k = kn; } }
     if (k) return Math.atan2(k.y - t.y, k.x - t.x);
     if (this.mode === 'move' && Math.abs(t.v) > 1) return t.h + (t.v < 0 ? Math.PI : 0);
     return this.enemySide();
@@ -707,14 +732,13 @@ class Brain {
   }
   control(dt) {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
-    c.fire = false; c.holdHeading = null;
+    c.fire = false; c.holdHeading = null; c.aimRate = 1;
     if (now < this.unstickUntil) { c.moveAngle = this.unstickAngle; c.throttle = 1; c.aimAngle = this.idleAim(); return; }
     if (this.mode === 'flank' && this.target && this.target.alive) {
-      // drive the flank path while keeping the gun on the target; fire if a shot lines up
       const e = this.target, tp = g.turretPos(t); c.aimAngle = Math.atan2(e.y - tp.y, e.x - tp.x);
       if (this.path && this.pathI < this.path.length) { let p = this.path[this.pathI]; while (this.pathI < this.path.length - 1 && Math.hypot(p.x - t.x, p.y - t.y) < 3) { this.pathI++; p = this.path[this.pathI]; } if (Math.hypot(p.x - t.x, p.y - t.y) < 2.5) this.pathI++; c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = 1; } else { c.throttle = 0; this.flankUntil = 0; }
       if (Math.abs(t.v) < 0.6 && c.throttle > 0) { this.stuckT += dt; if (this.stuckT > 1.4) { this.stuckT = 0; this.flankUntil = 0; } } else this.stuckT = 0;
-      if (t.reload <= 0 && g.visibleTo(t.team, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) c.fire = true;
+      if (t.reload <= 0 && g.visibleTo(t.team, e) && g.inViewBox(t, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) c.fire = true;
       return;
     }
     if (this.mode === 'engage' && this.target && this.target.alive) {
@@ -722,7 +746,7 @@ class Brain {
       c.throttle = 0;
       const b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
       c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
-      if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 1.9; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
+      if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 2.5; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
       const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
       const px = e.x + e.vx * tt * this.skill + this.ex, py = e.y + e.vy * tt * this.skill + this.ey;
       const aim = Math.atan2(py - tp.y, px - tp.x); c.aimAngle = aim;
@@ -743,7 +767,7 @@ class Brain {
       if (Math.abs(t.v) < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
       if (this.stuckT > 1.4) { this.stuckT = 0; this.unstickUntil = now + 0.8 + g.rng() * 0.6; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; this.repathAt = this.unstickUntil + 0.05; }
       if (now > this.repathAt && this.goal) this.setGoal(this.goal.x, this.goal.y, true);
-    } else if (this.mode === 'move' && this.goal && (!this.path || this.pathI >= this.path.length) && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) > 3.5 && now > this.repathAt) this.setGoal(this.goal.x, this.goal.y, true);
+    } else if (this.mode === 'move' && this.goal && (!this.path || this.pathI >= this.path.length) && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) > 3.2 && now > this.repathAt) this.setGoal(this.goal.x, this.goal.y, true);
   }
 }
 
@@ -816,14 +840,25 @@ class Renderer {
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
       }
     }
+    // destructible = wooden crate stacks and wooden sheds (buildings and grey rocks are solid)
     for (const w of m.walls) {
       const ww = w.x1 - w.x0, hh = w.y1 - w.y0, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
       const g = new THREE.Group(); g.position.set(cx, 0, -cy);
-      const mat = new THREE.MeshLambertMaterial({ color: w.k === 'shed' ? 0x8a6240 : 0x9d978c });
-      const body = sh(new THREE.Mesh(box, mat)); body.scale.set(ww, w.ht, hh); body.position.y = w.ht / 2; g.add(body);
-      if (w.k === 'shed') { const r = sh(new THREE.Mesh(roofG, this.mat(0x5a3a2a, { flatShading: true }))); r.scale.set(ww / 1.414 * 1.1, 1.3, hh / 1.414 * 1.1); r.position.y = w.ht + 0.65; g.add(r); w.roof = r; }
-      else { const cap = sh(new THREE.Mesh(box, this.mat(0x837d72))); cap.scale.set(ww + 0.2, 0.25, hh + 0.2); cap.position.y = w.ht; g.add(cap); w.roof = cap; }
-      w.mesh = g; w.mat = mat; w.body = body; s.add(g);
+      const mat = new THREE.MeshLambertMaterial({ color: w.k === 'shed' ? 0xa8743e : 0xc99c5a });
+      if (w.k === 'shed') {
+        const body = sh(new THREE.Mesh(box, mat)); body.scale.set(ww, w.ht, hh); body.position.y = w.ht / 2; g.add(body);
+        for (let i = 1; i < 5; i++) { const pl = new THREE.Mesh(box, this.mat(0x7a5530)); pl.scale.set(ww + 0.04, 0.08, hh + 0.04); pl.position.y = w.ht * i / 5; g.add(pl); }
+        const r = sh(new THREE.Mesh(roofG, this.mat(0x5a3a2a, { flatShading: true }))); r.scale.set(ww / 1.414 * 1.1, 1.3, hh / 1.414 * 1.1); r.position.y = w.ht + 0.65; g.add(r);
+      } else {
+        const along = ww >= hh, len = along ? ww : hh, th = along ? hh : ww, n = Math.max(1, Math.round(len / 1.4)), cs = len / n, strapM = this.mat(0x6e4f2c);
+        for (let i = 0; i < n; i++) {
+          const off = -len / 2 + cs * (i + 0.5), cr = sh(new THREE.Mesh(box, mat));
+          if (along) { cr.scale.set(cs - 0.12, w.ht, th); cr.position.set(off, w.ht / 2, 0); } else { cr.scale.set(th, w.ht, cs - 0.12); cr.position.set(0, w.ht / 2, -off); }
+          g.add(cr);
+          const st = new THREE.Mesh(box, strapM); st.scale.copy(cr.scale); st.scale.y = 0.14; st.scale.x += along ? 0.02 : 0.04; st.scale.z += along ? 0.04 : 0.02; st.position.copy(cr.position); st.position.y = w.ht * 0.55; g.add(st);
+        }
+      }
+      w.mesh = g; w.mat = mat; s.add(g);
     }
     const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
     for (const c of m.crush) {
@@ -869,7 +904,6 @@ class Renderer {
     const barrel = new THREE.Mesh(bgeo, metal); barrel.position.set(front - 0.2, 0.45, 0); tg.add(barrel);
     if (t.key === 'pz4') { const mb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.32), metal); mb.position.set(bl, 0, 0); barrel.add(mb); }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    if (t.isPlayer) { const ring = new THREE.Mesh(new THREE.RingGeometry(3.7, 4.1, 40), new THREE.MeshBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0.6, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.07; g.add(ring); }
     return { g: g, tg: tg, barrel: barrel, bx0: barrel.position.x, body: body, recoil: 0, dist: 0, lx: t.x, ly: t.y, smokeT: 0, smoke: false };
   }
   buildFx() {
@@ -909,8 +943,9 @@ class Renderer {
         this.puff(e.x, e.y, 2, { col: 0xffb040, life: 0.4, s0: 1.5, s1: 5, op: 1 });
         for (let i = 0; i < 6; i++) this.puff(e.x + R() * 2, e.y + R() * 2, 2, { col: 0x2a2725, life: 2, s0: 1, s1: 4, op: 0.7, vz: 2.5, vx: R() * 3, vy: R() * 3 });
       } else if (e.k === 'wallDown') {
-        const w = e.w; w.body.scale.y = w.ht * 0.22; w.body.position.y = w.ht * 0.11; w.mat.color.setHex(0x6f6a62); if (w.roof) w.roof.visible = false;
-        const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2; for (let i = 0; i < 6; i++) this.puff(cx + R() * 4, cy + R() * 4, 1, { col: 0xb8ab94, life: 1.4, s0: 1, s1: 3.5, op: 0.8, vz: 1.5 });
+        const w = e.w; w.mesh.visible = false;   // v2: no debris - destroyed objects vanish
+        const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2; for (let i = 0; i < 6; i++) this.puff(cx + R() * 4, cy + R() * 4, 1, { col: 0xb8ab94, life: 1.2, s0: 1, s1: 3.5, op: 0.8, vz: 1.5 });
+        for (let i = 0; i < 6; i++) this.puff(cx + R() * 2, cy + R() * 2, 1.2, { col: 0xa8743e, life: 0.6, s0: 0.25, s1: 0.2, op: 1, vx: R() * 14, vy: R() * 14, vz: 4 });
       } else if (e.k === 'crush') this.anims.push({ c: e.c, t: 0 });
     }
   }
@@ -953,10 +988,10 @@ class Renderer {
     this.gl.render(this.scene, this.camera);
   }
   updateCamera(dt, focus, aimA) {
-    const la = 10, tx = focus.x + Math.cos(aimA) * la, ty = focus.y + Math.sin(aimA) * la, k = dt > 0 ? Math.min(1, dt * 3.5) : 0;
-    this.look.x += (tx - this.look.x) * k; this.look.y += (ty - this.look.y) * k;
-    const cam = this.camera, vf = cam.fov * DEG / 2, half = cam.aspect < 1 ? Math.atan(Math.tan(vf) * cam.aspect) : vf * 0.8, dist = (CFG.viewWidth / 2) / Math.tan(half);
-    const pitch = 54 * DEG; cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
+    // v2: camera centred on the tank (no look-ahead) and sized so the whole view box is on screen
+    const k = dt > 0 ? Math.min(1, dt * 6) : 0; this.look.x += (focus.x - this.look.x) * k; this.look.y += (focus.y - this.look.y) * k;
+    const cam = this.camera, vf = cam.fov * DEG / 2, pitch = 54 * DEG, tanH = Math.tan(vf), tanW = tanH * cam.aspect;
+    const dist = Math.max((CFG.viewHalfW + 2) / tanW, (CFG.viewHalfH + 4) * Math.sin(pitch) * 1.1 / tanH); cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
     cam.near = dist * 0.4; cam.far = dist * 2.5; cam.updateProjectionMatrix();
     this.sun.position.set(this.look.x + 35, 100, -this.look.y + 25); this.sun.target.position.set(this.look.x, 0, -this.look.y);
   }
@@ -1010,7 +1045,7 @@ class Hud {
       this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
       if (this.lock === t) { c.strokeStyle = '#ffd23f'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
-    if (me.alive) this.drawAim(c, R, me, inp, opt);
+    if (me.alive) { this.drawHalo(c, R, me); this.drawAim(c, R, me, inp, opt); }
     // floating text
     for (const f of this.floats) { f.t += dt; const k = f.t / f.max; const fx = f.follow ? f.follow.x : f.x, fy = f.follow ? f.follow.y : f.y; const p = R.project(fx, fy, f.z); c.globalAlpha = clamp(1.6 - k * 1.6, 0, 1); this.text(c, f.txt, p.x, p.y - k * 26, f.col, (f.big ? '800 17px' : '700 13px') + ' system-ui,sans-serif'); c.globalAlpha = 1; }
     this.floats = this.floats.filter(f => f.t < f.max);
@@ -1023,11 +1058,10 @@ class Hud {
     this.feed = this.feed.filter(f => f.t < 7);
     // sixth sense
     if (me.alive && me.spottedSince != null && g.time - me.spottedSince >= CFG.sixthSenseDelay) { const x = W / 2, y = st + 64; c.fillStyle = 'rgba(255,170,30,0.95)'; c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); c.strokeStyle = '#3a2400'; c.lineWidth = 2; c.stroke(); this.text(c, '!', x, y + 6, '#3a2400', '900 18px system-ui,sans-serif'); this.text(c, 'SPOTTED', x, y + 30, '#ffbf40', '800 11px system-ui,sans-serif'); }
-    this.drawBottom(c, me, opt);
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
-    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.swap ? 'RIGHT' : 'LEFT') + ' thumb: aim \u2022 release to fire', W / 2, y, '#ffffff', '700 13px system-ui,sans-serif'); this.text(c, (inp.swap ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
+    if (!inp.touched && g.time < 14 && me.alive) { const y = H - this.safeBot - 120; this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: aim (push further = turn faster), release to fire', W / 2, y, '#ffffff', '700 12px system-ui,sans-serif'); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: drive (joystick starts where you touch)', W / 2, y + 18, '#ffffff', '600 12px system-ui,sans-serif'); }
     this.text(c, VERSION, W - 6, H - this.safeBot - 4, 'rgba(255,255,255,0.6)', '500 9px system-ui,sans-serif', 'right');
   }
   drawAim(c, R, me, inp, opt) {
@@ -1040,9 +1074,6 @@ class Hud {
     c.setLineDash([6, 5]); c.strokeStyle = col; c.globalAlpha = 0.75; c.lineWidth = 1.5; c.beginPath(); c.moveTo(p0.x, p0.y); c.lineTo(p1.x, p1.y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
     const rad = Math.max(5, Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) / 2);
     c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.arc(p1.x, p1.y, rad, 0, 7); c.stroke();
-    // reload arc
-    const rl = me.reload / (me.d.gun.reload * CFG.reloadScale);
-    if (rl > 0) { c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 3; c.beginPath(); c.arc(p1.x, p1.y, rad + 6, -Math.PI / 2, -Math.PI / 2 + (1 - rl) * Math.PI * 2); c.stroke(); }
     if (tr.tank && opt.debug) this.text(c, Math.round(tr.p * 100) + '% ' + tr.face, p1.x, p1.y - rad - 10, col, '700 11px system-ui,sans-serif');
     if (this.warn > 0) { this.warn -= 1 / 60; this.text(c, 'RELOADING', p1.x, p1.y + rad + 18, '#ffffff', '800 12px system-ui,sans-serif'); }
   }
@@ -1070,7 +1101,9 @@ class Hud {
     c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x0 - 2, y0 - 2, mw + 4, mh + 4); c.drawImage(this.mini.cv, x0, y0, mw, mh);
     const P = (x, y) => [x0 + x * sx, y0 + (m.H - y) * sx];
     c.fillStyle = '#777065'; for (const w of m.walls) if (w.alive) { const p = P(w.x0, w.y1); c.fillRect(p[0], p[1], Math.max(1, (w.x1 - w.x0) * sx), Math.max(1, (w.y1 - w.y0) * sx)); }
-    if (me.alive) { const p = P(me.x, me.y); c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath(); c.arc(p[0], p[1], me.d.vr * CFG.distScale * sx, 0, 7); c.stroke(); c.setLineDash([]); }
+    c.font = '700 7px system-ui,sans-serif'; c.textAlign = 'center';
+    for (const q of m.pois) { const p = P(q.x, q.y); c.fillStyle = 'rgba(255,230,120,0.9)'; c.beginPath(); c.moveTo(p[0], p[1] - 4); c.lineTo(p[0] + 4, p[1]); c.lineTo(p[0], p[1] + 4); c.lineTo(p[0] - 4, p[1]); c.closePath(); c.fill(); }
+    if (me.alive) { const p = P(me.x, me.y); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.strokeRect(p[0] - CFG.viewHalfW * sx, p[1] - CFG.viewHalfH * sx, CFG.viewHalfW * 2 * sx, CFG.viewHalfH * 2 * sx); c.setLineDash([]); }
     const tri = (x, y, a, s, fill, hollow) => { c.save(); c.translate(x, y); c.rotate(-a); c.beginPath(); c.moveTo(s, 0); c.lineTo(-s * 0.7, s * 0.65); c.lineTo(-s * 0.7, -s * 0.65); c.closePath(); if (hollow) { c.strokeStyle = fill; c.lineWidth = 1.2; c.stroke(); } else { c.fillStyle = fill; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 0.8; c.stroke(); } c.restore(); };
     for (const t of g.tanks) {
       const p = P(t.x, t.y), ally = t.team === g.playerTeam;
@@ -1081,6 +1114,21 @@ class Hud {
       else { const kn = t.known[g.playerTeam]; if (kn && g.time - kn.t < CFG.mapMemory) { const q = P(kn.x, kn.y); c.globalAlpha = 1 - (g.time - kn.t) / CFG.mapMemory; c.strokeStyle = '#ff7a6a'; c.lineWidth = 1.2; c.beginPath(); c.arc(q[0], q[1], 3.5, 0, 7); c.stroke(); c.globalAlpha = 1; } }
     }
     if (me.alive) { const p = P(me.x, me.y); tri(p[0], p[1], me.h, 6, '#ffffff'); c.strokeStyle = 'rgba(255,255,160,0.9)'; c.lineWidth = 1; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + Math.cos(me.tur) * 12, p[1] - Math.sin(me.tur) * 12); c.stroke(); }
+  }
+  // v2: reload halo around the player's tank + small HP bar under it
+  drawHalo(c, R, me) {
+    const N = 48, rad = 4.4, pts = [];
+    for (let i = 0; i <= N; i++) { const a = Math.PI / 2 - i / N * Math.PI * 2; pts.push(R.project(me.x + Math.cos(a) * rad, me.y + Math.sin(a) * rad, 0.15)); }
+    const rmax = me.d.gun.reload * CFG.reloadScale, p = 1 - clamp(me.reload / rmax, 0, 1), ready = me.reload <= 0;
+    const path = n => { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i <= n; i++) c.lineTo(pts[i].x, pts[i].y); };
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    path(N); c.strokeStyle = me.inBush ? 'rgba(30,110,30,0.75)' : 'rgba(0,0,0,0.4)'; c.lineWidth = 7; c.stroke();
+    if (ready) { path(N); c.strokeStyle = 'rgba(110,255,130,0.95)'; c.lineWidth = 3.5; c.stroke(); }
+    else if (p > 0.01) { path(Math.max(1, Math.round(p * N))); c.strokeStyle = 'rgba(255,214,90,0.95)'; c.lineWidth = 3.5; c.stroke(); }
+    c.lineCap = 'butt';
+    const b = R.project(me.x, me.y - 5.8, 0), bw = 46, f = clamp(me.hp / me.maxHp, 0, 1);
+    c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(b.x - bw / 2 - 1, b.y - 1, bw + 2, 7);
+    c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(b.x - bw / 2, b.y, bw * f, 5);
   }
   drawBottom(c, me, opt) {
     if (!me.alive) return;
@@ -1108,7 +1156,7 @@ class Hud {
 // ===== touch input: two relative (floating) joysticks =====
 class Input {
   constructor(el) {
-    this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.swap = localStorage.getItem('tk_swap') === '1';
+    this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.aimRight = localStorage.getItem('tk_aimside') !== 'left';   // v2 default: drive left, aim right
     this.fireQueued = false; this.keys = {}; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
@@ -1121,7 +1169,7 @@ class Input {
     e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
     this.touched = true;
-    const left = x < window.innerWidth / 2, isAim = this.swap ? !left : left, st = isAim ? this.aim : this.drive;
+    const left = x < window.innerWidth / 2, isAim = this.aimRight ? !left : left, st = isAim ? this.aim : this.drive;
     if (st.active) return;
     Object.assign(st, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false });
     try { this.el.setPointerCapture(e.pointerId); } catch (er) { }
@@ -1142,7 +1190,8 @@ class Input {
     const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
   }
-  aimCmd() { if (!this.aim.active) return null; const dx = this.aim.x - this.aim.ox, dy = this.aim.y - this.aim.oy; if (Math.hypot(dx, dy) < 14) return null; return Math.atan2(-dy, dx); }
+  // direction = where the turret should point; distance from the stick centre = traverse speed (0.1 .. 1)
+  aimCmd() { if (!this.aim.active) return null; const dx = this.aim.x - this.aim.ox, dy = this.aim.y - this.aim.oy, d = Math.hypot(dx, dy); if (d < 12) return null; const u = clamp((d - 12) / 58, 0, 1); return { a: Math.atan2(-dy, dx), rate: 0.1 + 0.9 * Math.pow(u, 1.5) }; }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
   reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; }
 }
@@ -1193,13 +1242,13 @@ const App = {
         '<div class="row"><b>Reload</b> ' + (g.reload * CFG.reloadScale).toFixed(1) + ' s &nbsp;<b>Aim</b> ' + (g.aim * CFG.aimScale).toFixed(1) + ' s &nbsp;<b>Acc</b> ' + g.disp + '</div>' +
         '<div class="row"><b>Hull</b> ' + d.hull.front.t + '/' + d.hull.side.t + '/' + d.hull.rear.t + ' mm &rarr; LOS ' + losArmor(d.hull.front) + '/' + losArmor(d.hull.side) + '/' + losArmor(d.hull.rear) + '</div>' +
         '<div class="row"><b>Turret</b> ' + d.turret.front.t + '/' + d.turret.side.t + '/' + d.turret.rear.t + ' mm &rarr; LOS ' + losArmor(d.turret.front) + '/' + losArmor(d.turret.side) + '/' + losArmor(d.turret.rear) + '</div>' +
-        '<div class="row"><b>Speed</b> ' + d.speed + ' km/h &nbsp;<b>View</b> ' + d.vr + ' m &nbsp;<b>Camo</b> ' + Math.round(d.camoStill * 100) + '%</div>' +
+        '<div class="row"><b>Speed</b> ' + d.speed + ' km/h &nbsp;<b>Camo</b> ' + Math.round(d.camoStill * 100) + '% still / ' + Math.round(d.camoMove * 100) + '% moving</div>' +
         '<div class="note">' + d.note + '</div>';
       card.onclick = () => this.start(k); el.appendChild(card);
     }
     const sw = document.getElementById('swap'), db = document.getElementById('dbg');
-    const upd = () => { sw.textContent = 'Fire stick: ' + (this.inp.swap ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
-    sw.onclick = () => { this.inp.swap = !this.inp.swap; localStorage.setItem('tk_swap', this.inp.swap ? '1' : '0'); upd(); };
+    const upd = () => { sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
+    sw.onclick = () => { this.inp.aimRight = !this.inp.aimRight; localStorage.setItem('tk_aimside', this.inp.aimRight ? 'right' : 'left'); upd(); };
     db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
     upd();
     document.getElementById('ver').textContent = VERSION;
@@ -1252,13 +1301,13 @@ const App = {
     const c = me.ctrl, dc = this.inp.driveCmd();
     if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0;
     c.holdHeading = null;
-    let a = this.inp.aimCmd(); this.hud.lock = null;
-    if (a != null) {
-      let best = null, bd = 10 * DEG; const tp = g.turretPos(me);
+    const ac = this.inp.aimCmd(); this.hud.lock = null;
+    if (ac) {
+      let a = ac.a, best = null, bd = 7 * DEG; const tp = g.turretPos(me);
       for (const e of g.tanks) { if (!e.alive || e.team === me.team || !g.visibleTo(me.team, e)) continue; const d = Math.hypot(e.x - tp.x, e.y - tp.y); if (d > CFG.shellRange) continue; const df = Math.abs(angNorm(Math.atan2(e.y - tp.y, e.x - tp.x) - a)); if (df < bd) { bd = df; best = e; } }
       if (best) { a = Math.atan2(best.y - tp.y, best.x - tp.x); this.hud.lock = best; }
-      c.aimAngle = a;
-    }
+      c.aimAngle = a; c.aimRate = ac.rate;
+    } else c.aimRate = 1;
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
   },
 };
