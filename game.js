@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v11';
+const VERSION = 'v12';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -747,7 +747,7 @@ class Brain {
     this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.tier = TIERS[tier == null ? 1 : tier]; this.tierI = tier == null ? 1 : tier; t.tier = this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
-    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0;
+    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0; this.softRoll = new Map(); this.spotCache = new Map();
     t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
     for (const b of g.map.bushes) if (g.rng() < 0.5) sp.push({ x: b.x, y: b.y });                       // foliage where tanks hide
@@ -837,7 +837,7 @@ class Brain {
     for (const e of g.tanks) {
       if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e)) continue;
       const d = Math.hypot(e.x - t.x, e.y - t.y); if (d < 70) threats.push(e);
-      if (d < CFG.shellRange && g.inViewBox(t, e) && g.losSolid(tp.x, tp.y, e.x, e.y)) { const sc = d * (0.5 + e.hp / e.maxHp) * (g.losClear(tp.x, tp.y, e.x, e.y) ? 1 : 1.6); if (sc < bestS) { bestS = sc; best = e; } }   // behind crates: still a target (shoot through)
+      if (d < CFG.shellRange && g.inViewBox(t, e) && this.aimSpot(e)) { const sc = d * (0.5 + e.hp / e.maxHp) * (g.losClear(tp.x, tp.y, e.x, e.y) ? 1 : 1.6); if (sc < bestS) { bestS = sc; best = e; } }   // behind crates: still a target (shoot through)
       else if (d < chaseD) { chaseD = d; chase = e; }
     }
     if (best !== this.target && best) {
@@ -1014,18 +1014,33 @@ class Brain {
     if (now > this.watchT) { this.watchT = now + 3 + g.rng() * 4; this.watch = this.enemySide() + (g.rng() - 0.5) * 100 * DEG; }
     return this.watch;
   }
+  // v12 aim point by skill tier: veterans always pick the softest exposed spot on the hull (same search as the player's
+  // auto-aim), regulars do on about half their targets (rolled once per target), rookies aim centre mass and so need the
+  // centre of the hull in view. Spot is kept in hull-local fractions so it follows the target; re-picked every 0.3 s.
+  usesSoft(e) {
+    if (TKF.centreAim) return false; if (this.tierI >= 2) return true; if (this.tierI <= 0) return false;
+    let v = this.softRoll.get(e.id); if (v === undefined) { v = this.g.rng() < 0.5; this.softRoll.set(e.id, v); } return v;
+  }
+  aimSpot(e) {
+    const g = this.g, now = g.time, c = this.spotCache.get(e.id); if (c && now - c.t < 0.3) return c.s;
+    const tp = g.turretPos(this.t); let sp = null;
+    if (this.usesSoft(e)) { const q = g.softSpot(this.t, e); if (q) sp = { fx: q.fx, fy: q.fy }; }
+    else if (g.losSolid(tp.x, tp.y, e.x, e.y)) sp = { fx: 0, fy: 0 };
+    this.spotCache.set(e.id, { t: now, s: sp }); return sp;
+  }
+  spotXY(e, sp) { const c = Math.cos(e.h), sn = Math.sin(e.h), hl = e.d.len / 2, hw = e.d.wid / 2; return { x: e.x + c * hl * sp.fx - sn * hw * sp.fy, y: e.y + sn * hl * sp.fx + c * hw * sp.fy }; }
   clearShot(e) {
-    const g = this.g, t = this.t, tp = g.turretPos(t);
-    if (!g.losSolid(tp.x, tp.y, e.x, e.y)) return false;
-    const d = Math.hypot(e.x - tp.x, e.y - tp.y);
-    for (const o of g.tanks) { if (o === t || o === e) continue; if (!o.alive && Math.hypot(o.x - tp.x, o.y - tp.y) < d && pointSegDist(o.x, o.y, tp.x, tp.y, e.x, e.y) < 2.5) return false; }
+    const g = this.g, t = this.t, tp = g.turretPos(t), sp = this.aimSpot(e); if (!sp) return false;
+    const P = this.spotXY(e, sp); if (!g.losSolid(tp.x, tp.y, P.x, P.y)) return false;
+    const d = Math.hypot(P.x - tp.x, P.y - tp.y);
+    for (const o of g.tanks) { if (o === t || o === e) continue; if (!o.alive && Math.hypot(o.x - tp.x, o.y - tp.y) < d && pointSegDist(o.x, o.y, tp.x, tp.y, P.x, P.y) < 2.5) return false; }
     return true;
   }
   leadAim(e) {
-    const g = this.g, t = this.t, tp = g.turretPos(t), now = g.time, d = Math.hypot(e.x - tp.x, e.y - tp.y);
+    const g = this.g, t = this.t, tp = g.turretPos(t), now = g.time, P = this.spotXY(e, this.aimSpot(e) || { fx: 0, fy: 0 }), d = Math.hypot(P.x - tp.x, P.y - tp.y);
     if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 2.2; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
     const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
-    return Math.atan2(e.y + e.vy * tt * this.skill + this.ey - tp.y, e.x + e.vx * tt * this.skill + this.ex - tp.x);
+    return Math.atan2(P.y + e.vy * tt * this.skill + this.ey - tp.y, P.x + e.vx * tt * this.skill + this.ex - tp.x);
   }
   followPath(c) {
     const t = this.t;
