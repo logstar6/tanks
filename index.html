@@ -10,7 +10,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
 #hud{z-index:2}
 #safe{position:fixed;left:0;top:0;width:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden}
 .ov{position:fixed;inset:0;z-index:5;background:rgba(22,26,18,.93);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 20px);box-sizing:border-box}
-.hidden{display:none}
+.hidden{display:none!important}
 h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 .sub{color:#b8c2a8;font-size:13px;margin-bottom:12px}
 .card{display:block;width:100%;text-align:left;background:#3a4430;border:2px solid #56653f;border-radius:12px;color:#eee;padding:10px 12px;margin:0 0 10px;font:inherit}
@@ -24,21 +24,51 @@ h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 .res{font-size:34px;font-weight:900;margin:30px 0 12px}.res.win{color:#7dff8a}.res.loss{color:#ff7a6a}.res.draw{color:#ffd23f}
 #err{display:none;position:fixed;left:6px;right:6px;bottom:6px;z-index:9;background:#600;color:#fff;font:11px ui-monospace,monospace;padding:8px;border-radius:6px;white-space:pre-wrap;max-height:40vh;overflow:auto}
 #ver{color:#8a947c;font-size:11px;margin-top:10px}
-#etiers{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 4px}
-.tchip{border:0;border-radius:10px;color:#fff;font:700 14px system-ui;padding:7px 4px;text-align:center}.tchip small{display:block;font:600 10.5px system-ui;color:#e6ecd8;opacity:.85}
 .sec{font-size:13px;font-weight:800;color:#d8e6c0;margin-top:14px}
+
+.home{background:radial-gradient(120% 70% at 50% 0%,#4a5a36 0%,#232a1b 60%,#161a11 100%)}
+.logo{font:900 54px/0.92 system-ui,-apple-system,sans-serif;letter-spacing:3px;margin:34px 0 6px;color:#f1ecd6;text-shadow:0 3px 0 #1a1f13,0 6px 18px rgba(0,0,0,.6)}
+.tag{color:#ffd23f;font:700 13px system-ui;letter-spacing:2px;text-transform:uppercase;margin-bottom:28px}
+h2{margin:0;font-size:22px;letter-spacing:.5px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.back{background:#2f3826;border:0;color:#d8e6c0;font:700 14px system-ui;padding:9px 12px;border-radius:9px}
+.big{display:block;width:100%;background:linear-gradient(#6c8048,#56653f);border:0;border-bottom:4px solid #36402a;color:#fff;font:900 20px system-ui;letter-spacing:1px;padding:15px 14px 13px;border-radius:13px;margin:0 0 12px;text-align:center}
+.big small{display:block;font:600 12px system-ui;letter-spacing:0;color:#dfe8cc;margin-top:3px}
+.big:active{transform:translateY(2px);border-bottom-width:2px}.big.alt{background:linear-gradient(#b89232,#8f6f22);border-bottom-color:#5c4713}
+.big.go{background:linear-gradient(#d0572f,#a8401f);border-bottom-color:#6c2812}.big:disabled{filter:grayscale(1);opacity:.5}
+.rowb{display:flex;gap:10px}.rowb .btn{flex:1;margin:0}
+.btn.wide{display:block;width:100%;margin:0 0 10px;text-align:left;padding:14px}
+.seg{display:flex;gap:8px;margin-bottom:4px}.seg button{flex:1;background:#2f3826;border:2px solid #45523a;color:#cfd8bd;font:800 14px system-ui;padding:11px 4px;border-radius:10px}.seg button.on{background:#56653f;border-color:#ffd23f;color:#fff}
+.card.on{border-color:#ffd23f;background:#465438}.card .cls{float:right;font:700 11px system-ui;color:#ffd23f;text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.stick{position:sticky;bottom:0;padding-top:10px;background:linear-gradient(rgba(22,26,18,0),rgba(22,26,18,.96) 35%)}.stick .big{margin-bottom:0}
+.sl{touch-action:none;padding:16px 16px 4px;position:relative}.sl-track{height:10px;border-radius:5px;background:#2a3122;position:relative}.sl-fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#9fd26a}
+.sl-knob{position:absolute;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f1ecd6;border:3px solid #56653f;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.sl-ticks{position:relative;height:18px;margin-top:14px;font:700 11.5px system-ui;color:#9aa58b}.sl-ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}.sl-ticks span.on{color:#ffd23f}
+#pick{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:10px 14px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(rgba(22,26,18,0),rgba(22,26,18,.92) 30%);touch-action:manipulation}
+.pk-h{font:800 11px system-ui;color:#ffd23f;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}#pick-info{background:rgba(42,50,32,.92);border:2px solid #56653f;border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.pk-row{display:flex;gap:10px}.pk-row button{border:0;border-radius:13px;color:#fff;font:900 22px system-ui;padding:14px 0}#pick-prev,#pick-next{flex:1;background:#56653f;border-bottom:4px solid #36402a}#pick-go{flex:2;background:linear-gradient(#d0572f,#a8401f);border-bottom:4px solid #6c2812;letter-spacing:2px}
 </style></head><body>
 <div id="safe"></div>
 <canvas id="c3d"></canvas><canvas id="hud"></canvas>
-<div id="menu" class="ov scroll"><h1>TANK ARENA</h1><div class="sub">Gameplay test build. 6 v 6 against bots. Pick a tank.</div>
-<div id="cards" class="scroll"></div>
-<button class="btn" id="dmode"></button><button class="btn" id="swap"></button><button class="btn" id="dbg"></button><button class="btn" id="saver"></button>
-<div class="sec">Enemy bot skill <span style="font-weight:500;color:#9aa58b">(tap to cycle)</span></div><div id="etiers"></div><button class="btn" id="etall">Set all</button><button class="btn" id="showtier"></button>
-<div class="sub" style="margin-top:4px">Random = normal mix (2 rookie, 2 regular, 2 veteran). <b>Rookie</b>: ~2 s to react, least accurate, aims centre mass. <b>Regular</b>: ~1 s to react, aims at whatever part of you is exposed. <b>Veteran</b>: same aim, ~0.6 s to react (0.3 s if its gun is already on the spot it last saw you), most accurate, nearly always backs into cover after firing.</div>
-<div class="sub" style="margin-top:10px">Driving modes (button above): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div>
+<div id="menu" class="ov scroll home"><div class="logo">TANK<br>ARENA</div><div class="tag">Armor. Angles. Ambush.</div>
+<button class="big" id="m-play">PLAY NOW<small>One battle against bots</small></button>
+<button class="big alt hidden" id="m-cont">CONTINUE CAMPAIGN<small id="m-cont-s"></small></button>
+<button class="big" id="m-camp">CAMPAIGN<small>Conquer the map, one battle at a time</small></button>
+<div class="rowb"><button class="btn" id="m-set">Settings</button><button class="btn" id="m-help">How to play</button></div>
 <div id="ver"></div></div>
-<div id="pause" class="ov hidden"><h1>Paused</h1><button class="btn" id="resume">Resume</button><button class="btn" id="restart">Restart</button><button class="btn" id="quit">Tank select</button></div>
-<div id="end" class="ov hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="btn" id="again">Play again</button><button class="btn" id="change">Change tank</button></div></div>
+<div id="playnow" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>Play now</h2></div>
+<div class="sec">Nation</div><div id="pn-nations" class="seg"></div>
+<div class="sec">Your tank</div><div id="pn-cards"></div>
+<div class="sec">Difficulty</div><div id="pn-diff"></div><div class="sub" id="pn-diffnote"></div>
+<div class="stick"><button class="big go" id="pn-start">START BATTLE</button></div></div>
+<div id="settings" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>Settings</h2></div>
+<button class="btn wide" id="dmode"></button><button class="btn wide" id="swap"></button><button class="btn wide" id="saver"></button><button class="btn wide" id="showtier"></button><button class="btn wide" id="dbg"></button>
+<div class="sub" style="margin-top:10px"><b>Point &amp; go</b>: push the way you want to go. <b>Tank stick</b>: the stick is the tank (up = forward, sideways = pivot). <b>Tap to move</b>: tap the map and the tank drives itself there.</div></div>
+<div id="help" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>How to play</h2></div>
+<div class="sub" style="font-size:13.5px;line-height:1.55">Driving modes (Settings): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div></div>
+<div id="pause" class="ov hidden"><h2 style="margin-top:30px">Paused</h2><button class="big" id="resume">RESUME</button><button class="btn wide" id="restart">Restart battle</button><button class="btn wide" id="quit">Quit to menu</button></div>
+<div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
+<div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v31"></script>
+<script type="module" src="game.js?v=v32"></script>
 </body></html>

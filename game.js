@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v31';
+const VERSION = 'v32';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -127,6 +127,9 @@ for (const k of TANK_KEYS) {
 }
 function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
+// v32: each nation's five tanks - l (light), m6/h6 (tier 6 medium/heavy), m7/h7. Campaign forces are built from these.
+const NATIONS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], n = NATIONS[t.nation] || (NATIONS[t.nation] = { name: t.nation }); n[t.cls === 'light' ? 'l' : t.cls[0] + t.tier] = k; }
+for (const n in NATIONS) NATIONS[n].tanks = ['l', 'm6', 'h6', 'm7', 'h7'].map(s => NATIONS[n][s]);
 // v25: one HP per tier (mediums and heavies equal) = the median WoT HP of the tier's six tanks (T6 1025, T7 1325)
 // v30: mediums keep the tier median (over mediums + heavies), heavies get +10%, lights -10% (Logan)
 { const tiers = {}; for (const k of TANK_KEYS) if (TANKS[k].cls !== 'light') (tiers[TANKS[k].tier] = tiers[TANKS[k].tier] || []).push(k);
@@ -286,7 +289,7 @@ function buildMap() {
   for (const o of centre) M.solids.push(o);
   M.walls.forEach((w, i) => { w.id = i; });
   M.crush.forEach((c, i) => { c.id = i; });
-  const sp = [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9]];
+  const sp = [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9], [62, 9]];   // v32: 7th spawn for 6 tanks + a light
   M.spawns[0] = sp.map(p => [p[0], p[1]]);
   M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
   return M;
@@ -390,6 +393,7 @@ class Game {
     const GN = GK.filter(s => !s.endsWith('light')), GL = GK.filter(s => s.endsWith('light'));
     const lineup = [gk(pType)]; for (let i = 1; i < CFG.teamSize; i++) lineup.push(GN[(this.rng() * GN.length) | 0]);
     if (GL.length && !lineup[0].endsWith('light')) lineup[1 + ((this.rng() * (CFG.teamSize - 1)) | 0)] = GL[(this.rng() * GL.length) | 0];
+    if (opt.teams) { this.setupTeams(opt.teams, opt); return; }   // v32: explicit teams of any size (campaign)
     const comp = opt.compA ? opt.compA.map(tankKey) : [pType].concat(lineup.slice(1).map(pick));
     const ecomp = opt.compB ? opt.compB.map(tankKey) : shuffle(lineup.map(pick), this.rng);
     const slots = shuffle([0, 1, 3, 4, 5], this.rng); slots.unshift(2); // player spawns centre
@@ -397,6 +401,8 @@ class Game {
     let tiersA = shuffle([0, 0, 1, 1, 2], this.rng), tiersB = shuffle([0, 0, 1, 1, 2, 2], this.rng);
     if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.flatTier) { tiersA = [1, 1, 1, 1, 1]; tiersB = [1, 1, 1, 1, 1, 1]; }
     if (opt.allTier != null) { tiersA = tiersA.map(() => opt.allTier); tiersB = tiersB.map(() => opt.allTier); }   // v20 balance tests
+    // v32 difficulty: [veterans on your side (of 5), veterans against (of 6)], everyone else regular
+    if (opt.vets) { const mk = (n, v) => shuffle(Array.from({ length: n }, (_, i) => i < v ? 2 : 1), this.rng); tiersA = mk(5, opt.vets[0]); tiersB = mk(6, opt.vets[1]); }
     // v14: start-screen override per enemy (-1/null = keep the random tier)
     if (opt.enemyTiers) for (let i = 0; i < tiersB.length; i++) { const v = opt.enemyTiers[i]; if (v === 0 || v === 1 || v === 2) tiersB[i] = v; }
     const lanesA = [2, 0, 1, 3, 4, 5], lanesB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
@@ -408,6 +414,21 @@ class Game {
     for (let i = 0; i < CFG.teamSize; i++) { const t = this.addTank(ecomp[i], 1, this.map.spawns[1][slotsB[i]], false); t.brain = new Brain(this, t, lanesB[i], tiersB[i]); }
     this.player = this.tanks[0];
     if (!this.player.brain) this.player.ctrl.turnRate = 0;
+  }
+  // v32: teams = { a: [{ key, tier }], b: [{ key, tier }], player: index into a }. 1-7 tanks a side, any mix; every tank gets a
+  // bot brain so the player can be moved to another tank before the start (setPlayer).
+  setupTeams(T, opt) {
+    const mk = (list, team) => {
+      const n = Math.min(list.length, 7), slots = shuffle([0, 1, 2, 3, 4, 5, 6], this.rng).slice(0, n).sort((a, b) => a - b);
+      for (let i = 0; i < n; i++) { const e = list[i], t = this.addTank(tankKey(e.key), team, this.map.spawns[team][slots[i]], false); t.botBrain = t.brain = new Brain(this, t, [2, 0, 1, 3, 4, 5, 2][slots[i]], e.tier == null ? 1 : e.tier); }
+    };
+    mk(T.a, 0); mk(T.b, 1);
+    this.player = this.tanks[Math.min(T.player || 0, Math.min(T.a.length, 7) - 1)];
+    if (!opt.autoplay) this.setPlayer(this.player);
+  }
+  setPlayer(t) {
+    const o = this.player; if (o && o !== t) { o.isPlayer = false; o.brain = o.botBrain || o.brain; }
+    this.player = t; t.isPlayer = true; t.brain = null; t.ctrl.turnRate = 0;
   }
   addTank(key, team, sp, isPlayer) {
     const d = TANKS[key], hpm = globalThis.TK_FLAGS && TK_FLAGS_SIM_HP(d) || 1;   // test-only light HP multiplier
@@ -1413,7 +1434,7 @@ class Renderer {
     this.buildGround(); this.buildStatic(); if (!(globalThis.TK_FLAGS && TK_FLAGS.noMerge)) this.mergeStatic();
     s.traverse(o => { if (o === sun || o === sun.target) return; o.updateMatrix(); o.matrixAutoUpdate = false; });   // v19: static world - skip per-frame matrix rebuilds
     this.buildTanks(); this.buildFx(); this.shFit = null;
-    const p = game.player; this.look = { x: p.x, y: p.y + 10 };
+    const p = game.player; this.look = { x: p.x, y: p.y + 10 }; this.zoom = 1;
   }
   buildGround() {
     const m = this.game.map, P = 4, MX = 45, MY = 75, GW = m.W + 2 * MX, GH = m.H + 2 * MY, cv = document.createElement('canvas'); cv.width = GW * P; cv.height = GH * P; const c = cv.getContext('2d'); const rng = mulberry32(99);
@@ -1639,6 +1660,8 @@ class Renderer {
     this.tankObjs = []; const ai = [0, 0];
     for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3; const col = t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx]); const o = this.buildTankMesh(t, col); this.scene.add(o.g); this.tankObjs[t.id] = o; }
   }
+  // v32: the player can move to another tank before the start - repaint instead of rebuilding
+  recolorTanks() { const ai = [0, 0]; for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3, o = this.tankObjs[t.id]; if (t.alive) o.body.color.set(t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx])); } }
   buildTankMesh(t, col) {
     const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = this.mat(0x2f2e2a), metal = this.mat(0x3d3d38);
     const g = new THREE.Group(), L = d.len, Wd = d.wid, hl = L / 2;
@@ -1764,7 +1787,7 @@ class Renderer {
     // v2: camera centred on the tank (no look-ahead) and sized so the whole view box is on screen
     const k = dt > 0 ? Math.min(1, dt * 6) : 0; this.look.x += (focus.x - this.look.x) * k; this.look.y += (focus.y - this.look.y) * k;
     const cam = this.camera, vf = cam.fov * DEG / 2, pitch = 54 * DEG, tanH = Math.tan(vf), tanW = tanH * cam.aspect;
-    const dist = Math.max((CFG.viewHalfW + 2) / tanW, (CFG.viewHalfH + 4) * Math.sin(pitch) * 1.1 / tanH); cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
+    const dist = Math.max((CFG.viewHalfW + 2) / tanW, (CFG.viewHalfH + 4) * Math.sin(pitch) * 1.1 / tanH) * (this.zoom || 1); cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
     cam.near = dist * 0.4; cam.far = dist * 2.5; cam.updateProjectionMatrix();
     this.sun.position.set(this.look.x + 35, 100, -this.look.y + 25); this.sun.target.position.set(this.look.x, 0, -this.look.y);
     if (!this.shFit && !(globalThis.TK_FLAGS && TK_FLAGS.oldShadow)) this.fitShadow();
@@ -1875,8 +1898,15 @@ class Hud {
     if (inp.ffBtn) { const b = inp.ffBtn, on = inp.ff.active; c.fillStyle = on ? 'rgba(255,210,63,0.85)' : 'rgba(20,20,20,0.55)'; c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();   // v18 fast-forward
       const col = on ? '#1a1a1a' : '#ffd23f'; c.fillStyle = col; for (const dx of [-15, 3]) { c.beginPath(); c.moveTo(b.x + dx, b.y - 15); c.lineTo(b.x + dx + 16, b.y - 3); c.lineTo(b.x + dx, b.y + 9); c.closePath(); c.fill(); }
       this.text(c, on ? '10\u00d7 SPEED' : 'HOLD 10\u00d7', b.x, b.y + 28, col, '800 12px system-ui,sans-serif'); }
-    if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
-    if (!inp.touched && g.time < 14 && me.alive) {
+    if (!me.alive) this.text(c, focus === me ? 'Destroyed' + (opt.specIn > 0 ? ' \u00b7 watching an ally in ' + Math.ceil(opt.specIn) : '') : 'Watching ' + focus.name + (focus.alive ? '  ' + focus.hp + ' / ' + focus.maxHp : '  (destroyed)'), W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
+    if (inp.specBtn) { const b = inp.specBtn; c.fillStyle = 'rgba(20,20,20,0.55)'; c.strokeStyle = '#cfe8ff'; c.lineWidth = 3; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();   // v32 next ally
+      c.fillStyle = '#cfe8ff'; c.beginPath(); c.moveTo(b.x - 10, b.y - 16); c.lineTo(b.x + 8, b.y - 4); c.lineTo(b.x - 10, b.y + 8); c.closePath(); c.fill(); c.fillRect(b.x + 9, b.y - 16, 4, 24); this.text(c, 'NEXT TANK', b.x, b.y + 26, '#cfe8ff', '800 10px system-ui,sans-serif'); }
+    // v32 start: 3-2-1 then GO
+    if (opt.pre && opt.pre.phase === 'count') { const tt = Math.max(0, opt.pre.t), n = Math.max(1, Math.ceil(tt)), fr = tt - Math.floor(tt) || (tt > 0 ? 1 : 0), k = fr * fr;
+      c.fillStyle = 'rgba(10,12,8,' + (0.25 * clamp(tt / opt.pre.total, 0, 1)) + ')'; c.fillRect(0, 0, W, H);
+      this.text(c, 'GET READY', W / 2, H * 0.27, '#ffd23f', '900 20px system-ui,sans-serif'); c.globalAlpha = clamp(0.35 + fr * 1.4, 0, 1); this.text(c, String(n), W / 2, H * 0.27 + 110 + 20 * k, '#ffffff', '900 ' + Math.round(120 + 70 * k) + 'px system-ui,sans-serif'); c.globalAlpha = 1; }
+    if (opt.go > 0) { const k = clamp(opt.go, 0, 1), a = 1 - k; c.strokeStyle = 'rgba(255,210,63,' + k + ')'; c.lineWidth = 6; c.beginPath(); c.arc(W / 2, H * 0.36, 60 + a * 220, 0, 7); c.stroke(); c.globalAlpha = Math.min(1, k * 2); this.text(c, 'GO!', W / 2, H * 0.36 + 34, '#ffd23f', '900 ' + Math.round(96 + 40 * a) + 'px system-ui,sans-serif'); c.globalAlpha = 1; }
+    if (!inp.touched && g.time < 14 && me.alive && !(opt.pre && opt.pre.phase === 'pick')) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
       if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle: tap = fire.  Tap a tank to switch target', W / 2, y + 18, '#ffffff', f2); }
       else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap a tank to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
@@ -1997,7 +2027,7 @@ class Input {
     try { this.thumb = JSON.parse(localStorage.getItem('tk_thumb') || 'null'); } catch (er) { this.thumb = null; }   // where the aim thumb usually lands
     this.showSwitch = false;
     this.dest = { active: false, fresh: false }; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
-    this.ffBtn = null; this.ff = { active: false, id: null };   // v18: hold-to-fast-forward after the player dies
+    this.ffBtn = null; this.specBtn = null; this.onSpec = null; this.ff = { active: false, id: null };   // v18: hold-to-fast-forward after the player dies
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
     el.addEventListener('pointerup', e => this.up(e, false));
@@ -2009,6 +2039,7 @@ class Input {
     e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
     const fb = this.ffBtn; if (fb && !this.ff.active && Math.hypot(x - fb.x, y - fb.y) < fb.r + 14) { this.ff.active = true; this.ff.id = e.pointerId; try { this.el.setPointerCapture(e.pointerId); } catch (er) { } return; }
+    const sb = this.specBtn; if (sb && Math.hypot(x - sb.x, y - sb.y) < sb.r + 12) { if (this.onSpec) this.onSpec(); return; }   // v32: watch the next ally
     this.touched = true;
     // v7: touching another visible enemy tank selects it as the target (no drive / fire from that touch)
     if (this.showSwitch) { const b = this.switchBtn(); if (Math.hypot(x - b.x, y - b.y) < b.r + 10) { this.swipes.push(1); this.switchFlash = performance.now(); return; } }
@@ -2082,6 +2113,28 @@ class Input {
 }
 
 // ==== 10_main.js ====
+// ===== small UI helpers =====
+// v32 difficulty: veterans on your side (of 5 bots) / against you (of 6); everyone else is a regular
+const DIFFS = [{ name: 'Easy', vets: [4, 0], note: 'Veteran crews: 4 on your side, none against you.' }, { name: 'Normal', vets: [2, 2], note: 'Veteran crews: 2 on your side, 2 against you.' },
+  { name: 'Hard', vets: [1, 4], note: 'Veteran crews: 1 on your side, 4 against you.' }, { name: 'Brutal', vets: [0, 6], note: 'Veteran crews: none on your side, all 6 against you.' }];
+function rateBars(d) { return '<div class="rate">' + [['mobility', 'Mobility'], ['damage', 'Damage'], ['reload', 'Reload'], ['camo', 'Camo'], ['armor', 'Armor']].map(([c, n]) => '<span><i>' + n + '</i>' + [1, 2, 3].map(i => '<b class="' + (i <= d.rating[c] ? 'on' : '') + '"></b>').join('') + '</span>').join('') + '</div>'; }
+function tankCardHTML(k) { const d = TANKS[k]; return '<div class="tn">' + d.name + '<span class="cls">' + (d.cls === 'light' ? 'Light' : 'Tier ' + d.tier + ' ' + d.cls) + '</span></div>' + rateBars(d) + '<div class="note">' + d.note + '</div>'; }
+// stepped slider (touch-drag or tap): o = { min, max, value, labels?, limit?() -> highest allowed value, onChange(v) }
+function mkSlider(el, o) {
+  el.classList.add('sl'); el.innerHTML = '<div class="sl-track"><div class="sl-fill"></div><div class="sl-knob"></div></div><div class="sl-ticks"></div>';
+  const tr = el.firstChild, fill = tr.firstChild, knob = tr.lastChild, ticks = el.lastChild, S = { value: o.value, min: o.min, max: o.max };
+  S.paint = () => {
+    const n = S.max - S.min || 1, f = (S.value - S.min) / n, lim = o.limit ? o.limit() : S.max; fill.style.width = f * 100 + '%'; knob.style.left = f * 100 + '%'; ticks.innerHTML = '';
+    for (let v = S.min; v <= S.max; v++) { const s = document.createElement('span'); s.textContent = o.labels ? o.labels[v - S.min] : v; s.style.left = (v - S.min) / n * 100 + '%'; if (v === S.value) s.className = 'on'; else if (v > lim) s.style.opacity = 0.35; ticks.appendChild(s); }
+  };
+  S.set = (v, quiet) => { v = clamp(Math.round(v), S.min, Math.max(S.min, o.limit ? Math.min(S.max, o.limit()) : S.max)); const ch = v !== S.value; S.value = v; S.paint(); if (ch && !quiet && o.onChange) o.onChange(v); };
+  const at = e => { const r = tr.getBoundingClientRect(); S.set(S.min + (e.clientX - r.left) / r.width * (S.max - S.min)); };
+  let down = false;
+  el.addEventListener('pointerdown', e => { down = true; try { el.setPointerCapture(e.pointerId); } catch (er) { } at(e); });
+  el.addEventListener('pointermove', e => { if (down) at(e); });
+  const up = () => { down = false; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  S.paint(); return S;
+}
 // ===== app shell =====
 const App = {
   init() {
@@ -2089,6 +2142,7 @@ const App = {
     this.debug = this.params.has('debug') ? this.params.get('debug') !== '0' : localStorage.getItem('tk_debug') === '1';
     this.r = new Renderer(document.getElementById('c3d')); this.hud = new Hud(document.getElementById('hud')); this.inp = new Input(document.getElementById('hud'));
     this.inp.onPause = () => this.setPaused(true);
+    this.inp.onSpec = () => { const n = this.nextAlly(this.spec); if (n) { this.spec = n; this.specDeadT = 0; } };
     this.measureSafe();
     window.addEventListener('resize', () => { this.r.resize(); this.hud.resize(); this.measureSafe(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.game && !this.game.over) this.setPaused(true); });
@@ -2124,78 +2178,97 @@ const App = {
   },
   applyUpdate() { const v = this.updateTo; if (!v) return; const key = 'tk_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(v)); },
   measureSafe() { const d = document.getElementById('safe'); const cs = getComputedStyle(d); this.hud.safeTop = parseFloat(cs.paddingTop) || 0; this.hud.safeBot = parseFloat(cs.paddingBottom) || 0; this.inp.pauseRect.y = 4 + this.hud.safeTop; },
-  show(id) { for (const k of ['menu', 'end', 'pause']) document.getElementById(k).classList.toggle('hidden', k !== id); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); },
+  show(id) { document.querySelectorAll('.ov').forEach(e => e.classList.toggle('hidden', e.id !== id)); this.screen = id; if (id !== 'none') document.getElementById('pick').classList.add('hidden'); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); if (id === 'menu') this.paintHome(); },
+  paintHome() { const s = typeof Campaign !== 'undefined' ? Campaign.load() : null, b = document.getElementById('m-cont'); b.classList.toggle('hidden', !s); if (s) document.getElementById('m-cont-s').textContent = Campaign.summary(s); },
   buildMenu() {
-    const el = document.getElementById('cards'); el.innerHTML = '';
-    // v20: 12 tanks grouped by tier and class; numbers shown are the in-game values (after class changes / balance)
-    const FL = { USA: '\u{1F1FA}\u{1F1F8}', USSR: '\u262D', Germany: '\u2720' };
-    for (const gk of ['6light', '6medium', '7medium', '6heavy', '7heavy']) {
-      const hd = document.createElement('div'); hd.className = 'grp'; hd.textContent = 'Tier ' + gk[0] + ' ' + gk.slice(1) + ' tanks' + (gk === '6light' ? ' (also fight tier 7, gun fires itself)' : ''); el.appendChild(hd);
-      for (const k of TANK_GROUPS[gk]) {
-        const d = TANKS[k], g = d.gun, A = d.armor, los = p => Math.round(p.t / Math.cos(p.s * DEG));
-        const card = document.createElement('button'); card.className = 'card'; card.id = 'card-' + k;
-        card.innerHTML = '<div class="tn">' + d.name + ' <span>' + d.nation + '</span></div>' +
-          '<div class="row"><b>HP</b> ' + Math.round(d.hp * CFG.hpScale) + ' &nbsp;<b>Gun</b> ' + g.name + '</div>' +
-          '<div class="row"><b>Pen</b> ' + g.pen + ' mm &nbsp;<b>Dmg</b> ' + g.dmg + ' &nbsp;<b>Reload</b> ' + (g.reload * CFG.reloadScale).toFixed(1) + ' s &nbsp;<b>Acc</b> ' + g.disp + '</div>' +
-          '<div class="row"><b>Armor</b> F/S/R ' + los(A.front) + '/' + los(A.side) + '/' + los(A.rear) + ' mm LOS &nbsp;<b>Speed</b> ' + Math.round(d.speed) + ' km/h</div>' +
-          '<div class="rate">' + [['mobility', 'Mobility'], ['damage', 'Damage'], ['reload', 'Reload'], ['camo', 'Camo'], ['armor', 'Armor']].map(([c, n]) => '<span><i>' + n + '</i>' + [1, 2, 3].map(i => '<b class="' + (i <= d.rating[c] ? 'on' : '') + '"></b>').join('') + '</span>').join('') + '</div>' +
-          '<div class="note">' + d.note + '</div>';
-        card.onclick = () => this.start(k); el.appendChild(card);
-      }
-    }
-    const sw = document.getElementById('swap'), db = document.getElementById('dbg'), dm = document.getElementById('dmode');
+    const $ = id => document.getElementById(id);
+    document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => this.show(b.dataset.go); });
+    $('m-play').onclick = () => { this.paintPlayNow(); this.show('playnow'); };
+    $('m-set').onclick = () => this.show('settings'); $('m-help').onclick = () => this.show('help');
+    if (typeof CampUI === 'undefined') { $('m-camp').disabled = true; $('m-camp').querySelector('small').textContent = 'Coming in the next update'; }
+    $('m-camp').onclick = () => { if (typeof CampUI !== 'undefined') CampUI.openNew(); };
+    $('m-cont').onclick = () => { if (typeof CampUI !== 'undefined') CampUI.resume(); };
+    // ---- play now: nation -> tank -> difficulty ----
+    const pn = this.pn = { nation: localStorage.getItem('tk_nation') || 'USA', tank: localStorage.getItem('tk_tank') || '', diff: clamp(+(localStorage.getItem('tk_diff') || 1) | 0, 0, 3) };
+    if (!NATIONS[pn.nation]) pn.nation = 'USA';
+    const note = () => { const d = DIFFS[pn.diff]; $('pn-diffnote').textContent = d.note; };
+    this.pnSlider = mkSlider($('pn-diff'), { min: 0, max: 3, value: pn.diff, labels: DIFFS.map(d => d.name), onChange: v => { pn.diff = v; localStorage.setItem('tk_diff', v); note(); } }); note();
+    $('pn-start').onclick = () => this.startQuick();
+    // ---- settings ----
+    const sw = $('swap'), db = $('dbg'), dm = $('dmode');
     const MODES = { point: 'Point & go', tank: 'Tank stick', tap: 'Tap to move' }, ORDER = ['point', 'tank', 'tap'];
     dm.onclick = () => { this.inp.mode = ORDER[(ORDER.indexOf(this.inp.mode) + 1) % 3]; localStorage.setItem('tk_drive', this.inp.mode); upd(); };
     const upd = () => { dm.textContent = 'Driving: ' + MODES[this.inp.mode]; sw.style.display = this.inp.mode === 'tap' ? 'none' : ''; sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
     sw.onclick = () => { this.inp.aimRight = !this.inp.aimRight; localStorage.setItem('tk_aimside', this.inp.aimRight ? 'right' : 'left'); upd(); };
     db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
     upd();
-    // v14: enemy bot skill override, one chip per enemy (Random keeps the normal 2 rookie / 2 regular / 2 veteran mix)
-    const TN = ['Random', 'Rookie', 'Regular', 'Veteran'], TC = ['#56653f', '#4f6a8a', '#8a7a3a', '#9a4a3a'];
-    let et; try { et = JSON.parse(localStorage.getItem('tk_etiers') || 'null'); } catch (e) { et = null; }
-    this.etiers = Array.isArray(et) && et.length === CFG.teamSize ? et.map(v => (v === 0 || v === 1 || v === 2) ? v : -1) : new Array(CFG.teamSize).fill(-1);
     this.showTier = localStorage.getItem('tk_showtier') === '1';
-    const box = document.getElementById('etiers'); box.innerHTML = '';
-    const save = () => localStorage.setItem('tk_etiers', JSON.stringify(this.etiers));
-    const chips = [];
-    const paint = () => chips.forEach((b, i) => { const k = this.etiers[i] + 1; b.innerHTML = '<small>Enemy ' + (i + 1) + '</small>' + TN[k]; b.style.background = TC[k]; });
-    for (let i = 0; i < CFG.teamSize; i++) { const b = document.createElement('button'); b.className = 'tchip'; b.id = 'etier' + i; b.onclick = () => { this.etiers[i] = this.etiers[i] >= 2 ? -1 : this.etiers[i] + 1; save(); paint(); }; box.appendChild(b); chips.push(b); }
-    const all = document.getElementById('etall');
-    all.onclick = () => { const cur = this.etiers.every(v => v === this.etiers[0]) ? this.etiers[0] : -2; const nx = cur >= 2 ? -1 : cur + 1; this.etiers.fill(nx < -1 ? -1 : nx); save(); paint(); };
-    const bs = document.getElementById('saver'), bsp = () => { bs.textContent = 'Battery saver: ' + (this.saver ? 'ON (30 fps)' : 'OFF (60 fps)'); };
+    const bs = $('saver'), bsp = () => { bs.textContent = 'Battery saver: ' + (this.saver ? 'ON (30 fps)' : 'OFF (60 fps)'); };
     this.saver = localStorage.getItem('tk_saver') === '1'; this.r.setSaver(this.saver);
     bs.onclick = () => { this.saver = !this.saver; localStorage.setItem('tk_saver', this.saver ? '1' : '0'); this.r.setSaver(this.saver); bsp(); }; bsp();
-    const st = document.getElementById('showtier'), stp = () => { st.textContent = 'Show bot skill in match: ' + (this.showTier ? 'ON' : 'OFF'); };
-    st.onclick = () => { this.showTier = !this.showTier; localStorage.setItem('tk_showtier', this.showTier ? '1' : '0'); stp(); };
-    paint(); stp();
-    document.getElementById('ver').textContent = VERSION;
-    document.getElementById('resume').onclick = () => this.setPaused(false);
-    document.getElementById('restart').onclick = () => this.start(this.lastKey);
-    document.getElementById('quit').onclick = () => { this.game = null; this.show('menu'); };
-    document.getElementById('again').onclick = () => this.start(this.lastKey);
-    document.getElementById('change').onclick = () => { this.game = null; this.show('menu'); };
+    const st = $('showtier'), stp = () => { st.textContent = 'Show bot skill in battle: ' + (this.showTier ? 'ON' : 'OFF'); };
+    st.onclick = () => { this.showTier = !this.showTier; localStorage.setItem('tk_showtier', this.showTier ? '1' : '0'); stp(); }; stp();
+    $('ver').textContent = VERSION;
+    // ---- in-battle overlays ----
+    $('resume').onclick = () => this.setPaused(false);
+    $('restart').onclick = () => this.replay();
+    $('quit').onclick = () => this.leaveBattle(true);
+    $('again').onclick = () => { if (this.battle && this.battle.kind === 'campaign') this.leaveBattle(false); else this.replay(); };
+    $('change').onclick = () => { this.game = null; this.show('menu'); };
+    // ---- pick your tank in the arena (campaign) ----
+    $('pick-prev').onclick = () => this.pickStep(-1); $('pick-next').onclick = () => this.pickStep(1);
+    $('pick-go').onclick = () => { if (!this.pre || this.pre.phase !== 'pick') return; $('pick').classList.add('hidden'); this.pre = { phase: 'count', t: 3, total: 3, z0: this.pre.z0 }; };
   },
-  start(key) {
-    const seed = this.params.get('seed') ? +this.params.get('seed') : undefined;
-    this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed, enemyTiers: this.etiers.slice() });
+  paintPlayNow() {
+    const $ = id => document.getElementById(id), pn = this.pn, N = NATIONS[pn.nation];
+    if (!N.tanks.includes(pn.tank)) pn.tank = N.m6;
+    const seg = $('pn-nations'); seg.innerHTML = '';
+    for (const n of Object.keys(NATIONS)) { const b = document.createElement('button'); b.textContent = n.toUpperCase(); b.id = 'nat-' + n; if (n === pn.nation) b.className = 'on'; b.onclick = () => { pn.nation = n; localStorage.setItem('tk_nation', n); this.paintPlayNow(); }; seg.appendChild(b); }
+    const el = $('pn-cards'); el.innerHTML = '';
+    for (const k of N.tanks) { const c = document.createElement('button'); c.className = 'card' + (k === pn.tank ? ' on' : ''); c.id = 'card-' + k; c.innerHTML = tankCardHTML(k); c.onclick = () => { pn.tank = k; localStorage.setItem('tk_tank', k); this.paintPlayNow(); }; el.appendChild(c); }
+  },
+  startQuick() { const pn = this.pn; this.battle = { kind: 'quick' }; this.launch({ playerTank: pn.tank, vets: DIFFS[pn.diff].vets }, { countdown: 3 }); },
+  // debug / tests: ?tank=e8 starts straight away with the old 2/2/2 bot mix (add &cd=1 for the countdown)
+  start(key) { this.battle = { kind: 'debug', key: key }; this.lastKey = key; this.launch({ playerTank: key }, { countdown: this.params.has('cd') ? 3 : 0 }); },
+  replay() { const b = this.battle; if (!b || b.kind === 'quick') this.startQuick(); else if (b.kind === 'debug') this.start(b.key); },
+  // o.countdown = seconds of 3-2-1 before the start; o.pick = first choose which of your tanks to drive (arrows + GO)
+  launch(gopt, o) {
+    o = o || {}; const seed = this.params.get('seed') ? +this.params.get('seed') : undefined;
+    this.game = new Game(Object.assign({ autoplay: this.params.has('auto'), seed: seed }, gopt));
     this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
     const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
-    this.lockT = null; this.goal = null; this.goalPath = null; this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
+    this.lockT = null; this.goal = null; this.goalPath = null; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.deadT = 0; this.specDeadT = 0; this.goT = 0;
+    this.pre = o.pick ? { phase: 'pick', z0: 1.3 } : o.countdown ? { phase: 'count', t: o.countdown, total: o.countdown, z0: 1.7 } : null;
+    this.show('none');
+    const camp = this.battle && this.battle.kind === 'campaign';
+    document.getElementById('restart').classList.toggle('hidden', camp); document.getElementById('quit').textContent = camp ? 'Forfeit battle (counts as a loss)' : 'Quit to menu';
+    document.getElementById('again').textContent = camp ? 'CONTINUE' : 'PLAY AGAIN'; document.getElementById('change').classList.toggle('hidden', camp);
+    if (o.pick) { document.getElementById('pick').classList.remove('hidden'); this.paintPick(); }
   },
-  setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); },
+  pickStep(d) { const g = this.game; if (!g || !this.pre || this.pre.phase !== 'pick') return; const L = g.tanks.filter(t => t.team === g.playerTeam), i = L.indexOf(g.player); g.setPlayer(L[(i + d + L.length) % L.length]); this.r.recolorTanks(); this.paintPick(); },
+  paintPick() { const g = this.game, L = g.tanks.filter(t => t.team === g.playerTeam); document.getElementById('pick-info').innerHTML = '<div class="pk-h">Choose your tank \u00b7 ' + (L.indexOf(g.player) + 1) + ' of ' + L.length + '</div>' + tankCardHTML(g.player.key); },
+  // leave the battle: back to the menu (play now) or report the result to the campaign (a forfeit is a loss)
+  leaveBattle(forfeit) {
+    const b = this.battle, g = this.game; this.game = null; this.pre = null; document.getElementById('pick').classList.add('hidden');
+    if (b && b.kind === 'campaign' && typeof CampUI !== 'undefined') CampUI.battleDone(forfeit || !g ? 'loss' : g.result, g); else this.show('menu');
+  },
+  setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); if (!p && this.pre && this.pre.phase === 'pick') document.getElementById('pick').classList.remove('hidden'); },
   showEnd() {
     this.endShown = true; const g = this.game, me = g.player, s = me.stats;
     const title = { win: 'VICTORY', loss: 'DEFEAT', draw: 'DRAW' }[g.result];
     const el = document.getElementById('endbody');
-    el.innerHTML = '<div class="res ' + g.result + '">' + title + '</div>' +
+    el.innerHTML = '<div class="res ' + g.result + '">' + title + '</div>' + (this.battle && this.battle.endNote ? '<div class="sub" style="font-size:14px">' + this.battle.endNote(g) + '</div>' : '') +
       '<div class="row"><b>Damage dealt</b> ' + s.dmg + '</div><div class="row"><b>Kills</b> ' + s.kills + '</div>' +
       '<div class="row"><b>Shots / hits</b> ' + s.shots + ' / ' + s.hits + '</div>' +
       '<div class="row"><b>Pens / no-pens / ricochets</b> ' + s.pens + ' / ' + s.nopens + ' / ' + s.rics + '</div>' +
       '<div class="row"><b>Damage taken / blocked</b> ' + s.taken + ' / ' + s.blocked + '</div>' +
       '<div class="row"><b>Enemies spotted</b> ' + s.spots + '</div>' +
-      '<div class="row"><b>Match time</b> ' + Math.floor(g.endTime / 60) + ':' + String(Math.floor(g.endTime % 60)).padStart(2, '0') + '</div>';
+      '<div class="row"><b>Tanks left</b> ' + g.alive(g.playerTeam) + ' v ' + g.alive(1 - g.playerTeam) + '</div>' +
+      '<div class="row"><b>Battle time</b> ' + Math.floor(g.endTime / 60) + ':' + String(Math.floor(g.endTime % 60)).padStart(2, '0') + '</div>';
     this.show('end');
   },
+  // spectating after death: next living ally after cur (wraps); null when nobody is left
+  nextAlly(cur) { const g = this.game, L = g.tanks.filter(t => t.team === g.playerTeam && t !== g.player && (t.alive || t === cur)); if (!L.length) return null; const i = L.indexOf(cur); for (let k = 1; k <= L.length; k++) { const t = L[(i + k + L.length) % L.length]; if (t.alive) return t; } return null; },
   loop(ts) {
     requestAnimationFrame(t => this.loop(t));
     // v19 battery: never draw faster than 60 fps (120 Hz iPhones), 30 fps in battery-saver mode; skipped frames carry their time over
@@ -2205,25 +2278,37 @@ const App = {
     try {
       // v18: once the player is dead (match still running) a big button runs the game fast while held
       // v19: 10x, on the aim-thumb side (right by default) where the thumb already rests
-      const dead = !g.player.alive && !g.over, inp = this.inp;
+      const dead = !g.player.alive && !g.over, inp = this.inp, pre = this.pre;
       const th = inp.thumb, W = window.innerWidth, H = window.innerHeight, sx = inp.aimRight ? W * 0.75 : W * 0.25;
       inp.ffBtn = dead && !this.paused ? { x: th && (inp.aimRight ? th.x > W / 2 : th.x < W / 2) ? clamp(th.x, 60, W - 60) : sx, y: clamp(th ? th.y : H - this.hud.safeBot - 150, H * 0.55, H - this.hud.safeBot - 60), r: 50 } : null;
       if (!inp.ffBtn) inp.ff.active = false;
+      // v32: NEXT TANK button on the other thumb while dead (shown when there is another living ally to watch)
+      const nx = inp.ffBtn ? this.nextAlly(this.spec) : null; inp.specBtn = nx && nx !== this.spec ? { x: W - inp.ffBtn.x, y: inp.ffBtn.y, r: 40 } : null;
+      // v32: 3-2-1 before the start (camera eases in from above); nothing moves until it ends
+      if (pre && !this.paused && pre.phase === 'count') { pre.t -= dt; if (pre.t <= 0) { this.pre = null; this.goT = 1; this.r.shFit = null; } }
+      if (this.goT > 0 && !this.paused) this.goT -= dt;
+      { const q = this.pre; let z = 1; if (q) { const f = q.phase === 'pick' ? 1 : clamp(q.t / q.total, 0, 1); z = 1 + (q.z0 - 1) * f * f * (3 - 2 * f); } this.r.zoom = z; }
       const speed = inp.ffBtn && inp.ff.active ? 10 : 1, sdt = dt * speed; this.speed = speed;
-      if (!this.paused) { this.applyInput(g); const n = Math.ceil(sdt / 0.034); for (let i = 0; i < n; i++) g.update(sdt / n); }
+      if (!this.paused && !this.pre) { this.applyInput(g); const n = Math.ceil(sdt / 0.034); for (let i = 0; i < n; i++) g.update(sdt / n); } else inp.consumeFire();
       const evs = g.events.splice(0, g.events.length), me = g.player;
       let focus = me;
-      if (!me.alive) { if (!this.spec || !this.spec.alive) this.spec = g.tanks.find(t => t.alive && t.team === g.playerTeam) || me; focus = this.spec.alive ? this.spec : me; }
+      // v32: stay on your wreck for 5 s, then watch an ally (NEXT TANK switches sooner / to another); a watched tank that dies is held 2 s
+      if (!me.alive) {
+        const adv = this.paused || g.over ? 0 : sdt; this.deadT += adv;
+        if (this.spec && !this.spec.alive) { this.specDeadT += adv; if (this.specDeadT > 2) { this.spec = this.nextAlly(this.spec) || this.spec; this.specDeadT = 0; } }
+        else if (!this.spec && this.deadT > 5) this.spec = this.nextAlly(null);
+        focus = this.spec || me;
+      }
       this.hud.onEvents(evs, me, this.debug);
-      const pdt = this.paused ? 0 : sdt;
+      const pdt = this.paused ? 0 : this.pre ? dt : sdt;
       // v19 battery: paused / end screen -> redraw at ~2 fps instead of 60 (the overlay covers the view anyway)
       const idle = this.paused || this.endShown; this.idleT = idle ? (this.idleT || 0) + dt : 0;
       if (idle && this.idleT < 0.5 && this.drewIdle) { window.__state && (window.__state.idle = true); return; }
       this.drewIdle = idle; if (idle) this.idleT = 0;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
-      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI });
+      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI, pre: this.pre, go: this.goT, specIn: !me.alive && !this.spec && !g.over && this.nextAlly(null) ? Math.max(0, 5 - this.deadT) : 0 });
       if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
-      window.__state = { t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
+      window.__state = { pre: this.pre ? this.pre.phase : null, t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
     } catch (err) { showErr(err); this.game = null; }
   },
   // tap-to-move: drive along a nav path to the tapped point; short moves backwards reverse (front stays toward the enemy)
