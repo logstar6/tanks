@@ -30,7 +30,7 @@ h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 <canvas id="c3d"></canvas><canvas id="hud"></canvas>
 <div id="menu" class="ov scroll"><h1>TANK ARENA</h1><div class="sub">Gameplay test build. 6 v 6 against bots. Pick a tank.</div>
 <div id="cards" class="scroll"></div>
-<button class="btn" id="dmode"></button><button class="btn" id="swap"></button><button class="btn" id="dbg"></button>
+<button class="btn" id="dmode"></button><button class="btn" id="swap"></button><button class="btn" id="dbg"></button><button class="btn" id="saver"></button>
 <div class="sec">Enemy bot skill <span style="font-weight:500;color:#9aa58b">(tap to cycle)</span></div><div id="etiers"></div><button class="btn" id="etall">Set all</button><button class="btn" id="showtier"></button>
 <div class="sub" style="margin-top:4px">Random = normal mix (2 rookie, 2 regular, 2 veteran). <b>Rookie</b>: ~2 s to react, least accurate, aims centre mass. <b>Regular</b>: ~1 s to react, aims at whatever part of you is exposed. <b>Veteran</b>: same aim, ~0.6 s to react (0.3 s if its gun is already on the spot it last saw you), most accurate, nearly always backs into cover after firing.</div>
 <div class="sub" style="margin-top:10px">Driving modes (button above): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div>
@@ -38,5 +38,5 @@ h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 <div id="pause" class="ov hidden"><h1>Paused</h1><button class="btn" id="resume">Resume</button><button class="btn" id="restart">Restart</button><button class="btn" id="quit">Tank select</button></div>
 <div id="end" class="ov hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="btn" id="again">Play again</button><button class="btn" id="change">Change tank</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v18"></script>
+<script type="module" src="game.js?v=v19"></script>
 </body></html>

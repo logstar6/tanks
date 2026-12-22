@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v18';
+const VERSION = 'v19';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -1176,7 +1176,8 @@ class Renderer {
     this.look = { x: 120, y: 30 }; this.mats = new Map(); this.v3 = new THREE.Vector3();
     this.resize();
   }
-  resize() { const w = window.innerWidth, h = window.innerHeight; this.gl.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.w = w; this.h = h; }
+  setSaver(on) { this.saver = on; this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, on ? 1.5 : 2)); this.lowered = false; this.resize(); }
+  resize() { this.shFit = null; const w = window.innerWidth, h = window.innerHeight; this.gl.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.w = w; this.h = h; }
   mat(col, opts) { const k = col + (opts ? JSON.stringify(opts) : ''); let m = this.mats.get(k); if (!m) { m = new THREE.MeshLambertMaterial(Object.assign({ color: col }, opts || {})); this.mats.set(k, m); } return m; }
   dispose() {
     if (!this.scene) return; const cached = new Set(this.mats.values());
@@ -1188,9 +1189,11 @@ class Renderer {
     s.background = new THREE.Color(0x4f6a3c);
     s.add(new THREE.HemisphereLight(0xfffbe8, 0x56684a, 1.9));
     const sun = this.sun = new THREE.DirectionalLight(0xfff2d8, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera; sc.left = -85; sc.right = 85; sc.top = 85; sc.bottom = -85; sc.near = 1; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    const sc = sun.shadow.camera; sc.left = -85; sc.right = 85; sc.top = 85; sc.bottom = -85; sc.near = 1; sc.far = 400; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sc.up.set(0, 0, -1);   // v19: north-up so the box can be fitted to the screen
     s.add(sun); s.add(sun.target);
-    this.buildGround(); this.buildStatic(); this.buildTanks(); this.buildFx();
+    this.buildGround(); this.buildStatic(); if (!(globalThis.TK_FLAGS && TK_FLAGS.noMerge)) this.mergeStatic();
+    s.traverse(o => { if (o === sun || o === sun.target) return; o.updateMatrix(); o.matrixAutoUpdate = false; });   // v19: static world - skip per-frame matrix rebuilds
+    this.buildTanks(); this.buildFx(); this.shFit = null;
     const p = game.player; this.look = { x: p.x, y: p.y + 10 };
   }
   buildGround() {
@@ -1243,8 +1246,12 @@ class Renderer {
     const hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 10); hayG.rotateZ(Math.PI / 2);
     for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hayG, this.mat(0xd9b65a)); h.position.set(m.W + 8 + rng() * (MX - 12), 1.1, -(-MY + rng() * (m.H + 2 * MY))); h.rotation.y = rng() * 6; h.castShadow = true; s.add(h); }
   }
+  treeUpd(c) {
+    const T = this.treeI, o = c.mesh; o.updateMatrix(); T.tr.setMatrixAt(c.ti, T.m.multiplyMatrices(o.matrix, T.trL)); T.cr.setMatrixAt(c.ti, T.m.multiplyMatrices(o.matrix, T.crL));
+    T.tr.instanceMatrix.needsUpdate = T.cr.instanceMatrix.needsUpdate = true; T.tr.computeBoundingSphere(); T.cr.computeBoundingSphere();
+  }
   buildStatic() {
-    this.fadeB = [];
+    this.fadeB = []; this.treeList = [];
     const m = this.game.map, s = this.scene, box = new THREE.BoxGeometry(1, 1, 1), roofG = new THREE.ConeGeometry(1, 1, 4); roofG.rotateY(Math.PI / 4);
     const sh = o => { o.castShadow = true; o.receiveShadow = true; return o; };
     for (const b of m.solids) {
@@ -1252,7 +1259,9 @@ class Renderer {
       if (b.k === 'building') {
         // v7: walls stay solid; only the roof (and the box's top face) goes see-through when it hides a tank behind it
         const bm = this.mat(b.col), top = this.mat(b.col).clone(), rm = this.mat(b.rcol, b.roof === 'pyr' ? { flatShading: true } : null).clone(); top.transparent = rm.transparent = true;
-        const mesh = sh(new THREE.Mesh(box, [bm, bm, top, bm, bm, bm])); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
+        // v19: walls (box minus its top face) share one material so they merge; the top is its own plane for the fade
+        const mesh = sh(new THREE.Mesh(this.boxNoTop(), bm)); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
+        const tp = sh(new THREE.Mesh(this.topG || (this.topG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), top)); tp.scale.set(w, 1, h); tp.position.set(cx, b.ht, -cy); s.add(tp);
         if (b.roof === 'pyr') { const rh = Math.min(w, h) * 0.38; const r = sh(new THREE.Mesh(roofG, rm)); r.scale.set(w / 1.414 * 1.05, rh, h / 1.414 * 1.05); r.position.set(cx, b.ht + rh / 2, -cy); s.add(r); }
         else { const r = sh(new THREE.Mesh(box, rm)); r.scale.set(Math.max(0.5, w - 1.0), 0.45, Math.max(0.5, h - 1.0)); r.position.set(cx, b.ht + 0.22, -cy); s.add(r); }
         this.fadeB.push({ b: b, top: top, roof: rm, op: 1 });
@@ -1310,10 +1319,16 @@ class Renderer {
     const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), hayG = new THREE.CylinderGeometry(1.1, 1.1, 1.6, 12); hayG.rotateZ(Math.PI / 2);
     for (const c of m.crush) {
       let o;
-      if (c.k === 'tree') { o = new THREE.Group(); const tr = sh(new THREE.Mesh(trunkG, this.mat(0x6b4a2f))); tr.position.y = 1.5; const cr = sh(new THREE.Mesh(crownG, this.mat(0x3f7a35, { flatShading: true }))); cr.position.y = 4.3; cr.scale.set(1, 1.2, 1); o.add(tr, cr); o.position.set(c.x, 0, -c.y); }
+      if (c.k === 'tree') { o = new THREE.Group(); o.position.set(c.x, 0, -c.y); c.ti = this.treeList.length; this.treeList.push(c); }   // v19: proxy only - drawn by the instanced trunk/crown meshes below
       else if (c.k === 'hay') { o = sh(new THREE.Mesh(hayG, this.mat(0xd9b65a))); o.position.set(c.x, 1.1, -c.y); }
       else { o = sh(new THREE.Mesh(box, this.mat(0x9a7448))); const w = Math.max(0.25, c.x1 - c.x0), h = Math.max(0.25, c.y1 - c.y0); o.scale.set(w, 1.1, h); o.position.set(c.x, 0.55, -c.y); }
-      o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; s.add(o);
+      o.rotation.y = c.k === 'fence' ? 0 : (c.x * 7.1 + c.y) % 6.28; c.mesh = o; c.spin = o.rotation.y; if (c.k !== 'tree') s.add(o);
+    }
+    if (this.treeList.length) {
+      const n = this.treeList.length; this.treeI = { tr: new THREE.InstancedMesh(trunkG, this.mat(0x6b4a2f), n), cr: new THREE.InstancedMesh(crownG, this.mat(0x3f7a35, { flatShading: true }), n),
+        trL: new THREE.Matrix4().makeTranslation(0, 1.5, 0), crL: new THREE.Matrix4().compose(new THREE.Vector3(0, 4.3, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1.2, 1)), m: new THREE.Matrix4() };
+      for (const k of ['tr', 'cr']) { const im = this.treeI[k]; im.castShadow = im.receiveShadow = true; s.add(im); }
+      for (const c of this.treeList) this.treeUpd(c);
     }
     const bushG = new THREE.IcosahedronGeometry(1, 0), nb = b => b.r >= 3 ? 7 : 3, n = m.bushes.reduce((s, b) => s + nb(b), 0);
     const im = new THREE.InstancedMesh(bushG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), n);
@@ -1328,6 +1343,40 @@ class Renderer {
       im.setMatrixAt(i, dmy.matrix); col.setHSL(0.25 + rng() * 0.07, 0.5, 0.26 + rng() * 0.08); im.setColorAt(i, col); i++;
     }
     im.castShadow = true; im.receiveShadow = true; s.add(im);
+  }
+  boxNoTop() {
+    if (this._bnt) return this._bnt; const g = new THREE.BoxGeometry(1, 1, 1), idx = g.index.array, keep = [];
+    for (const gr of g.groups) if (gr.materialIndex !== 2) for (let i = gr.start; i < gr.start + gr.count; i++) keep.push(idx[i]);
+    g.setIndex(keep); g.clearGroups(); return (this._bnt = g);
+  }
+  // v19 battery: everything static (buildings' walls, stone, rocks, props, logs, scenery outside the red line) is baked
+  // into one mesh per material per 80 m cell - ~same pixels, far fewer draw calls in both the colour and shadow passes.
+  // Left alone: things that move or change (tanks, fx, crushables, sheds, fading roofs/tops, instanced trees/bushes, ground).
+  mergeStatic() {
+    const m = this.game.map, keep = new Set(), fade = new Set();
+    for (const w of m.walls) if (w.mesh) w.mesh.traverse(o => keep.add(o));
+    for (const c of m.crush) if (c.mesh) c.mesh.traverse(o => keep.add(o));
+    for (const f of this.fadeB) { fade.add(f.top); fade.add(f.roof); }
+    this.scene.updateMatrixWorld(true);
+    const groups = new Map(), wp = new THREE.Vector3();
+    this.scene.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || keep.has(o) || Array.isArray(o.material) || fade.has(o.material) || o.material.transparent || o.material.map || o.geometry.type === 'PlaneGeometry') return;
+      wp.setFromMatrixPosition(o.matrixWorld); const key = o.material.uuid + '|' + o.castShadow + '|' + o.receiveShadow + '|' + Math.floor(wp.x / 80) + ',' + Math.floor(wp.z / 80);
+      let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(o);
+    });
+    let merged = 0;
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const parts = list.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); return g; });
+      let n = 0; for (const g of parts) n += g.attributes.position.count;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let k = 0;
+      for (const g of parts) { pos.set(g.attributes.position.array, k * 3); nor.set(g.attributes.normal.array, k * 3); k += g.attributes.position.count; g.dispose(); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; this.scene.add(mesh);
+      for (const o of list) o.parent.remove(o); merged += list.length;
+    }
+    const empty = []; this.scene.traverse(o => { if (o.isGroup && !o.children.length && !keep.has(o)) empty.push(o); }); for (const o of empty) o.parent && o.parent.remove(o);
+    this.mergedCount = merged;
   }
   // v10 props. Each is built along its long axis (local x) then rotated to fit the box.
   propMesh(b, w, h, cx, cy, box, sh) {
@@ -1446,7 +1495,7 @@ class Renderer {
   perf(dt) {
     if (!(dt > 0)) return; this.ft = (this.ft || 0) + dt; this.fn = (this.fn || 0) + 1;
     if (this.ft > 3) { const avg = this.ft / this.fn; this.ft = 0; this.fn = 0; const pr = this.gl.getPixelRatio();
-      if (avg > 0.022 && pr > 1) { this.gl.setPixelRatio(Math.max(1, pr - 0.5)); this.resize(); this.lowered = true; } }
+      if (avg > (this.saver ? 0.04 : 0.022) && pr > 1) { this.gl.setPixelRatio(Math.max(1, pr - 0.5)); this.resize(); this.lowered = true; } }
   }
   frame(dt, evs, viewTeam, focus, aimA) {
     const g = this.game; if (!this.scene) return; this.perf(dt); this.onEvents(evs, viewTeam);
@@ -1466,8 +1515,8 @@ class Renderer {
       p.m.position.x += p.vx * dt; p.m.position.z -= p.vy * dt; p.m.position.y += p.vz * dt; p.m.scale.setScalar(lerp(p.s0, p.s1, Math.sqrt(k))); p.m.material.opacity = p.o0 * (1 - k);
     }
     for (const a of this.anims) {
-      a.t = Math.min(1, a.t + dt / 0.5); const c = a.c, o = c.mesh, k = 1 - (1 - a.t) * (1 - a.t);
-      if (c.k === 'tree') { const dx = Math.cos(c.fallA), dz = -Math.sin(c.fallA); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx).normalize(), k * 1.45); const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.spin); o.quaternion.copy(q).multiply(q2); }
+      a.t = Math.min(1, a.t + dt / 0.5); const c = a.c, o = c.mesh, k = 1 - (1 - a.t) * (1 - a.t); o.matrixAutoUpdate = true;
+      if (c.k === 'tree') { const dx = Math.cos(c.fallA), dz = -Math.sin(c.fallA); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz, 0, -dx).normalize(), k * 1.45); const q2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.spin); o.quaternion.copy(q).multiply(q2); this.treeUpd(c); }
       else if (c.k === 'hay') { o.scale.set(1, 1 - 0.6 * k, 1 + 0.3 * k); o.position.y = 1.1 - 0.65 * k; }
       else { o.scale.y = 1.1 * (1 - 0.85 * k); o.position.y = 0.55 * (1 - 0.85 * k); o.rotation.z = 0.25 * k; }
     }
@@ -1490,6 +1539,19 @@ class Renderer {
     const dist = Math.max((CFG.viewHalfW + 2) / tanW, (CFG.viewHalfH + 4) * Math.sin(pitch) * 1.1 / tanH); cam.position.set(this.look.x, dist * Math.sin(pitch), -this.look.y + dist * Math.cos(pitch)); cam.lookAt(this.look.x, 0, -this.look.y);
     cam.near = dist * 0.4; cam.far = dist * 2.5; cam.updateProjectionMatrix();
     this.sun.position.set(this.look.x + 35, 100, -this.look.y + 25); this.sun.target.position.set(this.look.x, 0, -this.look.y);
+    if (!this.shFit && !(globalThis.TK_FLAGS && TK_FLAGS.oldShadow)) this.fitShadow();
+  }
+  // v19 battery: the shadow map only needs to cover what is on screen (plus a margin for things casting into view), not a
+  // 170 x 170 m square. Same texel size as before (~8 cm), fewer texels and fewer shadow casters drawn.
+  fitShadow() {
+    const cam = this.camera, sun = this.sun, sc = sun.shadow.camera; cam.updateMatrixWorld(); sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+    sc.position.setFromMatrixPosition(sun.matrixWorld); sc.lookAt(sun.target.position); sc.updateMatrixWorld();
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = new THREE.Vector3();
+    for (const [sx, sy] of [[0, 0], [this.w, 0], [0, this.h], [this.w, this.h], [this.w / 2, 0], [this.w / 2, this.h]]) { const q = this.screenToGround(sx, sy); if (!q) return; for (const z of [0, 12]) { v.set(q.x, z, -q.y).applyMatrix4(sc.matrixWorldInverse); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); } }
+    const M = 8; sc.left = x0 - M; sc.right = x1 + M; sc.bottom = y0 - M; sc.top = y1 + M; sc.updateProjectionMatrix();
+    const tx = Math.min(2048, Math.ceil((sc.right - sc.left) / 0.083 / 64) * 64), ty = Math.min(2048, Math.ceil((sc.top - sc.bottom) / 0.083 / 64) * 64);
+    if (sun.shadow.mapSize.x !== tx || sun.shadow.mapSize.y !== ty) { sun.shadow.mapSize.set(tx, ty); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    this.shFit = { w: sc.right - sc.left, h: sc.top - sc.bottom, tx: tx, ty: ty };
   }
   screenToGround(sx, sy) {
     const v = new THREE.Vector3((sx / this.w) * 2 - 1, -(sy / this.h) * 2 + 1, 0.5).unproject(this.camera), o = this.camera.position, d = v.sub(o).normalize();
@@ -1584,7 +1646,7 @@ class Hud {
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
     if (inp.ffBtn) { const b = inp.ffBtn, on = inp.ff.active; c.fillStyle = on ? 'rgba(255,210,63,0.85)' : 'rgba(20,20,20,0.55)'; c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();   // v18 fast-forward
       const col = on ? '#1a1a1a' : '#ffd23f'; c.fillStyle = col; for (const dx of [-15, 3]) { c.beginPath(); c.moveTo(b.x + dx, b.y - 15); c.lineTo(b.x + dx + 16, b.y - 3); c.lineTo(b.x + dx, b.y + 9); c.closePath(); c.fill(); }
-      this.text(c, on ? '3\u00d7 SPEED' : 'HOLD 3\u00d7', b.x, b.y + 28, col, '800 12px system-ui,sans-serif'); }
+      this.text(c, on ? '10\u00d7 SPEED' : 'HOLD 10\u00d7', b.x, b.y + 28, col, '800 12px system-ui,sans-serif'); }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
     if (!inp.touched && g.time < 14 && me.alive) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
@@ -1869,6 +1931,9 @@ const App = {
     for (let i = 0; i < CFG.teamSize; i++) { const b = document.createElement('button'); b.className = 'tchip'; b.id = 'etier' + i; b.onclick = () => { this.etiers[i] = this.etiers[i] >= 2 ? -1 : this.etiers[i] + 1; save(); paint(); }; box.appendChild(b); chips.push(b); }
     const all = document.getElementById('etall');
     all.onclick = () => { const cur = this.etiers.every(v => v === this.etiers[0]) ? this.etiers[0] : -2; const nx = cur >= 2 ? -1 : cur + 1; this.etiers.fill(nx < -1 ? -1 : nx); save(); paint(); };
+    const bs = document.getElementById('saver'), bsp = () => { bs.textContent = 'Battery saver: ' + (this.saver ? 'ON (30 fps)' : 'OFF (60 fps)'); };
+    this.saver = localStorage.getItem('tk_saver') === '1'; this.r.setSaver(this.saver);
+    bs.onclick = () => { this.saver = !this.saver; localStorage.setItem('tk_saver', this.saver ? '1' : '0'); this.r.setSaver(this.saver); bsp(); }; bsp();
     const st = document.getElementById('showtier'), stp = () => { st.textContent = 'Show bot skill in match: ' + (this.showTier ? 'ON' : 'OFF'); };
     st.onclick = () => { this.showTier = !this.showTier; localStorage.setItem('tk_showtier', this.showTier ? '1' : '0'); stp(); };
     paint(); stp();
@@ -1902,20 +1967,28 @@ const App = {
   },
   loop(ts) {
     requestAnimationFrame(t => this.loop(t));
-    const dt = Math.min(0.05, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
+    // v19 battery: never draw faster than 60 fps (120 Hz iPhones), 30 fps in battery-saver mode; skipped frames carry their time over
+    if (ts - this.last < (this.saver ? 1000 / 30 : 1000 / 60) - 4) return;
+    const dt = Math.min(this.saver ? 0.07 : 0.05, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
     const g = this.game; if (!g) return;
     try {
-      // v18: once the player is dead (match still running) a big button runs the game at 3x while held
+      // v18: once the player is dead (match still running) a big button runs the game fast while held
+      // v19: 10x, on the aim-thumb side (right by default) where the thumb already rests
       const dead = !g.player.alive && !g.over, inp = this.inp;
-      inp.ffBtn = dead && !this.paused ? { x: window.innerWidth / 2, y: window.innerHeight - this.hud.safeBot - 120, r: 48 } : null;
+      const th = inp.thumb, W = window.innerWidth, H = window.innerHeight, sx = inp.aimRight ? W * 0.75 : W * 0.25;
+      inp.ffBtn = dead && !this.paused ? { x: th && (inp.aimRight ? th.x > W / 2 : th.x < W / 2) ? clamp(th.x, 60, W - 60) : sx, y: clamp(th ? th.y : H - this.hud.safeBot - 150, H * 0.55, H - this.hud.safeBot - 60), r: 50 } : null;
       if (!inp.ffBtn) inp.ff.active = false;
-      const speed = inp.ffBtn && inp.ff.active ? 3 : 1, sdt = dt * speed; this.speed = speed;
-      if (!this.paused) { this.applyInput(g); const n = Math.ceil(sdt / 0.025); for (let i = 0; i < n; i++) g.update(sdt / n); }
+      const speed = inp.ffBtn && inp.ff.active ? 10 : 1, sdt = dt * speed; this.speed = speed;
+      if (!this.paused) { this.applyInput(g); const n = Math.ceil(sdt / 0.034); for (let i = 0; i < n; i++) g.update(sdt / n); }
       const evs = g.events.splice(0, g.events.length), me = g.player;
       let focus = me;
       if (!me.alive) { if (!this.spec || !this.spec.alive) this.spec = g.tanks.find(t => t.alive && t.team === g.playerTeam) || me; focus = this.spec.alive ? this.spec : me; }
       this.hud.onEvents(evs, me, this.debug);
       const pdt = this.paused ? 0 : sdt;
+      // v19 battery: paused / end screen -> redraw at ~2 fps instead of 60 (the overlay covers the view anyway)
+      const idle = this.paused || this.endShown; this.idleT = idle ? (this.idleT || 0) + dt : 0;
+      if (idle && this.idleT < 0.5 && this.drewIdle) { window.__state && (window.__state.idle = true); return; }
+      this.drewIdle = idle; if (idle) this.idleT = 0;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
       this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI });
       if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
