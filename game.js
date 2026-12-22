@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v17';
+const VERSION = 'v18';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -1582,6 +1582,9 @@ class Hud {
     }
     this.drawSticks(c, inp);
     if (opt.debug && this.debugLines.length) { let y = H - this.safeBot - 96; for (const l of this.debugLines) { this.text(c, l, 8, y, '#f0f0f0', '500 9.5px ui-monospace,Menlo,monospace', 'left'); y -= 12; } }
+    if (inp.ffBtn) { const b = inp.ffBtn, on = inp.ff.active; c.fillStyle = on ? 'rgba(255,210,63,0.85)' : 'rgba(20,20,20,0.55)'; c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); c.stroke();   // v18 fast-forward
+      const col = on ? '#1a1a1a' : '#ffd23f'; c.fillStyle = col; for (const dx of [-15, 3]) { c.beginPath(); c.moveTo(b.x + dx, b.y - 15); c.lineTo(b.x + dx + 16, b.y - 3); c.lineTo(b.x + dx, b.y + 9); c.closePath(); c.fill(); }
+      this.text(c, on ? '3\u00d7 SPEED' : 'HOLD 3\u00d7', b.x, b.y + 28, col, '800 12px system-ui,sans-serif'); }
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
     if (!inp.touched && g.time < 14 && me.alive) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
@@ -1704,6 +1707,7 @@ class Input {
     try { this.thumb = JSON.parse(localStorage.getItem('tk_thumb') || 'null'); } catch (er) { this.thumb = null; }   // where the aim thumb usually lands
     this.showSwitch = false;
     this.dest = { active: false, fresh: false }; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
+    this.ffBtn = null; this.ff = { active: false, id: null };   // v18: hold-to-fast-forward after the player dies
     el.addEventListener('pointerdown', e => this.down(e), { passive: false });
     el.addEventListener('pointermove', e => this.move(e), { passive: false });
     el.addEventListener('pointerup', e => this.up(e, false));
@@ -1714,6 +1718,7 @@ class Input {
   down(e) {
     e.preventDefault(); const x = e.clientX, y = e.clientY, pr = this.pauseRect;
     if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { if (this.onPause) this.onPause(); return; }
+    const fb = this.ffBtn; if (fb && !this.ff.active && Math.hypot(x - fb.x, y - fb.y) < fb.r + 14) { this.ff.active = true; this.ff.id = e.pointerId; try { this.el.setPointerCapture(e.pointerId); } catch (er) { } return; }
     this.touched = true;
     // v7: touching another visible enemy tank selects it as the target (no drive / fire from that touch)
     if (this.showSwitch) { const b = this.switchBtn(); if (Math.hypot(x - b.x, y - b.y) < b.r + 10) { this.swipes.push(1); this.switchFlash = performance.now(); return; } }
@@ -1757,6 +1762,7 @@ class Input {
     if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel && !this.aim.moved && performance.now() - this.aim.t0 < 350) this.fireQueued = true; }
     if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
     if (this.dest.active && this.dest.id === e.pointerId) this.dest.active = false;
+    if (this.ff.active && this.ff.id === e.pointerId) this.ff.active = false;
   }
   // v5: back to v1 driving - push the way you want to go (screen direction); the tank turns and drives there,
   // reversing if you pull more than ~115 deg away from where it faces
@@ -1899,12 +1905,17 @@ const App = {
     const dt = Math.min(0.05, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
     const g = this.game; if (!g) return;
     try {
-      if (!this.paused) { this.applyInput(g); const n = dt > 0.034 ? 2 : 1; for (let i = 0; i < n; i++) g.update(dt / n); }
+      // v18: once the player is dead (match still running) a big button runs the game at 3x while held
+      const dead = !g.player.alive && !g.over, inp = this.inp;
+      inp.ffBtn = dead && !this.paused ? { x: window.innerWidth / 2, y: window.innerHeight - this.hud.safeBot - 120, r: 48 } : null;
+      if (!inp.ffBtn) inp.ff.active = false;
+      const speed = inp.ffBtn && inp.ff.active ? 3 : 1, sdt = dt * speed; this.speed = speed;
+      if (!this.paused) { this.applyInput(g); const n = Math.ceil(sdt / 0.025); for (let i = 0; i < n; i++) g.update(sdt / n); }
       const evs = g.events.splice(0, g.events.length), me = g.player;
       let focus = me;
       if (!me.alive) { if (!this.spec || !this.spec.alive) this.spec = g.tanks.find(t => t.alive && t.team === g.playerTeam) || me; focus = this.spec.alive ? this.spec : me; }
       this.hud.onEvents(evs, me, this.debug);
-      const pdt = this.paused ? 0 : dt;
+      const pdt = this.paused ? 0 : sdt;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
       this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI });
       if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
