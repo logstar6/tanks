@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v13';
+const VERSION = 'v14';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -355,6 +355,8 @@ class Game {
     // v9 bot skill tiers (0 rookie, 1 regular, 2 veteran): 2/2/2 on the enemy team, 2/2/1 + the player on ours
     let tiersA = shuffle([0, 0, 1, 1, 2], this.rng), tiersB = shuffle([0, 0, 1, 1, 2, 2], this.rng);
     if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.flatTier) { tiersA = [1, 1, 1, 1, 1]; tiersB = [1, 1, 1, 1, 1, 1]; }
+    // v14: start-screen override per enemy (-1/null = keep the random tier)
+    if (opt.enemyTiers) for (let i = 0; i < tiersB.length; i++) { const v = opt.enemyTiers[i]; if (v === 0 || v === 1 || v === 2) tiersB[i] = v; }
     const lanesA = [2, 0, 1, 3, 4, 5], lanesB = shuffle([0, 1, 2, 3, 4, 5], this.rng);
     for (let i = 0; i < CFG.teamSize; i++) {
       const sp = this.map.spawns[0][slots[i]]; const t = this.addTank(comp[i], 0, sp, i === 0);
@@ -1468,7 +1470,7 @@ class Hud {
       const ally = t.team === g.playerTeam, bw = 40, f = clamp(t.hp / t.maxHp, 0, 1);
       c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(p.x - bw / 2 - 1, p.y - 1, bw + 2, 6);
       c.fillStyle = ally ? '#5fd36a' : '#ff5a4a'; c.fillRect(p.x - bw / 2, p.y, bw * f, 4);
-      this.text(c, t.name, p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
+      this.text(c, t.name + (opt.showTier && t.tier != null ? ' \u00b7 ' + ['Rookie', 'Regular', 'Veteran'][t.tier] : ''), p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
       // v7: other targetable enemies get faint white brackets - tap one to switch to it
       if (this.lock && this.lock !== t && this.targets && this.targets.includes(t)) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; const q = R.project(t.x, t.y, 1.2), s = 18; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 6); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 6, q.y + sy * s * 0.8); } c.stroke(); }
       if (this.lock === t && !this.lockShot) this.text(c, 'NO SHOT', p.x, p.y - 17, '#c8c8c8', '800 10px system-ui,sans-serif');
@@ -1777,6 +1779,21 @@ const App = {
     sw.onclick = () => { this.inp.aimRight = !this.inp.aimRight; localStorage.setItem('tk_aimside', this.inp.aimRight ? 'right' : 'left'); upd(); };
     db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
     upd();
+    // v14: enemy bot skill override, one chip per enemy (Random keeps the normal 2 rookie / 2 regular / 2 veteran mix)
+    const TN = ['Random', 'Rookie', 'Regular', 'Veteran'], TC = ['#56653f', '#4f6a8a', '#8a7a3a', '#9a4a3a'];
+    let et; try { et = JSON.parse(localStorage.getItem('tk_etiers') || 'null'); } catch (e) { et = null; }
+    this.etiers = Array.isArray(et) && et.length === CFG.teamSize ? et.map(v => (v === 0 || v === 1 || v === 2) ? v : -1) : new Array(CFG.teamSize).fill(-1);
+    this.showTier = localStorage.getItem('tk_showtier') === '1';
+    const box = document.getElementById('etiers'); box.innerHTML = '';
+    const save = () => localStorage.setItem('tk_etiers', JSON.stringify(this.etiers));
+    const chips = [];
+    const paint = () => chips.forEach((b, i) => { const k = this.etiers[i] + 1; b.innerHTML = '<small>Enemy ' + (i + 1) + '</small>' + TN[k]; b.style.background = TC[k]; });
+    for (let i = 0; i < CFG.teamSize; i++) { const b = document.createElement('button'); b.className = 'tchip'; b.id = 'etier' + i; b.onclick = () => { this.etiers[i] = this.etiers[i] >= 2 ? -1 : this.etiers[i] + 1; save(); paint(); }; box.appendChild(b); chips.push(b); }
+    const all = document.getElementById('etall');
+    all.onclick = () => { const cur = this.etiers.every(v => v === this.etiers[0]) ? this.etiers[0] : -2; const nx = cur >= 2 ? -1 : cur + 1; this.etiers.fill(nx < -1 ? -1 : nx); save(); paint(); };
+    const st = document.getElementById('showtier'), stp = () => { st.textContent = 'Show bot skill in match: ' + (this.showTier ? 'ON' : 'OFF'); };
+    st.onclick = () => { this.showTier = !this.showTier; localStorage.setItem('tk_showtier', this.showTier ? '1' : '0'); stp(); };
+    paint(); stp();
     document.getElementById('ver').textContent = VERSION;
     document.getElementById('resume').onclick = () => this.setPaused(false);
     document.getElementById('restart').onclick = () => this.start(this.lastKey);
@@ -1786,7 +1803,7 @@ const App = {
   },
   start(key) {
     const seed = this.params.get('seed') ? +this.params.get('seed') : undefined;
-    this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed });
+    this.game = new Game({ playerTank: key, autoplay: this.params.has('auto'), seed: seed, enemyTiers: this.etiers.slice() });
     this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
     const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
     this.lockT = null; this.goal = null; this.goalPath = null; this.lastKey = key; this.paused = false; this.endShown = false; this.endT = 0; this.spec = null; this.show('none');
@@ -1817,7 +1834,7 @@ const App = {
       this.hud.onEvents(evs, me, this.debug);
       const pdt = this.paused ? 0 : dt;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
-      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, goal: this.goal, path: this.goalPath, pathI: this.pathI });
+      this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI });
       if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
       window.__state = { t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
     } catch (err) { showErr(err); this.game = null; }
