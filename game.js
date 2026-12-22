@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v28';
+const VERSION = 'v29';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -110,7 +110,7 @@ const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601
 // (pen and reload each within +/-10%; trav = extra traverse cut for over-armored tanks). armor = one plate per face: 75% hull + 25% turret by line-of-sight thickness,
 // keeping the hull's slope (so angling/ricochet behaves like the hull).
 const CLASS_MODS = { medium: { reload: 0.9, speed: 1.1, disp: 1 }, heavy: { reload: 1.1, speed: 0.7, disp: 1.33 },
-  light: { reload: 0.65, speed: 1.1, disp: 1 } };   // v28 lights: mediums' mobility; reload 0.65 x reloadScale (1/1.3) = half the WoT reload   // v26: heavies' guns 33% less accurate (dispersion)
+  light: { reload: 0.52, speed: 1.75 / 1.1, disp: 1, tur: 1.5 } };   // v29 lights: speed/accel/hull traverse 1.75x WoT (with MOBILITY), turret traverse 1.5x, reload 0.52 x reloadScale (1/1.3) = WoT x 0.4   // v26: heavies' guns 33% less accurate (dispersion)
 const MOBILITY = 1.1;   // v21: every tank +10% speed, reverse, acceleration and hull traverse (on top of the class change)
 const TANK_ALIAS = { t34: 't3485', sherman: 'e8', pz4: 'pz4s', mt: 'mt25', vk28: 'vk2801' };   // old URLs / tests
 function blendPlate(h, tu) { const c = Math.cos(h.s * DEG), los = 0.75 * h.t / c + 0.25 * tu.t / Math.cos(tu.s * DEG); return { t: +(los * c).toFixed(1), s: h.s }; }
@@ -119,7 +119,7 @@ for (const k of TANK_KEYS) {
   t.wot = { speed: t.speed, reverse: t.reverse, hullTrav: t.hullTrav, accel: t.accel, pen: g.pen, minPen: g.minPen, reload: g.reload, disp: g.disp };
   const ms = m.speed * MOBILITY;
   t.speed = +(t.speed * ms).toFixed(1); t.reverse = +(t.reverse * ms).toFixed(1); t.hullTrav = +(t.hullTrav * ms * (b.trav || 1)).toFixed(1); t.accel = +(t.accel * ms).toFixed(2);
-  t.turTrav = +(t.turTrav * (b.trav || 1)).toFixed(1);   // v20 bal.trav: extra hull + turret traverse cut for tanks whose armor is too good
+  t.turTrav = +(t.turTrav * (b.trav || 1) * (m.tur || 1)).toFixed(1);   // v20 bal.trav: extra hull + turret traverse cut for tanks whose armor is too good
   g.pen = Math.round(g.pen * b.pen); g.minPen = Math.round(g.minPen * b.pen); g.reload = +(g.reload * m.reload * b.reload).toFixed(2);
   g.disp = +(g.disp * (m.disp || 1) * (b.disp || 1)).toFixed(2);   // v26: class + per-tank accuracy (bal.disp < 1 = more accurate)
   t.armor = { front: blendPlate(t.hull.front, t.turret.front), side: blendPlate(t.hull.side, t.turret.side), rear: blendPlate(t.hull.rear, t.turret.rear) };
@@ -127,9 +127,10 @@ for (const k of TANK_KEYS) {
 function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
 // v25: one HP per tier (mediums and heavies equal) = the median WoT HP of the tier's six tanks (T6 1025, T7 1325)
-// v28: lights get their own lower HP = median of the tier's lights (T6: 800 -> 600 in game)
-{ const tiers = {}; for (const k of TANK_KEYS) { const gk = TANKS[k].tier + (TANKS[k].cls === 'light' ? 'L' : ''); (tiers[gk] = tiers[gk] || []).push(k); }
-  for (const tr in tiers) { const L = tiers[tr], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), n = hs.length, med = Math.round(n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2); for (const k of L) { TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = med; } } }
+// v29: lights get the same HP as their tier's mediums/heavies (the median is taken over mediums + heavies only)
+{ const tiers = {}; for (const k of TANK_KEYS) if (TANKS[k].cls !== 'light') (tiers[TANKS[k].tier] = tiers[TANKS[k].tier] || []).push(k);
+  for (const tr in tiers) { const L = tiers[tr], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), n = hs.length, med = Math.round(n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2);
+    for (const k of TANK_KEYS) if (TANKS[k].tier === +tr) { TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = med; } } }
 // v22 tank-select ratings: 1-3 bars, ranked among the tanks of the same tier in thirds (v28: tier 6 has 9 with the lights)
 function tankScores(t) {
   const los = p => p.t / Math.cos(p.s * DEG), A = t.armor;
