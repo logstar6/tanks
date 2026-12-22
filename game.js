@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -739,13 +739,15 @@ const GOAL_W = {
 // back into cover right after firing.
 const TKF = (typeof globalThis !== 'undefined' && globalThis.TK_FLAGS) || {};   // test-only switches
 const TIERS = [
-  { name: 'Rookie', react: [1.8, 2.5], skill: [0.5, 0.6], memory: 0, scoot: 0.6, seek: 0 },
-  { name: 'Regular', react: [0.8, 1.2], reacq: [0.35, 0.55], skill: [0.7, 0.82], memory: 4, scoot: 0.8, seek: 0.5, aimAllow: 0.6 },
-  { name: 'Veteran', react: [0.5, 0.7], snap: [0.25, 0.4], reacq: [0.15, 0.3], skill: [0.9, 1.0], memory: 12, scoot: 0.95, seek: 0.85, aimAllow: 0.9 },
+  { name: 'Rookie', react: [1.8, 2.5], skill: [0.5, 0.6], memory: 0, scoot: 0.6, seek: 0, aimErr: 0.9 },
+  { name: 'Regular', react: [0.8, 1.2], reacq: [0.35, 0.55], skill: [0.7, 0.82], memory: 4, scoot: 0.8, seek: 0.5, aimAllow: 0.6, aimErr: 0.6 },
+  { name: 'Veteran', react: [0.5, 0.7], snap: [0.25, 0.4], reacq: [0.15, 0.3], skill: [0.9, 1.0], memory: 12, scoot: 0.95, seek: 0.85, aimAllow: 0.9, aimErr: 0.2, antic: 1.0 },
 ];
 // v16: seek = chance per reload that a bot parked with no shot goes looking for one; reacq = reaction when the target is
 // one it already knows about (just lost sight of it, or peeking out at it on purpose); aimAllow = how wide (m) the aim
 // circle may be at the target's distance before it fires, so close shots go out unaimed and far ones get ~1 s of aiming.
+// v17: aimErr = gunner error (m, per axis) on top of the gun's own dispersion - was ~1.4-2.4 m for every tier, which
+// swamped the aim circle; antic = seconds of reload left when a veteran already starts moving to its next shot.
 class Brain {
   constructor(g, t, lane, tier) {
     this.g = g; this.t = t; this.obj = null; this.chasing = null; this.huntSide = g.rng() < 0.5 ? 1 : -1;
@@ -818,9 +820,10 @@ class Brain {
     return best || { x: x, y: y };
   }
   // a reachable point 'rmin..rmax' away, biased toward our own side, hidden from every threat
+  antic() { return TKF.noAntic ? 0.3 : (this.tier.antic || 0.3); }
   // v16: should this bot go and look for a shot right now? (rolled once per reload)
   canSeek(now) {
-    const t = this.t, T = this.tier; if (TKF.noSeek || !T.seek || t.reload > 0.3 || now < (this.seekCool || 0)) return false;
+    const t = this.t, T = this.tier; if (TKF.noSeek || !T.seek || t.reload > this.antic() || now < (this.seekCool || 0)) return false;
     const parked = this.mode === 'hold' || (this.mode === 'move' && (!this.path || this.pathI >= this.path.length));
     if (!parked || (this.obj && now < (this.obj.departAt || 0))) return false;
     const per = t.d.gun.reload * CFG.reloadScale, key = this.lastShot + Math.floor((now - Math.max(0, this.lastShot)) / per) * 1e-3;   // re-rolled every reload period
@@ -915,7 +918,7 @@ class Brain {
       }
     }
     if (this.mode === 'retreat') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'hold'; this.holdUntil = now + 3 + (1 - Math.min(1, A)) * 7; this.goal = { x: t.x, y: t.y }; return; }
-    if (this.mode === 'scoot') { if (t.reload > 0.4 && now < this.until) return; this.mode = 'move'; if (this.peek) this.setGoal(this.peek.x, this.peek.y, true); return; }
+    if (this.mode === 'scoot') { if (t.reload > Math.max(0.4, this.antic()) && now < this.until) return; this.mode = 'move'; if (this.peek) this.setGoal(this.peek.x, this.peek.y, true); return; }
     if (this.mode === 'flank') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'move'; this.goal = null; }
     if (now - this.lastShot > 0.5) this.scootRolled = false;
     // v11 scout: sitting in its bush and now lit (and under pressure) -> fall back behind cover, then pick a new goal
@@ -943,7 +946,7 @@ class Brain {
     if (this.mode === 'peekshot') {
       const P = this.pk, arrived = !this.path || this.pathI >= this.path.length || Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 1.5;
       if (g.visibleTo(t.team, P.e)) { P.x = P.e.x; P.y = P.e.y; }
-      if (arrived && !P.arrT) P.arrT = now;
+      if (arrived && !P.arrT) P.arrT = now + Math.max(0, t.reload);   // v17: arrived early (anticipating reload) -> the 2.5 s wait starts when loaded
       if (!P.e.alive || now > this.until || (P.arrT && now - P.arrT > 2.5)) { this.seekCool = now + 8; this.pk = null; this.mode = 'move'; this.goal = null; this.path = null; }   // nothing there: back to normal decisions
       else return;
     }
@@ -1103,7 +1106,7 @@ class Brain {
   }
   leadAim(e) {
     const g = this.g, t = this.t, tp = g.turretPos(t), now = g.time, P = this.spotXY(e, this.aimSpot(e) || { fx: 0, fy: 0 }), d = Math.hypot(P.x - tp.x, P.y - tp.y);
-    if (now - this.errT > 1.2) { this.errT = now; const s = (1.6 - this.skill) * 2.2; this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
+    if (now - this.errT > 1.2) { this.errT = now; const s = TKF.oldAimErr || this.tier.aimErr == null ? (1.6 - this.skill) * 2.2 : this.tier.aimErr * (1.6 - this.skill) / (1.6 - (this.tier.skill[0] + this.tier.skill[1]) / 2); this.ex = randn(g.rng) * s; this.ey = randn(g.rng) * s; }
     const tt = d / (t.d.gun.shellV * CFG.shellSpeedScale);
     return Math.atan2(P.y + e.vy * tt * this.skill + this.ey - tp.y, P.x + e.vx * tt * this.skill + this.ex - tp.x);
   }
@@ -1138,7 +1141,7 @@ class Brain {
       const e = this.target, b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
       // v16: regulars/veterans with a loaded gun take the shot first and angle the hull while reloading (swinging the
       // hull blooms the aim and drags the turret off target)
-      if (!(this.tierI >= 1 && t.reload <= 0 && !TKF.noSeek)) c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
+      if (!(this.tierI >= 1 && t.reload <= this.antic() && !TKF.noSeek)) c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
       const aim = this.leadAim(e); c.aimAngle = aim;
       if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < Math.max(now < (this.snapUntil || 0) ? 1.9 * this.expo(e) : 0, this.fireDisp(e)) || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
       this.makeRoom(c);
