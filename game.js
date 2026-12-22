@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v10';
+const VERSION = 'v11';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -230,6 +230,12 @@ function buildMap() {
   wall(106, 29, 111, 35, 'shed');                                                   // wheat: field barn
   tractor(95, 57, 99.2, 59.6);                                                      // plowed: tractor abandoned mid-furrow
   cart(118, 57.4, 123, 59.8);                                                       // crops: hay cart
+
+  // FORWARD OUTPOSTS: a rock outcrop to retreat behind with a thicket on its enemy-facing side.
+  // Reached from behind the rocks/hedgerow, so you get into the bush unseen; from the bush you can spot the enemy's open approaches.
+  rock(52.5, 62, 56, 65.5); rock(55, 64.5, 58, 68);  clump(54.5, 70.5);         // town edge / cross-street mouth: watches the road + enemy town edge
+  rock(77, 60, 80.5, 63.5); rock(79.5, 63, 82, 66);  clump(80, 69.5);           // east verge, end of the hedgerow: watches the road + enemy plowed field
+  clump(108, 70.8);                                                              // end of the mid-field hedgerow: watches the barn yard + enemy fields
 
   // BARN YARD - close-range strongpoint between the fields: barn + silo, shed with its woodpile, a well, yard walls
   bld(108, 72, 120, 82, 7, '#a8432f', 'pyr', '#5a3a2a');   // barn
@@ -703,18 +709,28 @@ class Game {
 }
 
 // ==== 06_ai.js ====
-// ===== bot AI v3 =====
-// Personality (aggression) + match phase + local odds decide behaviour:
-//  cautious early, pushes late; sticks near a buddy; ducks out of sight while reloading (shoot-and-scoot);
-//  retreats when badly hurt or outnumbered; fights over the map's areas of interest (map.pois).
-const LANES = [
-  { pts: [[10, 24], [3.5, 53]], poi: 0 },     // town west edge
-  { pts: [[28, 24], [28, 53]], poi: 0 },      // main street
-  { pts: [[66, 24], [66, 50]], poi: 1 },      // road
-  { pts: [[92, 24], [104, 46]], poi: 2 },     // farm west (hedge gap)
-  { pts: [[124, 24], [124, 50]], poi: 2 },    // farm east
-  { pts: [[58, 16], [78, 40]], poi: 1 },      // support
-];
+// ===== bot AI v11 =====
+// Every bot rolls its OWN start-of-match goal (no team quotas, so each match spreads differently):
+//   scout = sneak into a forward bush and spot, fall back when lit;  overwatch = hard cover looking over open ground;
+//   flank = go wide (town west lane / east field edge) into the enemy half;  aggressive = push a random route to the centre;
+//   wait = sit near spawn, then commit toward wherever enemies have been seen.
+// Then the fight takes over (engage / shoot-and-scoot / retreat / pursuit / gunfire assist / late hunt) and a new
+// random goal is rolled when the current one is finished or nothing has happened for a while.
+// Spacing: no two teammates pick goals within 12 m of each other or the same route; bots steer around teammates.
+// Coordinates are for the south team (home y < 90); the north team uses the mirror image.
+const GOALS = {
+  scout: { spots: [[54.5, 70.5], [80, 69.5], [108, 70.8], [80.5, 84.5]], cover: 'bush', hold: [15, 40] },
+  overwatch: { spots: [[19.5, 72.5], [47.5, 70.5], [24.5, 75.6], [44, 80.4], [66.5, 34], [66.5, 87], [54.5, 60.5], [79, 58.5], [92, 45], [115, 45], [97, 55.5], [120.5, 55.5], [108.5, 27.5], [91.5, 72.5], [97.5, 72.5]], cover: 'hard', hold: [15, 40] },
+  flank: { routes: [[[6, 30], [6, 62], [6, 78], [14, 104]], [[126, 30], [127, 50], [128, 70], [126, 102]]], cover: 'any', hold: [4, 10] },
+  aggressive: { routes: [[[28, 30], [28, 60], [28, 82]], [[66, 30], [66, 60], [66, 84]], [[100, 30], [102, 52], [104, 82]], [[120, 30], [124, 52], [118, 80]], [[40, 30], [44, 56], [40, 80]]], cover: 'any', hold: [5, 12] },
+  wait: { spots: [[14.5, 19.5], [95, 15.5], [45, 22], [108, 19], [28.5, 21]], cover: 'any', hold: [10, 35] },
+};
+// tank character nudges the odds (any bot can still roll any goal)
+const GOAL_W = {
+  t34: { scout: 1.6, flank: 1.5, overwatch: 0.7, aggressive: 1.0, wait: 0.8 },
+  sherman: { scout: 1.0, flank: 1.0, overwatch: 1.0, aggressive: 1.3, wait: 0.9 },
+  pz4: { scout: 0.8, flank: 0.7, overwatch: 1.7, aggressive: 0.8, wait: 1.1 },
+};
 // v9 skill tiers. react = seconds to acquire a newly lit tank; snap = veteran reaction when the gun is already on it
 // (pre-aimed at where it was last seen); memory = seconds the gun stays on a target's last seen spot; scoot = chance to
 // back into cover right after firing.
@@ -726,15 +742,14 @@ const TIERS = [
 ];
 class Brain {
   constructor(g, t, lane, tier) {
-    this.g = g; this.t = t; this.lane = LANES[lane % LANES.length]; this.poi = this.lane.poi;
-    this.stage = 0; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
+    this.g = g; this.t = t; this.obj = null; this.chasing = null; this.huntSide = g.rng() < 0.5 ? 1 : -1;
+    this.stage = 2; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
     this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.tier = TIERS[tier == null ? 1 : tier]; this.tierI = tier == null ? 1 : tier; t.tier = this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
-    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.buddy = null; this.searchI = 0;
+    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0;
     t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
-    for (const L of LANES) for (const p of L.pts) sp.push({ x: p[0], y: t.team === 0 ? g.map.H - p[1] : p[1] });
     for (const b of g.map.bushes) if (g.rng() < 0.5) sp.push({ x: b.x, y: b.y });                       // foliage where tanks hide
     for (const c of g.map.crush) if (c.k === 'tree' && g.rng() < 0.25) sp.push({ x: c.x, y: c.y });
     this.search = shuffle(sp, g.rng);
@@ -756,10 +771,45 @@ class Brain {
     let a = this.aggr + ph + (al - en) * 0.08; if (this.t.hp / this.t.maxHp < 0.35 && t < 210) a -= 0.4;
     return clamp(a, 0, 1.3);
   }
-  findBuddy() {
-    const g = this.g, t = this.t; let best = null, bd = 1e9;
-    for (const o of g.tanks) { if (o === t || !o.alive || o.team !== t.team) continue; const same = o.brain && o.brain.poi === this.poi ? 0 : 40; const d = Math.hypot(o.x - t.x, o.y - t.y) + same; if (d < bd) { bd = d; best = o; } }
-    this.buddy = best;
+  // v11: roll this bot's own goal. Weighted by tank type, personality, match time, HP and recent intel; never a goal
+  // within 12 m of a teammate's goal or a route a teammate is already on.
+  pickObjective(prev) {
+    const g = this.g, t = this.t, now = g.time, r = g.rng, W = GOAL_W[t.key] || GOAL_W.sherman, a = this.aggr, hpF = t.hp / t.maxHp;
+    const mates = g.tanks.filter(o => o !== t && o.alive && o.team === t.team && o.brain && o.brain.obj);
+    const taken = q => mates.some(o => Math.hypot(o.brain.obj.spot.x - q.x, o.brain.obj.spot.y - q.y) < 12);
+    const routeTaken = (k, i) => mates.some(o => o.brain.obj.type === k && o.brain.obj.ri === i);
+    let intel = null; for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (kn && now - kn.t < 15 && (!intel || kn.t > intel.t)) intel = kn; }
+    const w = { scout: W.scout, overwatch: W.overwatch, flank: 0.8 * W.flank * (0.6 + a), aggressive: W.aggressive * (0.4 + a * 1.6), wait: now < 20 ? 0.7 * W.wait * (1.6 - a) : 0 };
+    if (prev === 'scout') w.scout *= 0.3;
+    if (now > 120) { w.aggressive *= 2; w.flank *= 1.5; w.scout *= 0.5; }
+    if (hpF < 0.5) { w.aggressive *= 0.3; w.flank *= 0.5; w.overwatch *= 1.6; }
+    const opts = [];
+    for (const k in w) {
+      const G = GOALS[k]; if (!(w[k] > 0)) continue;
+      if (G.spots) G.spots.forEach((q, i) => { const P = this.pt(q); if (!taken(P)) opts.push({ k: k, i: i, p: P, w: w[k] / G.spots.length }); });
+      else G.routes.forEach((R, i) => { const P = this.pt(R[R.length - 1]); if (!routeTaken(k, i) && !taken(P)) opts.push({ k: k, i: i, p: P, w: w[k] / G.routes.length, route: R }); });
+    }
+    if (intel && prev === 'wait') for (const o of opts) o.w *= 1 + 3 * Math.exp(-Math.abs(o.p.x - intel.x) / 20);   // wait-and-see: commit toward the action
+    let o = null;
+    if (opts.length) { let tot = 0; for (const q of opts) tot += q.w; let x = r() * tot; for (const q of opts) { x -= q.w; if (x <= 0) { o = q; break; } } o = o || opts[opts.length - 1]; }
+    else { const R = GOALS.aggressive.routes, i = (r() * R.length) | 0; o = { k: 'aggressive', i: i, p: this.pt(R[i][R[i].length - 1]), route: R[i] }; }
+    const pts = [];
+    if (o.route) for (const q of o.route.slice(0, -1)) { const P = this.pt([q[0] + (r() - 0.5) * 5, q[1] + (r() - 0.5) * 5]), F = this.freeNear(P.x, P.y); if (F) pts.push(F); }
+    const H = GOALS[o.k].hold;
+    this.obj = { type: o.k, ri: o.i, pts: pts, i: 0, spot: o.p, cover: GOALS[o.k].cover, hold: H[0] + r() * (H[1] - H[0]), arrived: false, departAt: now < 5 ? now + r() * 6 : now, expire: now + 75, g: null };
+    t.goalType = o.k;   // for tests / debug
+  }
+  // hard cover near (x, y) that still lets us see part of the ground toward the enemy (half the sight lines blocked)
+  hardSpot(x, y, R) {
+    const g = this.g, ey = -this.back(); let best = null, bs = -1e9;
+    for (let k = 0; k < 24; k++) {
+      const a = k * 2.399, rr = k ? Math.min(R, 2 + (k % 6) * 1.6) : 0, q = this.freeNear(x + Math.cos(a) * rr, y + Math.sin(a) * rr); if (!q) continue;
+      let hid = 0; for (const lx of [-20, -8, 0, 8, 20]) if (!g.losClear(q.x, q.y, q.x + lx, q.y + ey * 30)) hid++;
+      let sc = (hid >= 2 && hid <= 4 ? 8 : hid * 2) - rr * 0.3 - this.crowd(q.x, q.y, 9) * 6;
+      for (const so of g.map.solids) if (boxDist(so, q.x, q.y) < 4) { sc += 2; break; }
+      if (sc > bs) { bs = sc; best = q; }
+    }
+    return best || { x: x, y: y };
   }
   // a reachable point 'rmin..rmax' away, biased toward our own side, hidden from every threat
   hiddenSpot(threats, rmin, rmax) {
@@ -769,30 +819,20 @@ class Brain {
       const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
       if (x < 3 || y < 3 || x > g.map.W - 3 || y > g.map.H - 3 || !g.nav.free(x, y)) continue;
       let hidden = true; for (const e of threats) if (g.losClear(e.x, e.y, x, y)) { hidden = false; break; }
-      const s = (hidden ? 10 : 0) + (g.inBush(x, y) ? 3 : 0) - Math.abs(angNorm(a - back)) * 1.5 - r * 0.08;
+      const s = (hidden ? 10 : 0) + (g.inBush(x, y) ? 3 : 0) - Math.abs(angNorm(a - back)) * 1.5 - r * 0.08 - this.crowd(x, y, 9) * 6;
       if (s > bs) { bs = s; best = { x: x, y: y, hidden: hidden }; }
     }
     return best;
   }
-  goalPoint(A) {
-    if (this.stage < 2) return this.pt(this.lane.pts[this.stage]);
-    const p = this.g.map.pois[this.poi], r = this.g.rng;
-    const backOff = this.defensive ? 30 : 2 + (1 - Math.min(1, A)) * 8;   // passive bots hang back from the area
-    return { x: p.x + (r() - 0.5) * 14, y: p.y + this.back() * (backOff + r() * 6) };
-  }
-  nextPoi() {
-    const g = this.g, now = g.time; let best = this.poi, bs = -1e9;
-    for (let i = 0; i < g.map.pois.length; i++) {
-      const p = g.map.pois[i]; let s = g.rng() * 0.6 - (i === this.poi ? 0.4 : 0);
-      for (const e of g.tanks) { if (!e.alive || e.team === this.t.team) continue; const kn = e.known[this.t.team]; if (kn && now - kn.t < 20 && Math.hypot(kn.x - p.x, kn.y - p.y) < 35) s += 1; }
-      if (s > bs) { bs = s; best = i; }
-    }
-    this.poi = best;
+  // v11 spacing: how crowded a spot is by teammates (their position and where they are heading)
+  crowd(x, y, R) {
+    let n = 0; for (const o of this.g.tanks) { if (o === this.t || !o.alive || o.team !== this.t.team) continue; if (Math.hypot(o.x - x, o.y - y) < R) n++; const gl = o.brain && o.brain.goal; if (gl && Math.hypot(gl.x - x, gl.y - y) < R) n++; }
+    return n;
   }
   startMove(mode, x, y, dur) { this.mode = mode; this.until = this.g.time + dur; this.releaseClaim(); this.setGoal(x, y, true); }
   think() {
     const g = this.g, t = this.t, now = g.time, tp = g.turretPos(t), A = this.mood(), hpF = t.hp / t.maxHp;
-    if (!this.buddy || !this.buddy.alive) this.findBuddy();
+    this.chasing = null; const O0 = this.obj;
     let best = null, bestS = 1e9, chase = null, chaseD = 1e9; const threats = [];
     for (const e of g.tanks) {
       if (!e.alive || e.team === t.team || !g.visibleTo(t.team, e)) continue;
@@ -819,13 +859,18 @@ class Brain {
       if ((hpF < 0.4 && A < 1.0) || (outnumbered && A < 0.85)) {
         const ts = threats.length ? threats : [{ x: t.lastHit.x, y: t.lastHit.y }];
         const s = this.hiddenSpot(ts, 10, 20);
-        if (s) { if (hpF < 0.35) this.defensive = true; this.startMove('retreat', s.x, s.y, 7); return; }
+        if (s) { if (hpF < 0.35) this.defensive = true; this.obj = null; this.startMove('retreat', s.x, s.y, 7); return; }
       }
     }
     if (this.mode === 'retreat') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'hold'; this.holdUntil = now + 3 + (1 - Math.min(1, A)) * 7; this.goal = { x: t.x, y: t.y }; return; }
     if (this.mode === 'scoot') { if (t.reload > 0.4 && now < this.until) return; this.mode = 'move'; if (this.peek) this.setGoal(this.peek.x, this.peek.y, true); return; }
     if (this.mode === 'flank') { if (now < this.until && this.path && this.pathI < this.path.length) return; this.mode = 'move'; this.goal = null; }
     if (now - this.lastShot > 0.5) this.scootRolled = false;
+    // v11 scout: sitting in its bush and now lit (and under pressure) -> fall back behind cover, then pick a new goal
+    if (O0 && O0.type === 'scout' && O0.arrived && g.visibleTo(1 - t.team, t) && (threats.length >= 2 || hpF < 0.6 || hitNow)) {
+      const s = this.hiddenSpot(threats.length ? threats : [{ x: t.x, y: t.y - this.back() * 30 }], 10, 20);
+      if (s) { this.obj = null; this.lastGoal = 'scout'; this.startMove('retreat', s.x, s.y, 6); return; }
+    }
     if (best) {
       // shoot-and-scoot: cautious bots duck out of sight while reloading, then peek back
       if (this.mode === 'engage' && now - this.lastShot < 0.4 && t.reload > 1.2 && (TKF.oldScoot ? g.rng() < (1 - Math.min(1, A)) * 0.85 : !this.scootRolled && (this.scootRolled = true) && g.rng() < this.tier.scoot * clamp(1.5 - A, 0.3, 1))) {
@@ -840,8 +885,8 @@ class Brain {
       this.mode = 'engage'; return;
     }
     if (this.mode === 'engage') { this.mode = 'move'; this.goal = null; }
-    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.stage >= 2) this.nextPoi(); else this.stage++; }
-    const en = g.alive(1 - t.team), hunt = (A > 0.6 && now > 60) || en <= 1 || now > 170;
+    if (this.threat && now - this.threat.t < 0.25 && this.mode === 'hold') { this.mode = 'move'; this.goal = null; this.releaseClaim(); if (this.obj && this.obj.arrived) { this.lastGoal = this.obj.type; this.obj = null; } }   // shot by something unseen: move on
+    const en = g.alive(1 - t.team), hunt = en <= 1 || now > 150 || (A > 0.85 && now > 90);
     // v9 pursuit: go after a badly damaged enemy when we clearly have more HP and aren't outnumbered there
     let pr = this.pursuitTarget(hpF);
     if (pr) this.pursueOk = now; else if (this.pursue && this.pursue.e.alive && now - (this.pursueOk || 0) < 2 && this.pursue.e.known[t.team]) pr = this.pursue.e;   // sticky through brief knowledge blips
@@ -860,32 +905,42 @@ class Brain {
     this.pursue = null;
     // v9 gunfire: shots heard nearby pull up to 2 idle bots per fight, each coming in from a different side
     if (this.assistThink(now, hpF, A, threats)) return;
-    if (chase && chaseD < 65 && A > 0.4 && this.stage >= 1) { this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    // a spotted enemy we can't shoot from here: only pushers go after it, and at most 2 per enemy
+    if (chase && chaseD < 55 && A > 0.45 && (A > 0.8 || (O0 && (O0.type === 'aggressive' || O0.type === 'flank')))) {
+      let n = 0; for (const o of g.tanks) if (o !== t && o.alive && o.team === t.team && o.brain && o.brain.chasing === chase) n++;
+      if (n < 2) { this.chasing = chase; this.mode = 'move'; this.releaseClaim(); this.setGoal(chase.x, chase.y); return; }
+    }
     if (hunt) {
       let k = null, kd = 1e9;
       for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 40) continue; const d = Math.hypot(kn.x - t.x, kn.y - t.y); if (d < kd) { kd = d; k = kn; } }
       if (this.mode === 'hold' && now < this.holdUntil && !k) return;
       this.mode = 'move'; this.releaseClaim();
-      if (k) { if (kd < 6) k.t = -99; this.setGoal(k.x, k.y); }
+      if (k) { if (kd < 6) k.t = -99; if (kd > 14) { const a = Math.atan2(t.y - k.y, t.x - k.x) + this.huntSide * 40 * DEG, q = this.freeNear(k.x + Math.cos(a) * 10, k.y + Math.sin(a) * 10) || k; this.setGoal(q.x, q.y); } else this.setGoal(k.x, k.y); }   // hunters come in from different sides
       else { let s = this.search[this.searchI % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) < 8) { this.searchI++; s = this.search[this.searchI % this.search.length]; } this.setGoal(s.x, s.y); }
       return;
     }
-    // stick with a buddy: if they are far, regroup just behind them
-    const bud = this.buddy;
-    if (bud && this.stage >= 2 && Math.hypot(bud.x - t.x, bud.y - t.y) > 30 && (this.mode === 'hold' || !this.goal || Math.hypot(this.goal.x - bud.x, this.goal.y - bud.y) > 14)) {
-      this.mode = 'move'; this.releaseClaim(); this.setGoal(bud.x + (g.rng() - 0.5) * 8, bud.y + this.back() * 6); return;
+    // ---- v11 goal: travel its route, take the spot, hold, then roll a new goal ----
+    if (this.mode === 'hold') { if (now < this.holdUntil) return; if (this.obj && this.obj.arrived) { this.lastGoal = this.obj.type; this.obj = null; } this.goal = null; this.releaseClaim(); this.mode = 'move'; }
+    if (this.obj && now > this.obj.expire && !this.obj.arrived) { this.lastGoal = this.obj.type; this.obj = null; this.goal = null; this.releaseClaim(); }
+    if (!this.obj) this.pickObjective(this.lastGoal);
+    const O = this.obj;
+    if (now < O.departAt) { this.mode = 'hold'; this.holdUntil = O.departAt; this.goal = { x: t.x, y: t.y }; return; }
+    if (!this.goal || this.goal !== O.g) {
+      if (O.i < O.pts.length) { const q = O.pts[O.i]; this.releaseClaim(); this.setGoal(q.x, q.y, true); O.leg = 'wp'; }
+      else {
+        const S = O.spot; let c;
+        if (O.cover === 'hard') c = { x: 0, y: 0, claim: null }, Object.assign(c, this.hardSpot(S.x, S.y, 6));
+        else c = g.findCover(S.x, S.y, O.cover === 'bush' ? 5 : 8, t);
+        this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
+        this.setGoal(c.x, c.y, true); O.leg = 'final';
+      }
+      O.g = this.goal;
     }
-    if (this.mode === 'hold') { if (now < this.holdUntil) return; if (this.stage < 2) this.stage++; else this.nextPoi(); this.goal = null; this.releaseClaim(); this.mode = 'move'; }
-    if (!this.goal) {
-      const w = this.goalPoint(A), c = g.findCover(w.x, w.y, this.stage < 2 ? 9 : 10 + (1 - Math.min(1, A)) * 16, t);   // cautious bots go further to find a bush
-      this.releaseClaim(); if (c.claim != null) { this.claim = c.claim; g.claims.set(c.claim, t.id); }
-      this.setGoal(c.x, c.y, true);
-    }
-    const gd = this.goal ? Math.hypot(this.goal.x - t.x, this.goal.y - t.y) : 1e9, pathDone = !this.path || this.pathI >= this.path.length;
-    if (this.goal && (this.claim != null ? gd < 0.8 || (pathDone && gd < 3.2) : gd < 3.2)) {
-      this.mode = 'hold';
-      const base = this.stage === 0 ? 0.3 : this.stage === 1 ? 1.5 : 5 + g.rng() * 5;
-      this.holdUntil = now + base * (1.6 - Math.min(1, A));
+    const gd = Math.hypot(this.goal.x - t.x, this.goal.y - t.y), pathDone = !this.path || this.pathI >= this.path.length;
+    if (O.leg === 'wp') { if (gd < 4 || (pathDone && gd < 8)) { O.i++; this.goal = null; } return; }
+    if (this.claim != null ? gd < 0.8 || (pathDone && gd < 3.2) : gd < 3.2) {
+      this.mode = 'hold'; O.arrived = true;
+      this.holdUntil = now + O.hold * (1.4 - Math.min(1, A) * 0.6);
     }
   }
   pursuitTarget(hpF) {
@@ -912,7 +967,7 @@ class Brain {
     const g = this.g; let best = null, bs = -1e9;
     for (let k = 0; k < 13; k++) {
       const a = k * 2.4, r = k ? 2 + (k % 3) * 2.5 : 0, q = this.freeNear(x + Math.cos(a) * r, y + Math.sin(a) * r); if (!q) continue;
-      let sc = -r * 0.3 + (g.inBush(q.x, q.y) ? 3 : 0) + (g.losClear(F.x, F.y, q.x, q.y) ? 0 : 2);
+      let sc = -r * 0.3 + (g.inBush(q.x, q.y) ? 3 : 0) + (g.losClear(F.x, F.y, q.x, q.y) ? 0 : 2) - this.crowd(q.x, q.y, 9) * 4;
       for (const s of g.map.solids) if (boxDist(s, q.x, q.y) < 4.5) { sc += 1.5; break; }
       if (sc > bs) { bs = sc; best = q; }
     }
@@ -980,7 +1035,20 @@ class Brain {
     const last = this.pathI === this.path.length - 1, dd = Math.hypot(p.x - t.x, p.y - t.y);
     const fin = this.claim != null && this.mode === 'move' ? 0.5 : 2;   // v9: park right in the middle of a bush clump
     if (last && dd < fin) { this.pathI++; return false; }
-    c.moveAngle = Math.atan2(p.y - t.y, p.x - t.x); c.throttle = last && dd < 8 ? (fin < 1 && dd < 3 ? 0.3 : 0.55) : 1; return true;
+    let mx = (p.x - t.x) / (dd || 1), my = (p.y - t.y) / (dd || 1), slow = 1;
+    for (const o of this.g.tanks) {   // v11: steer around teammates in the way instead of shoving through them
+      if (o === t || !o.alive || o.team !== t.team) continue; const dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy);
+      if (d > 10 || d < 0.01) continue; const ahead = -(dx * mx + dy * my) / d; if (ahead < -0.3) continue; const k = (10 - d) / 10 * 2; mx += dx / d * k; my += dy / d * k; if (ahead > 0.6 && d < 10 && o.id < t.id) slow = Math.min(slow, 0.4);
+    }
+    c.moveAngle = Math.atan2(my, mx); c.throttle = (last && dd < 8 ? (fin < 1 && dd < 3 ? 0.3 : 0.55) : 1) * slow; return true;
+  }
+  // v11: parked right next to a teammate -> ease a few metres apart (sideways from the enemy if possible)
+  makeRoom(c) {
+    const t = this.t; let o = null, od = 6.5;
+    for (const q of this.g.tanks) { if (q === t || !q.alive || q.team !== t.team) continue; const d = Math.hypot(q.x - t.x, q.y - t.y); if (d < od) { od = d; o = q; } }
+    if (!o || (o.id > t.id && o.brain && o.brain.mode !== 'hold' && o.brain.mode !== 'engage')) return;   // let the moving one do it
+    const a = Math.atan2(t.y - o.y, t.x - o.x), q = this.freeNear(t.x + Math.cos(a) * 4, t.y + Math.sin(a) * 4); if (!q) return;
+    c.moveAngle = Math.atan2(q.y - t.y, q.x - t.x); c.throttle = 0.45;
   }
   control(dt) {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
@@ -991,6 +1059,7 @@ class Brain {
       c.holdHeading = Math.abs(angNorm(a1 - t.h)) < Math.abs(angNorm(a2 - t.h)) ? a1 : a2;
       const aim = this.leadAim(e); c.aimAngle = aim;
       if (now >= this.reactAt && t.reload <= 0 && Math.abs(angNorm(t.tur - aim)) < 1.5 * DEG && (t.dispF < (now < (this.snapUntil || 0) ? 1.9 : 1.35) || now - this.aimSince > 2.6) && this.clearShot(e)) { c.fire = true; this.aimSince = now; this.lastShot = now; }
+      this.makeRoom(c);
       return;
     }
     const moving = this.mode !== 'hold' && this.followPath(c);
@@ -998,7 +1067,7 @@ class Brain {
     const e = this.target && this.target.alive && g.visibleTo(t.team, this.target) ? this.target : null;
     if (e) { c.aimAngle = this.leadAim(e); if (t.reload <= 0 && g.inViewBox(t, e) && Math.abs(angNorm(t.tur - c.aimAngle)) < 1.5 * DEG && t.dispF < 2.5 && this.clearShot(e)) { c.fire = true; this.lastShot = now; } }
     else c.aimAngle = this.idleAim();
-    if (!moving) { c.throttle = 0; c.holdHeading = this.threat && now - this.threat.t < 8 ? this.threat.a : this.enemySide(); }
+    if (!moving) { c.throttle = 0; c.holdHeading = this.threat && now - this.threat.t < 8 ? this.threat.a : this.enemySide(); this.makeRoom(c); }
     if (moving) {
       if (Math.abs(t.v) < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
       if (this.stuckT > 1.4) { this.stuckT = 0; this.unstickUntil = now + 0.8 + g.rng() * 0.6; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; this.repathAt = this.unstickUntil + 0.05; if (this.mode !== 'move') this.until = 0; }
