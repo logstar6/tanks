@@ -39,7 +39,7 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .rowb{display:flex;gap:10px}.rowb .btn{flex:1;margin:0}
 .btn.wide{display:block;width:100%;margin:0 0 10px;text-align:left;padding:14px}
 .seg{display:flex;gap:8px;margin-bottom:4px}.seg button{flex:1;background:#2f3826;border:2px solid #45523a;color:#cfd8bd;font:800 14px system-ui;padding:11px 4px;border-radius:10px}.seg button.on{background:#56653f;border-color:#ffd23f;color:#fff}
-.card.on{border-color:#ffd23f;background:#465438}.card .cls{float:right;font:700 11px system-ui;color:#ffd23f;text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.card.on{border-color:#ffd23f;background:#465438}.cls{float:right;font:700 11px system-ui;color:#ffd23f;text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
 .stick{position:sticky;bottom:0;padding-top:10px;background:linear-gradient(rgba(22,26,18,0),rgba(22,26,18,.96) 35%)}.stick .big{margin-bottom:0}
 .sl{touch-action:none;padding:16px 16px 4px;position:relative}.sl-track{height:10px;border-radius:5px;background:#2a3122;position:relative}.sl-fill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#9fd26a}
 .sl-knob{position:absolute;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#f1ecd6;border:3px solid #56653f;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)}
@@ -47,6 +47,22 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 #pick{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:10px 14px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(rgba(22,26,18,0),rgba(22,26,18,.92) 30%);touch-action:manipulation}
 .pk-h{font:800 11px system-ui;color:#ffd23f;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}#pick-info{background:rgba(42,50,32,.92);border:2px solid #56653f;border-radius:12px;padding:8px 12px;margin-bottom:10px}
 .pk-row{display:flex;gap:10px}.pk-row button{border:0;border-radius:13px;color:#fff;font:900 22px system-ui;padding:14px 0}#pick-prev,#pick-next{flex:1;background:#56653f;border-bottom:4px solid #36402a}#pick-go{flex:2;background:linear-gradient(#d0572f,#a8401f);border-bottom:4px solid #6c2812;letter-spacing:2px}
+
+.sup{color:#ffd23f;margin-right:1px}.warn{color:#ffb066;font-weight:700}
+#camp{display:flex;flex-direction:column;overflow:hidden;touch-action:none;padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 10px);background:#161a11}
+.c-top{display:flex;align-items:center;gap:10px}#c-day{font:900 20px system-ui;flex:1}#c-cash{font:900 20px system-ui}#c-cash small{font:600 11.5px system-ui;color:#b8c2a8}
+#c-obj{font:600 12.5px system-ui;color:#d8e6c0;margin:6px 2px 4px;min-height:16px}
+.c-mapwrap{flex:1 1 0;min-height:0;position:relative}#c-map{position:absolute;left:0;top:0;width:100%;height:100%}
+#c-toast{position:absolute;left:8px;right:8px;top:6px;background:rgba(20,24,16,.9);border:1px solid #56653f;border-radius:10px;padding:8px 10px;font:700 12.5px system-ui;text-align:center}
+#c-leg{display:flex;flex-wrap:wrap;gap:4px 10px;font:700 12px system-ui;margin:4px 2px 6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}.lg small{color:#9aa58b;font-weight:600}.lg.out{opacity:.45;text-decoration:line-through}
+#c-panel{background:#232a1b;border:2px solid #3a4430;border-radius:12px;padding:9px 10px 10px;min-height:118px}#c-panel .big{margin:8px 0 0;padding:12px}.big.quiet{background:#3a4430;border-bottom-color:#262d1f;color:#cfd8bd}
+.p-name{font:900 17px system-ui;margin-bottom:2px}.p-name span{font:800 12px system-ui;margin-left:8px}.p-row{font:500 12.5px/1.4 system-ui;color:#dfe8cc}.p-row.dim{color:#9aa58b;margin-top:6px}
+#c-sheet{position:absolute;inset:0;z-index:3;background:rgba(10,12,8,.55);display:flex;align-items:flex-end}
+.sh{width:100%;box-sizing:border-box;background:#232a1b;border-top:3px solid #56653f;border-radius:16px 16px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px);max-height:92%;overflow-y:auto}
+.sh-t{font:900 19px system-ui;margin-bottom:4px}.sh-i{font:500 12.5px/1.4 system-ui;color:#dfe8cc;margin-bottom:6px}.sh-l{font:800 13px system-ui;color:#d8e6c0;margin-top:6px}.sh-l small{font-weight:600;color:#b8c2a8;margin-left:6px}
+.sh-c{font:800 15px system-ui;margin:4px 0 10px}.sh-c .warn{font-size:12.5px;margin-top:3px}.sh .rowb .btn{flex:1}.sh .rowb .big{flex:1.4;margin:0;font-size:17px}.sh .big{margin-bottom:0}.sh .sl{padding:12px 16px 2px}
+.bars{margin:6px 0 2px}.bars div{display:flex;align-items:center;height:14px;margin-bottom:3px}.bars i{font:700 10.5px system-ui;font-style:normal;color:#b8c2a8;width:38px}.bars b{display:block;height:10px;border-radius:3px;min-width:3px}.bars small{font:600 12px system-ui;color:#b8c2a8}.bars small b{display:inline;color:#ffd23f;height:auto}
+.rp{font:600 13px/1.35 system-ui;padding:5px 0;border-bottom:1px solid #333c28}.rp.good{color:#a6f0a8}.rp.bad{color:#ff9c8c}.rp:last-of-type{margin-bottom:10px}
 </style></head><body>
 <div id="safe"></div>
 <canvas id="c3d"></canvas><canvas id="hud"></canvas>
@@ -65,10 +81,19 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <button class="btn wide" id="dmode"></button><button class="btn wide" id="swap"></button><button class="btn wide" id="saver"></button><button class="btn wide" id="showtier"></button><button class="btn wide" id="dbg"></button>
 <div class="sub" style="margin-top:10px"><b>Point &amp; go</b>: push the way you want to go. <b>Tank stick</b>: the stick is the tank (up = forward, sideways = pivot). <b>Tap to move</b>: tap the map and the tank drives itself there.</div></div>
 <div id="help" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>How to play</h2></div>
-<div class="sub" style="font-size:13.5px;line-height:1.55">Driving modes (Settings): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div></div>
+<div class="sec">Campaign</div><div class="sub" id="help-camp" style="font-size:13.5px;line-height:1.55"></div><div class="sec">Battle</div><div class="sub" style="font-size:13.5px;line-height:1.55">Driving modes (Settings): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div></div>
+<div id="campnew" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>New campaign</h2></div>
+<div class="sec">Your nation <span style="font-weight:500;color:#9aa58b">(you use only its tanks)</span></div><div id="cn-nations" class="seg"></div>
+<div class="sec">Campaign</div><div id="cn-modes"></div>
+<div class="sec">Difficulty</div><div id="cn-diff"></div><div class="sub" id="cn-diffnote"></div>
+<div class="sub hidden" id="cn-warn" style="color:#ffb066">Starting a new campaign replaces the one in progress.</div>
+<div class="stick"><button class="big go" id="cn-start">START CAMPAIGN</button></div></div>
+<div id="camp" class="ov hidden"><div class="c-top"><button class="back" id="c-menu">&#9776;</button><div id="c-day"></div><div id="c-cash"></div><button class="back" id="c-help">?</button></div>
+<div id="c-obj"></div><div class="c-mapwrap"><canvas id="c-map"></canvas><div id="c-toast" class="hidden"></div></div><div id="c-leg"></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
+<div id="campend" class="ov scroll home hidden"><div id="ce-body"></div><div style="margin-top:16px"><button class="big" id="ce-menu">MAIN MENU</button></div></div>
 <div id="pause" class="ov hidden"><h2 style="margin-top:30px">Paused</h2><button class="big" id="resume">RESUME</button><button class="btn wide" id="restart">Restart battle</button><button class="btn wide" id="quit">Quit to menu</button></div>
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v32"></script>
+<script type="module" src="game.js?v=v33"></script>
 </body></html>
