@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v22';
+const VERSION = 'v23';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2079,7 +2079,7 @@ const App = {
   },
   applyInput(g) {
     const me = g.player; if (!me.alive || me.brain) { this.inp.consumeFire(); return; }
-    const c = me.ctrl, mode = this.inp.mode; c.holdHeading = null; c.drive = null; c.revIn = 115; c.revOut = 70;
+    const c = me.ctrl, mode = this.inp.mode; c.holdHeading = null; c.drive = null; c.revIn = 135; c.revOut = 125;   // v23: back up only when pushing within 45 deg of straight behind (10 deg hysteresis)
     if (mode === 'tank') { c.drive = this.inp.driveTank(); c.throttle = 0; }
     else if (mode === 'tap') this.tapDrive(g, me, c);
     else { const dc = this.inp.driveCmd(); if (dc) { c.moveAngle = dc.angle; c.throttle = dc.throttle; } else c.throttle = 0; }
