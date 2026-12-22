@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v21';
+const VERSION = 'v22';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -75,6 +75,7 @@ const CFG = {
   matchTime: 300,
   teamSize: 6,
   bushCamo: 0.5,           // camo added while in/behind a bush
+  heavyBush: 0,            // v22: fraction of bush camo a heavy gets (Logan: bushes useless on heavies)
   fireBushKeep: 0.2,       // fraction of bush camo kept after firing
   fireCamoTime: 4,         // seconds the firing penalty lasts
   turretHitChance: 0.33,    // chance a shot whose line crosses the turret hits the turret
@@ -88,16 +89,16 @@ const CFG = {
 const TANKS = {
   e8: {"key":"e8","name":"E8 Sherman","nation":"USA","cls":"medium","tier":6,"hp":1000,"len":6.3,"wid":3,"hullH":1.95,"hull":{"front":{"t":63.5,"s":47},"side":{"t":38.1,"s":0},"rear":{"t":38.1,"s":10}},"turret":{"front":{"t":63.5,"s":10},"side":{"t":63.5,"s":5},"rear":{"t":63.5,"s":0},"off":0.1,"len":2.6,"wid":2.4},"speed":48,"reverse":18,"hullTrav":54,"turTrav":39,"vr":370,"camoStill":0.215,"camoMove":0.161,"accel":4.33,"pw":38.4,"disp":{"move":0.16,"hullRot":0.16,"tur":0.12},"gun":{"name":"76 mm Gun M1A2E8","cal":76,"pen":143,"minPen":126,"dmg":115,"reload":3.3,"aim":1.9,"disp":0.38,"shellV":792,"firePen":0.323,"barrel":3.6},"bal":{"pen":1,"reload":1},"model":{"hull":"sherman","tur":"round","mant":1},"note":"Quick-firing 76 mm and good gun handling. Thin flat sides."},
   t3485: {"key":"t3485","name":"T-34-85","nation":"USSR","cls":"medium","tier":6,"hp":950,"len":6.1,"wid":3,"hullH":1.55,"hull":{"front":{"t":45,"s":60},"side":{"t":45,"s":25},"rear":{"t":40,"s":47}},"turret":{"front":{"t":90,"s":20},"side":{"t":75,"s":20},"rear":{"t":52,"s":10},"off":0.4,"len":2.7,"wid":2.4},"speed":54,"reverse":20,"hullTrav":47,"turTrav":46,"vr":360,"camoStill":0.245,"camoMove":0.184,"accel":4.54,"pw":43,"disp":{"move":0.22,"hullRot":0.22,"tur":0.14},"gun":{"name":"85 mm D-5T-85BM","cal":85,"pen":144,"minPen":125,"dmg":180,"reload":6,"aim":2.3,"disp":0.37,"shellV":950,"firePen":0.368,"barrel":3.6},"bal":{"pen":1,"reload":0.9},"model":{"hull":"t34","tur":"round"},"note":"Fast and well sloped. Big 180 damage hits, slow-ish reload."},
-  pz4s: {"key":"pz4s","name":"Pz. IV S","nation":"Germany","cls":"medium","tier":6,"hp":820,"len":5.9,"wid":2.9,"hullH":1.7,"hull":{"front":{"t":80,"s":12},"side":{"t":30,"s":0},"rear":{"t":20,"s":10}},"turret":{"front":{"t":120,"s":20},"side":{"t":60,"s":25},"rear":{"t":60,"s":15},"off":0,"len":2.5,"wid":2.2},"speed":48,"reverse":18,"hullTrav":36,"turTrav":24,"vr":370,"camoStill":0.227,"camoMove":0.171,"accel":3.81,"pw":26.9,"disp":{"move":0.15,"hullRot":0.15,"tur":0.11},"gun":{"name":"7,5 cm Kw.K. 44/1 L/70","cal":75,"pen":150,"minPen":132,"dmg":135,"reload":4.2,"aim":2.3,"disp":0.32,"shellV":925,"firePen":0.341,"barrel":4.2},"bal":{"pen":1,"reload":1.1},"model":{"hull":"pz4","tur":"box","skirts":1,"brake":1},"note":"Accurate, high-pen L/70 and a strong turret. Paper-thin hull sides and rear, least HP."},
+  pz4s: {"key":"pz4s","name":"Pz. IV S","nation":"Germany","cls":"medium","tier":6,"hp":820,"len":5.9,"wid":2.9,"hullH":1.7,"hull":{"front":{"t":80,"s":12},"side":{"t":30,"s":0},"rear":{"t":20,"s":10}},"turret":{"front":{"t":120,"s":20},"side":{"t":60,"s":25},"rear":{"t":60,"s":15},"off":0,"len":2.5,"wid":2.2},"speed":48,"reverse":18,"hullTrav":36,"turTrav":24,"vr":370,"camoStill":0.227,"camoMove":0.171,"accel":3.81,"pw":26.9,"disp":{"move":0.15,"hullRot":0.15,"tur":0.11},"gun":{"name":"7,5 cm Kw.K. 44/1 L/70","cal":75,"pen":150,"minPen":132,"dmg":135,"reload":4.2,"aim":2.3,"disp":0.32,"shellV":925,"firePen":0.341,"barrel":4.2},"bal":{"pen":1,"reload":1.1},"model":{"hull":"pz4","tur":"box","skirts":1,"brake":1},"note":"Accurate, high-pen L/70 and a strong turret. Paper-thin hull sides and rear."},
   t20: {"key":"t20","name":"T20","nation":"USA","cls":"medium","tier":7,"hp":1200,"len":5.8,"wid":3,"hullH":1.8,"hull":{"front":{"t":63.5,"s":47},"side":{"t":50.8,"s":0},"rear":{"t":38.1,"s":10}},"turret":{"front":{"t":88.9,"s":15},"side":{"t":63.5,"s":5},"rear":{"t":63.5,"s":0},"off":0.1,"len":2.6,"wid":2.4},"speed":56,"reverse":20,"hullTrav":42,"turTrav":42,"vr":390,"camoStill":0.265,"camoMove":0.199,"accel":4.56,"pw":43.6,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"90 mm Gun M3","cal":90,"pen":160,"minPen":135,"dmg":240,"reload":9.4,"aim":2.3,"disp":0.38,"shellV":853,"firePen":0.398,"barrel":4},"bal":{"pen":1.1,"reload":0.9},"model":{"hull":"sherman","tur":"round","mant":1},"note":"Fast and nimble 90 mm. Long reload for a medium, modest armor."},
   t43: {"key":"t43","name":"T-43","nation":"USSR","cls":"medium","tier":7,"hp":1200,"len":6,"wid":3,"hullH":1.6,"hull":{"front":{"t":75,"s":60},"side":{"t":75,"s":0},"rear":{"t":75,"s":45}},"turret":{"front":{"t":90,"s":20},"side":{"t":90,"s":20},"rear":{"t":90,"s":10},"off":0.35,"len":2.7,"wid":2.4},"speed":55,"reverse":20,"hullTrav":50,"turTrav":46,"vr":370,"camoStill":0.263,"camoMove":0.198,"accel":4.57,"pw":43.9,"disp":{"move":0.14,"hullRot":0.14,"tur":0.08},"gun":{"name":"85 mm D-5T-85BM","cal":85,"pen":164,"minPen":149,"dmg":220,"reload":6.6,"aim":2.2,"disp":0.36,"shellV":950,"firePen":0.395,"barrel":3.6},"bal":{"pen":0.9,"reload":1.1,"trav":0.8},"model":{"hull":"t34","tur":"round"},"note":"Fast, with thick 75 mm all round. Strong sides for a medium."},
   panther: {"key":"panther","name":"Panther","nation":"Germany","cls":"medium","tier":7,"hp":1400,"len":6.9,"wid":3.3,"hullH":1.8,"hull":{"front":{"t":85,"s":55},"side":{"t":50,"s":30},"rear":{"t":40,"s":30}},"turret":{"front":{"t":120,"s":12},"side":{"t":60,"s":25},"rear":{"t":60,"s":25},"off":-0.2,"len":2.9,"wid":2.6},"speed":55,"reverse":20,"hullTrav":36,"turTrav":30,"vr":380,"camoStill":0.162,"camoMove":0.121,"accel":4.47,"pw":41.5,"disp":{"move":0.18,"hullRot":0.18,"tur":0.1},"gun":{"name":"7,5 cm Kw.K. 42 L/70 Ausf. G","cal":75,"pen":198,"minPen":184,"dmg":135,"reload":4,"aim":1.9,"disp":0.3,"shellV":945,"firePen":0.243,"barrel":4.6},"bal":{"pen":1.05,"reload":0.9},"model":{"hull":"panther","tur":"box","skirts":1,"brake":1},"note":"Sniper: 198 pen, pinpoint accuracy, quick reload. Low alpha, weak sides."},
   m6: {"key":"m6","name":"M6","nation":"USA","cls":"heavy","tier":6,"hp":1100,"len":7.5,"wid":3.1,"hullH":2.1,"hull":{"front":{"t":101.6,"s":30},"side":{"t":52.4,"s":0},"rear":{"t":46,"s":0}},"turret":{"front":{"t":190.5,"s":0},"side":{"t":82.5,"s":0},"rear":{"t":82.5,"s":0},"off":0.2,"len":3,"wid":2.7},"speed":35,"reverse":14,"hullTrav":32,"turTrav":28,"vr":360,"camoStill":0.078,"camoMove":0.039,"accel":3.87,"pw":28.1,"disp":{"move":0.2,"hullRot":0.2,"tur":0.14},"gun":{"name":"90 mm Gun M3","cal":90,"pen":160,"minPen":135,"dmg":240,"reload":8,"aim":2.2,"disp":0.4,"shellV":853,"firePen":0.117,"barrel":4},"bal":{"pen":1,"reload":1},"model":{"hull":"heavy","tur":"round","mant":1},"note":"Tall US heavy with a thick turret face. Weak lower hull, slow."},
   t150: {"key":"t150","name":"T-150","nation":"USSR","cls":"heavy","tier":6,"hp":1050,"len":6.9,"wid":3.3,"hullH":1.9,"hull":{"front":{"t":90,"s":30},"side":{"t":90,"s":0},"rear":{"t":75,"s":20}},"turret":{"front":{"t":100,"s":15},"side":{"t":100,"s":15},"rear":{"t":75,"s":15},"off":0.1,"len":2.9,"wid":2.7},"speed":35,"reverse":11,"hullTrav":28,"turTrav":24,"vr":330,"camoStill":0.125,"camoMove":0.063,"accel":3.73,"pw":25.2,"disp":{"move":0.25,"hullRot":0.25,"tur":0.14},"gun":{"name":"107 mm ZiS-6","cal":107,"pen":167,"minPen":140,"dmg":300,"reload":10.2,"aim":3.2,"disp":0.4,"shellV":830,"firePen":0.188,"barrel":3.8},"bal":{"pen":1,"reload":1},"model":{"hull":"kv","tur":"box"},"note":"KV-style brick with 90 mm all round and a 300 damage 107 mm. Slowest reload."},
-  vk3601: {"key":"vk3601","name":"VK 36.01 H","nation":"Germany","cls":"heavy","tier":6,"hp":1250,"len":6.3,"wid":3.2,"hullH":1.8,"hull":{"front":{"t":100,"s":9},"side":{"t":60,"s":0},"rear":{"t":60,"s":9}},"turret":{"front":{"t":100,"s":10},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":2.8,"wid":2.6},"speed":50.5,"reverse":14,"hullTrav":33,"turTrav":24,"vr":370,"camoStill":0.131,"camoMove":0.066,"accel":4.02,"pw":31.5,"disp":{"move":0.22,"hullRot":0.22,"tur":0.12},"gun":{"name":"8,8 cm Kw.K. 36 L/56","cal":88,"pen":145,"minPen":129,"dmg":220,"reload":6.9,"aim":2.3,"disp":0.36,"shellV":773,"firePen":0.197,"barrel":4},"bal":{"pen":1,"reload":0.9},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Most HP at tier 6, flat 100 mm front, accurate 88. Mobile for a heavy."},
+  vk3601: {"key":"vk3601","name":"VK 36.01 H","nation":"Germany","cls":"heavy","tier":6,"hp":1250,"len":6.3,"wid":3.2,"hullH":1.8,"hull":{"front":{"t":100,"s":9},"side":{"t":60,"s":0},"rear":{"t":60,"s":9}},"turret":{"front":{"t":100,"s":10},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":2.8,"wid":2.6},"speed":50.5,"reverse":14,"hullTrav":33,"turTrav":24,"vr":370,"camoStill":0.131,"camoMove":0.066,"accel":4.02,"pw":31.5,"disp":{"move":0.22,"hullRot":0.22,"tur":0.12},"gun":{"name":"8,8 cm Kw.K. 36 L/56","cal":88,"pen":145,"minPen":129,"dmg":220,"reload":6.9,"aim":2.3,"disp":0.36,"shellV":773,"firePen":0.197,"barrel":4},"bal":{"pen":1,"reload":0.9},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm front and an accurate 88. Mobile for a heavy."},
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
-  tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor, 1550 HP and a 203 pen 88. Slow turret."},
+  tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
 };
 const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601","t29","is","tiger"];
 // ---- v20 derived stats (hand-written; survives regeneration of the block above) ----
@@ -122,6 +123,20 @@ function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
 // v21: one HP per tier+class = the median WoT HP of its three tanks (T6 med 950, T7 med 1200, T6 heavy 1100, T7 heavy 1350)
 for (const gk in TANK_GROUPS) { const L = TANK_GROUPS[gk], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), med = hs[hs.length >> 1]; for (const k of L) { TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = med; } }
+// v22 tank-select ratings: 1-3 bars, ranked among the 6 tanks of the same tier (top 2 = 3 bars, middle 2 = 2, bottom 2 = 1)
+function tankScores(t) {
+  const los = p => p.t / Math.cos(p.s * DEG), A = t.armor;
+  return { mobility: t.speed / 70 + t.accel / 5.5 + t.hullTrav / 60, damage: t.gun.dmg, reload: -t.gun.reload,
+    camo: t.camoStill + CFG.bushCamo * (t.cls === 'heavy' ? CFG.heavyBush : 1), armor: 0.5 * los(A.front) + 0.3 * los(A.side) + 0.2 * los(A.rear) };
+}
+for (const tier of [6, 7]) {
+  const L = TANK_KEYS.filter(k => TANKS[k].tier === tier), S = Object.fromEntries(L.map(k => [k, tankScores(TANKS[k])]));
+  for (const k of L) TANKS[k].rating = {};
+  for (const cat of ['mobility', 'damage', 'reload', 'camo', 'armor']) {
+    const order = L.slice().sort((a, b) => S[b][cat] - S[a][cat]);
+    order.forEach((k, i) => { const v = S[k][cat], first = order.findIndex(q => Math.abs(S[q][cat] - v) < 1e-9); TANKS[k].rating[cat] = first < 2 ? 3 : first < 4 ? 2 : 1; });   // ties share the better rating
+  }
+}
 
 // ==== 02_armor.js ====
 // ===== armor / penetration (WoT rules) =====
@@ -621,7 +636,7 @@ class Game {
   camoOf(e, o) {
     const base = Math.hypot(e.vx, e.vy) > 0.6 ? e.d.camoMove : e.d.camoStill;
     const since = this.time - e.lastFire, fired = since < CFG.fireCamoTime;
-    const bush = CFG.bushCamo * (fired ? CFG.fireBushKeep : 1);
+    const bush = CFG.bushCamo * (fired ? CFG.fireBushKeep : 1) * (e.d.cls === 'heavy' && !TKF_SIM.oldHeavyBush ? CFG.heavyBush : 1);   // v22: bushes don't hide heavies
     const fireTerm = fired ? e.d.gun.firePen * (1 - since / CFG.fireCamoTime) : 0;
     return clamp(base + bush - fireTerm, 0, 0.92);
   }
@@ -744,7 +759,7 @@ const GOALS = {
 const GOAL_W = {
   fastMed: { scout: 1.6, flank: 1.5, overwatch: 0.7, aggressive: 1.0, wait: 0.8 },
   med: { scout: 1.0, flank: 1.0, overwatch: 1.3, aggressive: 1.1, wait: 0.9 },
-  heavy: { scout: 0.5, flank: 0.6, overwatch: 1.2, aggressive: 1.5, wait: 1.0 },
+  heavy: { scout: 0, flank: 0.6, overwatch: 1.3, aggressive: 1.6, wait: 1.0 },   // v22: bushes don't hide heavies -> no bush scouting
 };
 function goalStyle(d) { return d.cls === 'heavy' ? 'heavy' : d.wot.speed >= 54 ? 'fastMed' : 'med'; }
 // v9 skill tiers. react = seconds to acquire a newly lit tank; snap = veteran reaction when the gun is already on it
@@ -885,7 +900,7 @@ class Brain {
       const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
       if (x < 3 || y < 3 || x > g.map.W - 3 || y > g.map.H - 3 || !g.nav.free(x, y)) continue;
       let hidden = true; for (const e of threats) if (g.losClear(e.x, e.y, x, y)) { hidden = false; break; }
-      const s = (hidden ? 10 : 0) + (g.inBush(x, y) ? 3 : 0) - Math.abs(angNorm(a - back)) * 1.5 - r * 0.08 - this.crowd(x, y, 9) * 6;
+      const s = (hidden ? 10 : 0) + (t.d.cls !== 'heavy' && g.inBush(x, y) ? 3 : 0) - Math.abs(angNorm(a - back)) * 1.5 - r * 0.08 - this.crowd(x, y, 9) * 6;
       if (s > bs) { bs = s; best = { x: x, y: y, hidden: hidden }; }
     }
     return best;
@@ -1074,7 +1089,7 @@ class Brain {
     const g = this.g; let best = null, bs = -1e9;
     for (let k = 0; k < 13; k++) {
       const a = k * 2.4, r = k ? 2 + (k % 3) * 2.5 : 0, q = this.freeNear(x + Math.cos(a) * r, y + Math.sin(a) * r); if (!q) continue;
-      let sc = -r * 0.3 + (g.inBush(q.x, q.y) ? 3 : 0) + (g.losClear(F.x, F.y, q.x, q.y) ? 0 : 2) - this.crowd(q.x, q.y, 9) * 4;
+      let sc = -r * 0.3 + (this.t.d.cls !== 'heavy' && g.inBush(q.x, q.y) ? 3 : 0) + (g.losClear(F.x, F.y, q.x, q.y) ? 0 : 2) - this.crowd(q.x, q.y, 9) * 4;
       for (const s of g.map.solids) if (boxDist(s, q.x, q.y) < 4.5) { sc += 1.5; break; }
       if (sc > bs) { bs = sc; best = q; }
     }
@@ -1768,7 +1783,7 @@ class Hud {
     const rmax = me.d.gun.reload * CFG.reloadScale, p = 1 - clamp(me.reload / rmax, 0, 1), ready = me.reload <= 0;
     const path = n => { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i <= n; i++) c.lineTo(pts[i].x, pts[i].y); };
     c.lineCap = 'round'; c.lineJoin = 'round';
-    path(N); c.strokeStyle = me.fullBush ? 'rgba(30,110,30,0.8)' : me.inBush ? 'rgba(150,120,30,0.7)' : 'rgba(0,0,0,0.4)'; c.lineWidth = 7; c.stroke();
+    path(N); c.strokeStyle = me.fullBush && me.d.cls !== 'heavy' ? 'rgba(30,110,30,0.8)' : me.inBush ? 'rgba(150,120,30,0.7)' : 'rgba(0,0,0,0.4)'; c.lineWidth = 7; c.stroke();
     if (ready) { path(N); c.strokeStyle = 'rgba(110,255,130,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     else if (p > 0.01) { path(Math.max(1, Math.round(p * N))); c.strokeStyle = 'rgba(255,214,90,0.95)'; c.lineWidth = 3.5; c.stroke(); }
     c.lineCap = 'butt';
@@ -1788,7 +1803,7 @@ class Hud {
     const f = me.hp / me.maxHp; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y, bw, 9); c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(x, y, bw * f, 9);
     const rmax = me.d.gun.reload * CFG.reloadScale, rl = me.reload; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y + 15, bw, 6); c.fillStyle = rl > 0 ? '#e8e8e8' : '#7dff8a'; c.fillRect(x, y + 15, bw * (1 - rl / rmax), 6);
     this.text(c, rl > 0 ? 'Reload ' + rl.toFixed(1) + 's' : 'READY', x, y + 34, rl > 0 ? '#dddddd' : '#7dff8a', '700 11px system-ui,sans-serif', 'left');
-    this.text(c, (me.fullBush ? 'Hidden in bush  ' : me.inBush ? 'Sticking out of bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
+    this.text(c, (me.inBush && me.d.cls === 'heavy' ? 'Heavy: bushes don\'t hide you  ' : me.fullBush ? 'Hidden in bush  ' : me.inBush ? 'Sticking out of bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
   }
   drawSticks(c, inp) {
     const a = inp.aim;
@@ -1960,6 +1975,7 @@ const App = {
           '<div class="row"><b>HP</b> ' + d.hp + ' &nbsp;<b>Gun</b> ' + g.name + '</div>' +
           '<div class="row"><b>Pen</b> ' + g.pen + ' mm &nbsp;<b>Dmg</b> ' + g.dmg + ' &nbsp;<b>Reload</b> ' + (g.reload * CFG.reloadScale).toFixed(1) + ' s &nbsp;<b>Acc</b> ' + g.disp + '</div>' +
           '<div class="row"><b>Armor</b> F/S/R ' + los(A.front) + '/' + los(A.side) + '/' + los(A.rear) + ' mm LOS &nbsp;<b>Speed</b> ' + Math.round(d.speed) + ' km/h</div>' +
+          '<div class="rate">' + [['mobility', 'Mobility'], ['damage', 'Damage'], ['reload', 'Reload'], ['camo', 'Camo'], ['armor', 'Armor']].map(([c, n]) => '<span><i>' + n + '</i>' + [1, 2, 3].map(i => '<b class="' + (i <= d.rating[c] ? 'on' : '') + '"></b>').join('') + '</span>').join('') + '</div>' +
           '<div class="note">' + d.note + '</div>';
         card.onclick = () => this.start(k); el.appendChild(card);
       }
