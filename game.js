@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -747,7 +747,7 @@ class Brain {
     this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
     this.tier = TIERS[tier == null ? 1 : tier]; this.tierI = tier == null ? 1 : tier; t.tier = this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
-    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0; this.softRoll = new Map(); this.spotCache = new Map();
+    this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0; this.spotCache = new Map();
     t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
     for (const b of g.map.bushes) if (g.rng() < 0.5) sp.push({ x: b.x, y: b.y });                       // foliage where tanks hide
@@ -1014,12 +1014,10 @@ class Brain {
     if (now > this.watchT) { this.watchT = now + 3 + g.rng() * 4; this.watch = this.enemySide() + (g.rng() - 0.5) * 100 * DEG; }
     return this.watch;
   }
-  // v12 aim point by skill tier: veterans always pick the softest exposed spot on the hull (same search as the player's
-  // auto-aim), regulars do on about half their targets (rolled once per target), rookies aim centre mass and so need the
-  // centre of the hull in view. Spot is kept in hull-local fractions so it follows the target; re-picked every 0.3 s.
+  // v13 aim point by skill tier: regulars and veterans always pick the softest exposed spot on the hull (same search as
+  // the player's auto-aim); rookies aim centre mass and so need the centre of the hull in view. Spot is kept in hull-local fractions so it follows the target; re-picked every 0.3 s.
   usesSoft(e) {
-    if (TKF.centreAim) return false; if (this.tierI >= 2) return true; if (this.tierI <= 0) return false;
-    let v = this.softRoll.get(e.id); if (v === undefined) { v = this.g.rng() < 0.5; this.softRoll.set(e.id, v); } return v;
+    if (TKF.centreAim) return false; return this.tierI >= 1;   // v13: regulars + veterans always, rookies never
   }
   aimSpot(e) {
     const g = this.g, now = g.time, c = this.spotCache.get(e.id); if (c && now - c.t < 0.3) return c.s;
