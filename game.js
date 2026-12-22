@@ -54,14 +54,14 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v23';
+const VERSION = 'v24';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
   speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
   travScale: 1.35,         // hull + turret traverse multiplier (arcade)
   reloadScale: 1 / 1.3,    // v21: reloads 1.3x FASTER than WoT (was 1.3x slower)
-  hpScale: 1.0,            // v20: WoT HP
+  hpScale: 0.75,           // v24: 25% less HP across the board (on top of the per-tier/class median HP)
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
   dispMoveScale: 0.5,      // movement bloom multiplier
@@ -1972,7 +1972,7 @@ const App = {
         const d = TANKS[k], g = d.gun, A = d.armor, los = p => Math.round(p.t / Math.cos(p.s * DEG));
         const card = document.createElement('button'); card.className = 'card'; card.id = 'card-' + k;
         card.innerHTML = '<div class="tn">' + d.name + ' <span>' + d.nation + '</span></div>' +
-          '<div class="row"><b>HP</b> ' + d.hp + ' &nbsp;<b>Gun</b> ' + g.name + '</div>' +
+          '<div class="row"><b>HP</b> ' + Math.round(d.hp * CFG.hpScale) + ' &nbsp;<b>Gun</b> ' + g.name + '</div>' +
           '<div class="row"><b>Pen</b> ' + g.pen + ' mm &nbsp;<b>Dmg</b> ' + g.dmg + ' &nbsp;<b>Reload</b> ' + (g.reload * CFG.reloadScale).toFixed(1) + ' s &nbsp;<b>Acc</b> ' + g.disp + '</div>' +
           '<div class="row"><b>Armor</b> F/S/R ' + los(A.front) + '/' + los(A.side) + '/' + los(A.rear) + ' mm LOS &nbsp;<b>Speed</b> ' + Math.round(d.speed) + ' km/h</div>' +
           '<div class="rate">' + [['mobility', 'Mobility'], ['damage', 'Damage'], ['reload', 'Reload'], ['camo', 'Camo'], ['armor', 'Armor']].map(([c, n]) => '<span><i>' + n + '</i>' + [1, 2, 3].map(i => '<b class="' + (i <= d.rating[c] ? 'on' : '') + '"></b>').join('') + '</span>').join('') + '</div>' +
