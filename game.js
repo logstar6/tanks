@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v27';
+const VERSION = 'v28';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -99,16 +99,20 @@ const TANKS = {
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
   tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
+  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":1,"reload":1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
+  mt25: {"key":"mt25","name":"MT-25","nation":"USSR","cls":"light","tier":6,"hp":800,"len":5.6,"wid":2.8,"hullH":1.5,"hull":{"front":{"t":45,"s":50},"side":{"t":40,"s":0},"rear":{"t":40,"s":30}},"turret":{"front":{"t":45,"s":20},"side":{"t":40,"s":15},"rear":{"t":40,"s":10},"off":0.3,"len":2.3,"wid":2.2},"speed":67,"reverse":23,"hullTrav":48,"turTrav":48,"vr":370,"camoStill":0.282,"camoMove":0.282,"accel":5.5,"pw":64.5,"disp":{"move":0.14,"hullRot":0.14,"tur":0.1},"gun":{"name":"76 mm S-54M","cal":76,"pen":125,"minPen":115,"dmg":115,"reload":4.5,"aim":2.3,"disp":0.42,"shellV":816,"firePen":0.423,"barrel":3.5},"bal":{"pen":1,"reload":1},"model":{"hull":"t34","tur":"round"},"note":"Fastest tank in the game. 125 pen is enough for any heavy's rear."},
+  vk2801: {"key":"vk2801","name":"VK 28.01","nation":"Germany","cls":"light","tier":6,"hp":780,"len":5.3,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":50,"s":35},"side":{"t":30,"s":0},"rear":{"t":30,"s":15}},"turret":{"front":{"t":50,"s":15},"side":{"t":30,"s":20},"rear":{"t":30,"s":10},"off":0,"len":2.3,"wid":2.2},"speed":64,"reverse":22,"hullTrav":58,"turTrav":44,"vr":380,"camoStill":0.25,"camoMove":0.25,"accel":5.54,"pw":65.3,"disp":{"move":0.14,"hullRot":0.14,"tur":0.12},"gun":{"name":"7,5 cm Kw.K. 40 L/48","cal":75,"pen":132,"minPen":110,"dmg":110,"reload":4,"aim":1.9,"disp":0.38,"shellV":790,"firePen":0.375,"barrel":3.7},"bal":{"pen":1,"reload":1},"model":{"hull":"pz4","tur":"box"},"note":"Agile hunter with an accurate 75 mm. Flank, shoot the rear, leave."},
 };
-const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601","t29","is","tiger"];
+const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601","t29","is","tiger","t37","mt25","vk2801"];
 // ---- v20 derived stats (hand-written; survives regeneration of the block above) ----
 // Class changes for the small map (Logan): mediums reload 10% faster and move 10% faster; heavies reload 10% slower and
 // move 30% slower (top speed, reverse, acceleration, hull traverse - not turret traverse). bal = per-tank balance knobs
 // (pen and reload each within +/-10%; trav = extra traverse cut for over-armored tanks). armor = one plate per face: 75% hull + 25% turret by line-of-sight thickness,
 // keeping the hull's slope (so angling/ricochet behaves like the hull).
-const CLASS_MODS = { medium: { reload: 0.9, speed: 1.1, disp: 1 }, heavy: { reload: 1.1, speed: 0.7, disp: 1.33 } };   // v26: heavies' guns 33% less accurate (dispersion)
+const CLASS_MODS = { medium: { reload: 0.9, speed: 1.1, disp: 1 }, heavy: { reload: 1.1, speed: 0.7, disp: 1.33 },
+  light: { reload: 0.65, speed: 1.1, disp: 1 } };   // v28 lights: mediums' mobility; reload 0.65 x reloadScale (1/1.3) = half the WoT reload   // v26: heavies' guns 33% less accurate (dispersion)
 const MOBILITY = 1.1;   // v21: every tank +10% speed, reverse, acceleration and hull traverse (on top of the class change)
-const TANK_ALIAS = { t34: 't3485', sherman: 'e8', pz4: 'pz4s' };   // old URLs / tests
+const TANK_ALIAS = { t34: 't3485', sherman: 'e8', pz4: 'pz4s', mt: 'mt25', vk28: 'vk2801' };   // old URLs / tests
 function blendPlate(h, tu) { const c = Math.cos(h.s * DEG), los = 0.75 * h.t / c + 0.25 * tu.t / Math.cos(tu.s * DEG); return { t: +(los * c).toFixed(1), s: h.s }; }
 for (const k of TANK_KEYS) {
   const t = TANKS[k], m = CLASS_MODS[t.cls] || { reload: 1, speed: 1 }, b = t.bal || { pen: 1, reload: 1 }, g = t.gun;
@@ -123,9 +127,10 @@ for (const k of TANK_KEYS) {
 function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
 // v25: one HP per tier (mediums and heavies equal) = the median WoT HP of the tier's six tanks (T6 1025, T7 1325)
-{ const tiers = {}; for (const k of TANK_KEYS) (tiers[TANKS[k].tier] = tiers[TANKS[k].tier] || []).push(k);
+// v28: lights get their own lower HP = median of the tier's lights (T6: 800 -> 600 in game)
+{ const tiers = {}; for (const k of TANK_KEYS) { const gk = TANKS[k].tier + (TANKS[k].cls === 'light' ? 'L' : ''); (tiers[gk] = tiers[gk] || []).push(k); }
   for (const tr in tiers) { const L = tiers[tr], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), n = hs.length, med = Math.round(n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2); for (const k of L) { TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = med; } } }
-// v22 tank-select ratings: 1-3 bars, ranked among the 6 tanks of the same tier (top 2 = 3 bars, middle 2 = 2, bottom 2 = 1)
+// v22 tank-select ratings: 1-3 bars, ranked among the tanks of the same tier in thirds (v28: tier 6 has 9 with the lights)
 function tankScores(t) {
   const los = p => p.t / Math.cos(p.s * DEG), A = t.armor;
   return { mobility: t.speed / 70 + t.accel / 5.5 + t.hullTrav / 60, damage: t.gun.dmg, reload: -t.gun.reload,
@@ -136,7 +141,7 @@ for (const tier of [6, 7]) {
   for (const k of L) TANKS[k].rating = {};
   for (const cat of ['mobility', 'damage', 'reload', 'camo', 'armor']) {
     const order = L.slice().sort((a, b) => S[b][cat] - S[a][cat]);
-    order.forEach((k, i) => { const v = S[k][cat], first = order.findIndex(q => Math.abs(S[q][cat] - v) < 1e-9); TANKS[k].rating[cat] = first < 2 ? 3 : first < 4 ? 2 : 1; });   // ties share the better rating
+    order.forEach((k, i) => { const v = S[k][cat], first = order.findIndex(q => Math.abs(S[q][cat] - v) < 1e-9); TANKS[k].rating[cat] = first < L.length / 3 ? 3 : first < L.length * 2 / 3 ? 2 : 1; });   // ties share the better rating
   }
 }
 
@@ -359,6 +364,7 @@ class NavGrid {
 // ==== 05_sim.js ====
 const TKF_SIM = (typeof globalThis !== 'undefined' && globalThis.TK_FLAGS) || {};   // test-only switches
 // ===== game simulation (pure, no rendering) =====
+function TK_FLAGS_SIM_HP(d) { const f = globalThis.TK_FLAGS; return f && f.lightHpMul && d.cls === 'light' ? f.lightHpMul : 1; }
 class Game {
   constructor(opt) {
     opt = opt || {};
@@ -378,7 +384,10 @@ class Game {
     const pType = tankKey(opt.playerTank);
     // v20 matchmaking: both teams get the same tier/class lineup (yours: your tank + 5 random slots); tanks are random within each slot
     const gk = k => TANKS[k].tier + TANKS[k].cls, GK = Object.keys(TANK_GROUPS), pick = s => TANK_GROUPS[s][(this.rng() * TANK_GROUPS[s].length) | 0];
-    const lineup = [gk(pType)]; for (let i = 1; i < CFG.teamSize; i++) lineup.push(GK[(this.rng() * GK.length) | 0]);
+    // v28: exactly one light per team - yours if you picked one, otherwise in a random slot; the other slots are random medium/heavy groups
+    const GN = GK.filter(s => !s.endsWith('light')), GL = GK.filter(s => s.endsWith('light'));
+    const lineup = [gk(pType)]; for (let i = 1; i < CFG.teamSize; i++) lineup.push(GN[(this.rng() * GN.length) | 0]);
+    if (GL.length && !lineup[0].endsWith('light')) lineup[1 + ((this.rng() * (CFG.teamSize - 1)) | 0)] = GL[(this.rng() * GL.length) | 0];
     const comp = opt.compA ? opt.compA.map(tankKey) : [pType].concat(lineup.slice(1).map(pick));
     const ecomp = opt.compB ? opt.compB.map(tankKey) : shuffle(lineup.map(pick), this.rng);
     const slots = shuffle([0, 1, 3, 4, 5], this.rng); slots.unshift(2); // player spawns centre
@@ -399,15 +408,15 @@ class Game {
     if (!this.player.brain) this.player.ctrl.turnRate = 0;
   }
   addTank(key, team, sp, isPlayer) {
-    const d = TANKS[key];
+    const d = TANKS[key], hpm = globalThis.TK_FLAGS && TK_FLAGS_SIM_HP(d) || 1;   // test-only light HP multiplier
     const t = {
       id: this.tanks.length, key: key, d: d, team: team, isPlayer: isPlayer, name: d.name,
-      x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale), maxHp: Math.round(d.hp * CFG.hpScale), alive: true,
+      x: sp[0], y: sp[1], h: team === 0 ? Math.PI / 2 : -Math.PI / 2, v: 0, vx: 0, vy: 0, hp: Math.round(d.hp * CFG.hpScale * hpm), maxHp: Math.round(d.hp * CFG.hpScale * hpm), alive: true,
       reload: 1.5, dispF: 3, rev: false, tur: 0, hullRate: 0, turRate: 0,
       ctrl: { moveAngle: 0, throttle: 0, holdHeading: null, aimAngle: null, aimRate: 1, turnRate: null, fire: false, revIn: 155, revOut: 120 },
       lastFire: -99, spot: [-99, -99], known: [null, null], spottedSince: null, inBush: false, fullBush: false, camoNow: 0,
       lastHit: null, crushSlow: 0, deathTime: 0, killedBy: null,
-      stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0 },
+      stats: { shots: 0, hits: 0, pens: 0, rics: 0, nopens: 0, dmg: 0, kills: 0, taken: 0, blocked: 0, spots: 0, pf: { front: 0, side: 0, rear: 0 } },
     };
     t.tur = t.h; t.ctrl.aimAngle = t.h; t.ctrl.moveAngle = t.h;
     this.tanks.push(t); return t;
@@ -469,7 +478,7 @@ class Game {
       const want = t.rev ? angNorm(c.moveAngle + Math.PI) : c.moveAngle;
       const dd = Math.abs(angNorm(want - t.h));
       t.h = angStep(t.h, want, trav * dt);
-      const al = Math.cos(Math.min(dd, Math.PI / 2)), f = Math.max(0, (al - 0.35) / 0.65);
+      const al = Math.cos(Math.min(dd, Math.PI / 2)), f = Math.max(t.d.cls === 'light' && !t.rev ? 0.5 : 0, (al - 0.35) / 0.65);   // v28: lights carve turns at half speed or more instead of stopping to pivot
       targetV = (t.rev ? -revMax : fwdMax) * Math.min(1, c.throttle) * f;
     } else { if (t.isPlayer && !t.brain) t.rev = false; if (c.holdHeading != null) t.h = angStep(t.h, c.holdHeading, trav * dt); }
     const braking = (t.v > 0 && targetV < t.v) || (t.v < 0 && targetV > t.v);
@@ -543,7 +552,7 @@ class Game {
     const res = resolveHit(s.g, pen, plate, geo.cosH, this.rng);
     o.stats.hits++; t.lastHit = { x: o.x, y: o.y, t: this.time, by: o };
     let dealt = 0;
-    if (res.result === 'pen') { dealt = Math.min(res.dmg, t.hp); t.hp -= res.dmg; o.stats.dmg += dealt; o.stats.pens++; t.stats.taken += dealt; }
+    if (res.result === 'pen') { dealt = Math.min(res.dmg, t.hp); t.hp -= res.dmg; o.stats.dmg += dealt; o.stats.pens++; o.stats.pf[geo.face]++; t.stats.taken += dealt; }
     else { if (res.result === 'ricochet') o.stats.rics++; else o.stats.nopens++; t.stats.blocked += s.g.dmg; if (o.brain && o.brain.target === t) o.brain.fails++; }
     this.events.push({ k: 'hit', x: hx, y: hy, t: t, by: o, res: res, dealt: dealt, part: geo.part, face: geo.face, pen: pen, plate: plate, dist: s.dist, a: Math.atan2(s.dy, s.dx) });
     if (t.hp <= 0) this.kill(t, o);
@@ -763,7 +772,7 @@ const GOAL_W = {
   med: { scout: 1.0, flank: 1.0, overwatch: 1.3, aggressive: 1.1, wait: 0.9 },
   heavy: { scout: 0, flank: 0.6, overwatch: 1.3, aggressive: 1.6, wait: 1.0 },   // v22: bushes don't hide heavies -> no bush scouting
 };
-function goalStyle(d) { return d.cls === 'heavy' ? 'heavy' : d.wot.speed >= 54 ? 'fastMed' : 'med'; }
+function goalStyle(d) { return d.cls === 'heavy' ? 'heavy' : d.cls === 'light' || d.wot.speed >= 54 ? 'fastMed' : 'med'; }
 // v9 skill tiers. react = seconds to acquire a newly lit tank; snap = veteran reaction when the gun is already on it
 // (pre-aimed at where it was last seen); memory = seconds the gun stays on a target's last seen spot; scoot = chance to
 // back into cover right after firing.
@@ -936,6 +945,7 @@ class Brain {
     this.target = best || (this.mode === 'flank' ? this.target : null);
     const hitNow = t.lastHit && now - t.lastHit.t < 0.25;
     if (hitNow) this.threat = { a: Math.atan2(t.lastHit.y - t.y, t.lastHit.x - t.x), t: now, x: t.lastHit.x, y: t.lastHit.y };
+    if (t.d.cls === 'light' && !TKF.noLight) { this.lightThink(threats, hpF); return; }   // v28: lights run their own brain
     const busy = this.mode === 'retreat' || this.mode === 'scoot' || this.mode === 'flank';
     // --- retreat: badly hurt, or outnumbered nearby, after taking a hit ---
     if (!busy && hitNow) {
@@ -1067,6 +1077,152 @@ class Brain {
       this.holdUntil = now + O.hold * (1.4 - Math.min(1, A) * 0.6);
     }
   }
+  // ===== v28 light tanks (Logan): never park. Opening = a wide edge route on the side fewer teammates are heading.
+  // Then hunt: pick a known enemy (heavies, damaged and isolated ones first), get round to its rear arc and weave there at
+  // ~19 m, snap-firing on the move. After each shot, or when its gun swings onto us, swing wide and come back in.
+  // Hurt and hit, or 3+ enemies close: run (still moving) and pick again. No enemy known: patrol likely spots (spotting).
+  lightThink(threats, hpF) {
+    const g = this.g, t = this.t, now = g.time; let L = this.L;
+    if (!L) {
+      L = this.L = { phase: 'route', ri: 0, tgt: null, att: false, feintUntil: 0, stalkSince: null, outUntil: 0, evadeUntil: 0, pickAt: 0, seenH: {}, goal: null, direct: false, pathAt: 0, noDirect: 0, pp: null };
+      let w = 0, east = 0;
+      for (const o of g.tanks) { if (o === t || o.team !== t.team || !o.brain || !o.brain.obj) continue; const O = o.brain.obj, p = O.pts && O.pts.length ? O.pts[O.pts.length - 1] : O.spot; if (p) { if (p.x < g.map.W / 2) w++; else east++; } }
+      const side = w === east ? (g.rng() < 0.5 ? 0 : 1) : w > east ? 1 : 0;
+      L.route = GOALS.flank.routes[side].filter(p => p[1] < 85).map(p => this.pt(p));   // our half of the edge route only - don't dive in alone
+      t.ctrl.revIn = 999; t.ctrl.revOut = 999;   // never back up (only to get unstuck) - turn round at speed
+    }
+    this.mode = 'light'; this.releaseClaim(); this.obj = null;
+    for (const e of g.tanks) if (e.alive && e.team !== t.team && g.visibleTo(t.team, e)) { L.seenH[e.id] = e.h; (L.seenTur || (L.seenTur = {}))[e.id] = e.tur; }
+    const hitNow = t.lastHit && now - t.lastHit.t < 0.25;
+    let close = 0, cx = 0, cy = 0; for (const e of threats) if (Math.hypot(e.x - t.x, e.y - t.y) < 30) { close++; cx += e.x; cy += e.y; }
+    if (now > L.evadeUntil && ((hitNow && hpF < 0.4) || close >= 3)) {
+      const fx = close ? cx / close : t.lastHit.x, fy = close ? cy / close : t.lastHit.y, a0 = Math.atan2(t.y - fy, t.x - fx);
+      let q = null; const hs = this.hiddenSpot(close ? threats : [{ x: t.lastHit.x, y: t.lastHit.y }], 12, 28); if (hs && hs.hidden) q = { x: hs.x, y: hs.y };
+      if (!q) for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) { q = this.freeNear(t.x + Math.cos(a0 + da) * 28, t.y + Math.sin(a0 + da) * 28); if (q && Math.hypot(q.x - t.x, q.y - t.y) > 12) break; q = null; }
+      if (q) { L.circle = null; L.evadeUntil = now + 4 + g.rng() * 2; L.tgt = null; L.pickAt = L.evadeUntil; L.phase = 'hunt'; this.lightEvades = (this.lightEvades || 0) + 1; this.lightGo(q, true); return; }
+    }
+    if (now < L.evadeUntil) { L.circle = null; if (L.goal && Math.hypot(L.goal.x - t.x, L.goal.y - t.y) > 5) { this.lightGo(L.goal); return; } L.evadeUntil = 0; }
+    const kn0 = L.tgt && L.tgt.known[t.team];
+    if (now > L.pickAt || !L.tgt || !L.tgt.alive || !kn0 || now - kn0.t > 8) { const n = this.lightPick(hpF); if (n !== L.tgt) L.dirSet = false; L.tgt = n; L.pickAt = now + 1; }
+    // opening: run our half of the edge route, then patrol that flank (moving, spotting) until the fight has started
+    // (2+ shots by other tanks, or 35 s) - then go hunting. A close, isolated enemy on the way can still be jumped.
+    if (L.phase === 'route' || L.phase === 'scout') {
+      let shots = 0; for (const n of g.noise) if (Math.hypot(n.x - t.x, n.y - t.y) > 3) shots++;
+      const kn = L.tgt && L.tgt.known[t.team], jump = kn && Math.hypot(kn.x - t.x, kn.y - t.y) < 30;
+      if (shots >= 2 || now > 35 || jump) L.phase = 'hunt';
+      else if (L.phase === 'route') { while (L.ri < L.route.length && Math.hypot(L.route[L.ri].x - t.x, L.route[L.ri].y - t.y) < 7) L.ri++; if (L.ri < L.route.length) { this.lightGo(L.route[L.ri]); return; } L.phase = 'scout'; L.si = 0; }
+      if (L.phase === 'scout') { const n = L.route.length, P = [L.route[n - 1], L.route[Math.max(0, n - 2)]], q = P[L.si % 2]; if (Math.hypot(q.x - t.x, q.y - t.y) < 7) L.si++; this.lightGo(P[L.si % 2]); return; }
+    }
+    const e = L.tgt;
+    if (!e && hpF < 0.5) {   // hurt and nothing to finish off: fall back behind our own tanks and keep spotting from there
+      let mx = 0, my = 0, n = 0; for (const o of g.tanks) if (o !== t && o.alive && o.team === t.team) { mx += o.x; my += o.y; n++; }
+      const hx = n ? mx / n : t.x, hy = n ? my / n + this.back() * 15 : t.y + this.back() * 30;
+      if (!L.pp || L.ppHurt !== true || Math.hypot(L.pp.x - t.x, L.pp.y - t.y) < 7) { const a2 = g.rng() * Math.PI * 2; L.pp = this.freeNear(hx + Math.cos(a2) * 12, hy + Math.sin(a2) * 12); L.ppHurt = true; }
+      if (L.pp) this.lightGo(L.pp); return;
+    }
+    if (!e) { L.ppHurt = false;   // patrol: keep moving through likely spots so the team gets spotting
+      if (!L.pp || Math.hypot(L.pp.x - t.x, L.pp.y - t.y) < 7) for (let k = 0; k < this.search.length; k++) { const s = this.search[(this.searchI++) % this.search.length]; if (Math.hypot(s.x - t.x, s.y - t.y) > 20) { L.pp = s; break; } }
+      if (L.pp) this.lightGo(L.pp); return;
+    }
+    const vis = g.visibleTo(t.team, e), kn = e.known[t.team], ex = vis ? e.x : kn.x, ey = vis ? e.y : kn.y;
+    const eh = vis ? e.h : L.seenH[e.id] != null ? L.seenH[e.id] : Math.atan2(t.y - ey, t.x - ex) + Math.PI;
+    const d = Math.hypot(t.x - ex, t.y - ey), rel = angNorm(Math.atan2(t.y - ey, t.x - ex) - eh - Math.PI);   // rel 0 = right behind it
+    if (!vis && d < 9) { kn.t = -99; L.tgt = null; L.pickAt = 0; return; }   // it's not where we last saw it
+    // timing (as a WoT light player would): go in while the target is reloading (or its gun points well away) and no other
+    // loaded enemy has a line on us; otherwise stalk just out of its sight, still moving. Waited 5 s -> feint in to bait a shot.
+    const eLeft = e.d.gun.reload * CFG.reloadScale - (now - e.lastFire), eTur = vis ? e.tur : L.seenTur && L.seenTur[e.id] != null ? L.seenTur[e.id] : Math.atan2(t.y - ey, t.x - ex), gunOff = Math.abs(angNorm(eTur - Math.atan2(t.y - ey, t.x - ex)));   // out of sight: assume its gun is still where we last saw it
+    let danger = 0;
+    for (const o of g.tanks) { if (o === e || !o.alive || o.team === t.team) continue; const k = o.known[t.team]; if (!k || now - k.t > 6) continue; const vo = g.visibleTo(t.team, o), ox = vo ? o.x : k.x, oy = vo ? o.y : k.y;
+      if (Math.hypot(ox - t.x, oy - t.y) > 50 || !g.losClear(ox, oy, t.x, t.y)) continue; if (o.d.gun.reload * CFG.reloadScale - (now - o.lastFire) < 0.8) danger++; }
+    const safe = (eLeft > 1.2 || gunOff > 50 * DEG) && !danger;
+    if (safe || now < L.feintUntil) { L.stalkSince = null; if (!L.att) { L.att = true; L.spotAt = 0; } }
+    else { if (L.att) { L.att = false; L.spotAt = 0; L.circle = null; } if (L.stalkSince == null) L.stalkSince = now; if (now - L.stalkSince > 5 && !danger) { L.feintUntil = now + 2.5; L.stalkSince = null; this.lightFeints = (this.lightFeints || 0) + 1; } }
+    const att = L.att;
+    // attacking, close, with a clear line: CIRCLE it (tight on heavies - their turret + hull can't keep up), shooting whenever loaded
+    if (att && vis && d < 32 && e.d.cls === 'heavy' && g.losClear(t.x, t.y, e.x, e.y)) {
+      if (!L.circle || L.circle.e !== e) { L.circle = { e: e, dir: rel > 0 ? -1 : 1, flipAt: 0 }; this.lightCircles = (this.lightCircles || 0) + 1; }
+      L.circle.r = e.d.cls === 'heavy' ? 13 : 17; L.goal = null; return;
+    }
+    L.circle = null;
+    // otherwise drive to a point around it: with a line to it when attacking, out of its (and others') sight when stalking
+    if (!L.spot || now > L.spotAt || Math.hypot(L.spot.x - t.x, L.spot.y - t.y) < 5) { L.spot = this.lightSpot(e, ex, ey, eh, d, hpF, !att); L.spotAt = now + 0.4; }
+    if (L.spot) this.lightGo(L.spot); else { L.tgt = null; L.pickAt = now + 0.5; }
+  }
+  // candidate points around the target: line of fire to it (or the opposite while breaking off), few other known enemies
+  // looking at the point, its rear arc, not too far to drive, and not where we already are (keep moving)
+  lightSpot(e, ex, ey, eh, d, hpF, out) {
+    const g = this.g, t = this.t, now = g.time, K = [];
+    for (const o of g.tanks) { if (!o.alive || o.team === t.team || o === e) continue; const k = o.known[t.team]; if (k && now - k.t < 10) K.push(g.visibleTo(t.team, o) ? { x: o.x, y: o.y } : k); }
+    const radii = d > 42 ? [30, 38] : out ? [26, 33, 40] : hpF < 0.4 ? [20, 26] : [14, 19, 25];
+    let best = null, bs = 1e9;
+    for (let i = -5; i <= 5; i++) {
+      const rel = i * 22 * DEG, ang = eh + Math.PI + rel;
+      for (const R of radii) {
+        const p = this.freeNear(ex + Math.cos(ang) * R, ey + Math.sin(ang) * R); if (!p) continue;
+        const mv = Math.hypot(p.x - t.x, p.y - t.y); if (mv < 6) continue;
+        const los = g.losClear(p.x, p.y, ex, ey); let exp = 0; for (const k of K) if (Math.hypot(k.x - p.x, k.y - p.y) < 55 && g.losClear(k.x, k.y, p.x, p.y)) exp++;
+        const turn = Math.abs(angNorm(Math.atan2(p.y - t.y, p.x - t.x) - t.h)) / DEG;   // keep rolling: prefer points ahead of the hull
+        const s = (out ? (los ? 20 : 0) : (los ? 0 : 22)) + exp * (out || hpF < 0.4 ? 30 : 18) + Math.abs(rel) / DEG * 0.12 + mv * 0.25 + turn * 0.1;
+        if (s < bs) { bs = s; best = p; }
+      }
+    }
+    return best;
+  }
+  lightPick(hpF) {
+    const g = this.g, t = this.t, now = g.time; let best = null, bs = 1e9;
+    for (const e of g.tanks) {
+      if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 8) continue;
+      if (hpF < 0.5 && e.hp / e.maxHp > 0.35) continue;   // hurt: only finish off badly damaged enemies
+      const vis = g.visibleTo(t.team, e), x = vis ? e.x : kn.x, y = vis ? e.y : kn.y, d = Math.hypot(x - t.x, y - t.y);
+      let near = 0; for (const o of g.tanks) if (o !== e && o.alive && o.team === e.team) { const k2 = o.known[t.team]; if (k2 && now - k2.t < 10 && Math.hypot(k2.x - x, k2.y - y) < 30) near++; }
+      const onUs = vis && Math.abs(angNorm(e.tur - Math.atan2(t.y - e.y, t.x - e.x))) < 20 * DEG, busy = now - e.lastFire < 4 && !onUs;
+      let mates = 0; for (const o of g.tanks) if (o !== t && o.alive && o.team === t.team && Math.hypot(o.x - x, o.y - y) < 45) mates++;   // already fighting our team?
+      let s = d + Math.max(0, d - 50) * 1.5 + near * (hpF < 0.4 ? 34 : 16) - (e.d.cls === 'heavy' ? 12 : 0) - (1 - e.hp / e.maxHp) * 20 + (vis ? 0 : 8) - (e === this.L.tgt ? 10 : 0) + (e.d.cls === 'light' ? 40 : 0) + (onUs ? 15 : 0) - (busy ? 15 : 0) + (mates ? 0 : 12);
+      if (s < bs) { bs = s; best = e; }
+    }
+    return best;
+  }
+  lightGo(q, force) {
+    const g = this.g, t = this.t, L = this.L, now = g.time; L.goal = q;
+    L.direct = now > L.noDirect && g.nav.lineFree(t.x, t.y, q.x, q.y);
+    if (!L.direct && (force || now > L.pathAt || !this.path || this.pathI >= this.path.length)) { this.setGoal(q.x, q.y, true); L.pathAt = now + 0.7; }
+  }
+  steerTo(c, x, y) {
+    const t = this.t, dd = Math.hypot(x - t.x, y - t.y) || 1; let mx = (x - t.x) / dd, my = (y - t.y) / dd;
+    for (const o of this.g.tanks) { if (o === t || !o.alive) continue; const dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy); if (d > 8 || d < 0.01) continue; if (-(dx * mx + dy * my) / d < -0.3) continue; const k = (8 - d) / 8 * 1.5; mx += dx / d * k; my += dy / d * k; }
+    c.moveAngle = Math.atan2(my, mx); c.throttle = 1;
+  }
+  lightFireDisp(e) { const t = this.t, tp = this.g.turretPos(t), d = Math.max(1, Math.hypot(e.x - tp.x, e.y - tp.y)), r1 = t.d.gun.disp / 100 * CFG.dispScale; return clamp(1.2 * this.expo(e) / (d * r1), 1.3, 9); }
+  lightControl(dt, c) {
+    const g = this.g, t = this.t, now = g.time, L = this.L; let moving = true;
+    if (L.revBack && now > L.revBack) { L.revBack = 0; t.ctrl.revIn = 999; t.ctrl.revOut = 999; }   // unstuck: back to never reversing
+    const C = L.circle;
+    if (C && C.e.alive) {   // tangent steering round the target + pull toward radius r; blocked ahead -> reverse the circle
+      const e = C.e, dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, k = clamp((d - C.r) / 6, -1, 1);
+      let mx = -uy * C.dir - k * ux, my = ux * C.dir - k * uy; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+      const px = t.x + mx * 6, py = t.y + my * 6;
+      if ((!g.nav.free(px, py) || !g.nav.lineFree(t.x, t.y, px, py)) && now > C.flipAt) { C.dir = -C.dir; C.flipAt = now + 1.2; this.lightFlips = (this.lightFlips || 0) + 1; }
+      this.steerTo(c, t.x + mx * 8, t.y + my * 8);
+    } else if (L.goal && L.direct) this.steerTo(c, L.goal.x, L.goal.y);
+    else if (this.followPath(c)) c.throttle = Math.max(c.throttle, 0.8);
+    else if (L.goal) this.steerTo(c, L.goal.x, L.goal.y);
+    else moving = false;
+    // fire on the move: loaded, gun on it, and the aim circle at that range is tight enough (ease off the throttle to steady it)
+    const T = C && C.e.alive ? C.e : L.tgt; let e = null;
+    if (T && T.alive && g.visibleTo(t.team, T) && g.inViewBox(t, T) && this.aimSpot(T)) e = T;
+    else if (this.target && this.target.alive && g.visibleTo(t.team, this.target) && g.inViewBox(t, this.target)) e = this.target;
+    if (e) {
+      const aim = this.leadAim(e), off = Math.abs(angNorm(t.tur - aim)), thr = this.lightFireDisp(e); c.aimAngle = aim;
+      if (t.reload < 0.4 && off < 15 * DEG && t.dispF > thr) c.throttle = Math.min(c.throttle, 0.55);
+      const dd = Math.max(4, Math.hypot(e.x - t.x, e.y - t.y));
+      if (now >= this.reactAt && t.reload <= 0 && off < Math.asin(Math.min(1, 0.9 / dd)) && t.dispF < thr && this.clearShot(e)) { c.fire = true; this.lastShot = now; this.aimSince = now; }   // gun within ~0.9 m of the aim point
+    } else { const k = T && T.alive && T.known[t.team]; c.aimAngle = k ? Math.atan2(k.y - t.y, k.x - t.x) : this.idleAim(); }
+    if (moving) {
+      const real = this.lastPos ? Math.hypot(t.x - this.lastPos.x, t.y - this.lastPos.y) / Math.max(dt, 1e-3) : 9; this.lastPos = { x: t.x, y: t.y };
+      if (real < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
+      if (this.stuckT > 1.2) { this.stuckT = 0; this.unstickUntil = now + 0.7 + g.rng() * 0.5; this.unstickAngle = t.h + Math.PI + (g.rng() - 0.5) * 1.4; L.pathAt = 0; L.noDirect = now + 3; L.spotAt = 0; t.ctrl.revIn = 115; t.ctrl.revOut = 70; L.revBack = this.unstickUntil; this.lightStuck = (this.lightStuck || 0) + 1; }
+    } else { this.lastPos = null; c.moveAngle = t.h; c.throttle = 0.5; }
+  }
   pursuitTarget(hpF) {
     const g = this.g, t = this.t, now = g.time; if (hpF < 0.35 || TKF.noPursue) return null;
     let best = null, bd = 1e9;
@@ -1194,6 +1350,7 @@ class Brain {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
     c.fire = false; c.holdHeading = null; c.aimRate = 1; c.throttle = 0;
     if (now < this.unstickUntil) { c.moveAngle = this.unstickAngle; c.throttle = 1; c.aimAngle = this.idleAim(); return; }
+    if (this.L && this.mode === 'light') { this.lightControl(dt, c); return; }
     if (this.mode === 'engage' && this.target && this.target.alive) {
       const e = this.target, b = Math.atan2(e.y - t.y, e.x - t.x), a1 = b + this.angleOff, a2 = b - this.angleOff;
       // v16: regulars/veterans with a loaded gun take the shot first and angle the hull while reloading (swinging the
@@ -1805,7 +1962,7 @@ class Hud {
     const f = me.hp / me.maxHp; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y, bw, 9); c.fillStyle = f > 0.5 ? '#5fd36a' : f > 0.25 ? '#ffd23f' : '#ff5a4a'; c.fillRect(x, y, bw * f, 9);
     const rmax = me.d.gun.reload * CFG.reloadScale, rl = me.reload; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(x, y + 15, bw, 6); c.fillStyle = rl > 0 ? '#e8e8e8' : '#7dff8a'; c.fillRect(x, y + 15, bw * (1 - rl / rmax), 6);
     this.text(c, rl > 0 ? 'Reload ' + rl.toFixed(1) + 's' : 'READY', x, y + 34, rl > 0 ? '#dddddd' : '#7dff8a', '700 11px system-ui,sans-serif', 'left');
-    this.text(c, (me.inBush && me.d.cls === 'heavy' ? 'Heavy: bushes don\'t hide you  ' : me.fullBush ? 'Hidden in bush  ' : me.inBush ? 'Sticking out of bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
+    this.text(c, (me.d.cls === 'light' ? 'Auto-fire  ' : '') + (me.inBush && me.d.cls === 'heavy' ? 'Heavy: bushes don\'t hide you  ' : me.fullBush ? 'Hidden in bush  ' : me.inBush ? 'Sticking out of bush  ' : '') + 'Aim ' + Math.max(0, Math.round(100 / me.dispF)) + '%', x + bw, y + 34, '#cfe8ff', '600 11px system-ui,sans-serif', 'right');
   }
   drawSticks(c, inp) {
     const a = inp.aim;
@@ -1968,8 +2125,8 @@ const App = {
     const el = document.getElementById('cards'); el.innerHTML = '';
     // v20: 12 tanks grouped by tier and class; numbers shown are the in-game values (after class changes / balance)
     const FL = { USA: '\u{1F1FA}\u{1F1F8}', USSR: '\u262D', Germany: '\u2720' };
-    for (const gk of ['6medium', '7medium', '6heavy', '7heavy']) {
-      const hd = document.createElement('div'); hd.className = 'grp'; hd.textContent = 'Tier ' + gk[0] + ' ' + (gk.slice(1) === 'heavy' ? 'heavy' : 'medium') + ' tanks'; el.appendChild(hd);
+    for (const gk of ['6light', '6medium', '7medium', '6heavy', '7heavy']) {
+      const hd = document.createElement('div'); hd.className = 'grp'; hd.textContent = 'Tier ' + gk[0] + ' ' + gk.slice(1) + ' tanks' + (gk === '6light' ? ' (also fight tier 7, gun fires itself)' : ''); el.appendChild(hd);
       for (const k of TANK_GROUPS[gk]) {
         const d = TANKS[k], g = d.gun, A = d.armor, los = p => Math.round(p.t / Math.cos(p.s * DEG));
         const card = document.createElement('button'); card.className = 'card'; card.id = 'card-' + k;
@@ -2121,6 +2278,8 @@ const App = {
       else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
     }
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
+    // v28 lights fire by themselves: loaded, the shot would hit the locked target, and the aim circle there is under ~1.3 m
+    if (me.d.cls === 'light' && this.lockT && me.reload <= 0 && hasShot(this.lockT)) { const tr = g.aimTrace(me, me.team); if (tr.tank === this.lockT && g.dispRad(me) * tr.dist < 1.3) c.fire = true; }
   },
 };
 function showErr(err) { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent = 'ERROR (screenshot this): ' + (err && (err.stack || err.message) || err); }
