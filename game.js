@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v14';
+const VERSION = 'v15';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -1513,8 +1513,8 @@ class Hud {
     if (!me.alive) this.text(c, focus === me ? 'Destroyed' : 'Destroyed \u2014 spectating ' + focus.name, W / 2, st + 100, '#ffffff', '700 14px system-ui,sans-serif');
     if (!inp.touched && g.time < 14 && me.alive) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
-      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle: tap = fire.  Tap a tank or \u21C4 to switch target', W / 2, y + 18, '#ffffff', f2); }
-      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap a tank or \u21C4 to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
+      if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle: tap = fire.  Tap a tank to switch target', W / 2, y + 18, '#ffffff', f2); }
+      else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap a tank to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
     }
     if (inp.mode === 'tap' && me.alive) { const z = inp.fireZone(); c.fillStyle = 'rgba(255,190,60,0.13)'; c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); c.stroke(); this.text(c, 'FIRE', z.x, z.y + 5, 'rgba(255,214,130,0.9)', '800 15px system-ui,sans-serif'); if (this.nTargets > 1) this.text(c, '\u25C0 swipe \u25B6', z.x, z.y + 22, 'rgba(255,214,130,0.8)', '700 10px system-ui,sans-serif'); }
     if (inp.showSwitch) { // v8: SWITCH TARGET button above the usual aim-thumb spot
@@ -1877,7 +1877,7 @@ const App = {
       if (hasShot(this.lockT)) this.lockShotT = g.time;
       else if (g.time - this.lockShotT > 0.5 && g.time - (this.pickT || -99) > 1.5) { const alt = closest(targets.filter(e => e !== this.lockT && hasShot(e))); if (alt) { this.lockT = this.lockPrev = alt; this.lockShotT = g.time; } }
     }
-    this.inp.autoAim = targets.length > 0; this.inp.showSwitch = me.alive && targets.length > 1;
+    this.inp.autoAim = targets.length > 0; this.inp.showSwitch = false;   // v15: switch button removed at Logan's request - tap a tank to switch
     this.hud.lock = this.lockT; this.hud.nTargets = targets.length; this.hud.targets = targets; this.hud.lockShot = this.lockT ? hasShot(this.lockT) : false;
     if (this.lockT) {
       // aim at the softest exposed part; if it just ducked out of sight, keep aiming where it was last exposed
