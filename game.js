@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v29';
+const VERSION = 'v30';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -99,7 +99,7 @@ const TANKS = {
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
   tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
-  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":1,"reload":1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
+  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
   mt25: {"key":"mt25","name":"MT-25","nation":"USSR","cls":"light","tier":6,"hp":800,"len":5.6,"wid":2.8,"hullH":1.5,"hull":{"front":{"t":45,"s":50},"side":{"t":40,"s":0},"rear":{"t":40,"s":30}},"turret":{"front":{"t":45,"s":20},"side":{"t":40,"s":15},"rear":{"t":40,"s":10},"off":0.3,"len":2.3,"wid":2.2},"speed":67,"reverse":23,"hullTrav":48,"turTrav":48,"vr":370,"camoStill":0.282,"camoMove":0.282,"accel":5.5,"pw":64.5,"disp":{"move":0.14,"hullRot":0.14,"tur":0.1},"gun":{"name":"76 mm S-54M","cal":76,"pen":125,"minPen":115,"dmg":115,"reload":4.5,"aim":2.3,"disp":0.42,"shellV":816,"firePen":0.423,"barrel":3.5},"bal":{"pen":1,"reload":1},"model":{"hull":"t34","tur":"round"},"note":"Fastest tank in the game. 125 pen is enough for any heavy's rear."},
   vk2801: {"key":"vk2801","name":"VK 28.01","nation":"Germany","cls":"light","tier":6,"hp":780,"len":5.3,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":50,"s":35},"side":{"t":30,"s":0},"rear":{"t":30,"s":15}},"turret":{"front":{"t":50,"s":15},"side":{"t":30,"s":20},"rear":{"t":30,"s":10},"off":0,"len":2.3,"wid":2.2},"speed":64,"reverse":22,"hullTrav":58,"turTrav":44,"vr":380,"camoStill":0.25,"camoMove":0.25,"accel":5.54,"pw":65.3,"disp":{"move":0.14,"hullRot":0.14,"tur":0.12},"gun":{"name":"7,5 cm Kw.K. 40 L/48","cal":75,"pen":132,"minPen":110,"dmg":110,"reload":4,"aim":1.9,"disp":0.38,"shellV":790,"firePen":0.375,"barrel":3.7},"bal":{"pen":1,"reload":1},"model":{"hull":"pz4","tur":"box"},"note":"Agile hunter with an accurate 75 mm. Flank, shoot the rear, leave."},
 };
@@ -110,7 +110,7 @@ const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601
 // (pen and reload each within +/-10%; trav = extra traverse cut for over-armored tanks). armor = one plate per face: 75% hull + 25% turret by line-of-sight thickness,
 // keeping the hull's slope (so angling/ricochet behaves like the hull).
 const CLASS_MODS = { medium: { reload: 0.9, speed: 1.1, disp: 1 }, heavy: { reload: 1.1, speed: 0.7, disp: 1.33 },
-  light: { reload: 0.52, speed: 1.75 / 1.1, disp: 1, tur: 1.5 } };   // v29 lights: speed/accel/hull traverse 1.75x WoT (with MOBILITY), turret traverse 1.5x, reload 0.52 x reloadScale (1/1.3) = WoT x 0.4   // v26: heavies' guns 33% less accurate (dispersion)
+  light: { reload: 0.52, speed: 1.575 / 1.1, disp: 1, tur: 1.5 } };   // v30 lights: speed/accel/hull traverse 1.575x WoT (with MOBILITY; v29 1.75x -10%), turret traverse 1.5x, reload 0.52 x reloadScale (1/1.3) = WoT x 0.4   // v26: heavies' guns 33% less accurate (dispersion)
 const MOBILITY = 1.1;   // v21: every tank +10% speed, reverse, acceleration and hull traverse (on top of the class change)
 const TANK_ALIAS = { t34: 't3485', sherman: 'e8', pz4: 'pz4s', mt: 'mt25', vk28: 'vk2801' };   // old URLs / tests
 function blendPlate(h, tu) { const c = Math.cos(h.s * DEG), los = 0.75 * h.t / c + 0.25 * tu.t / Math.cos(tu.s * DEG); return { t: +(los * c).toFixed(1), s: h.s }; }
@@ -127,10 +127,10 @@ for (const k of TANK_KEYS) {
 function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
 // v25: one HP per tier (mediums and heavies equal) = the median WoT HP of the tier's six tanks (T6 1025, T7 1325)
-// v29: lights get the same HP as their tier's mediums/heavies (the median is taken over mediums + heavies only)
+// v30: mediums keep the tier median (over mediums + heavies), heavies get +10%, lights -10% (Logan)
 { const tiers = {}; for (const k of TANK_KEYS) if (TANKS[k].cls !== 'light') (tiers[TANKS[k].tier] = tiers[TANKS[k].tier] || []).push(k);
   for (const tr in tiers) { const L = tiers[tr], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), n = hs.length, med = Math.round(n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2);
-    for (const k of TANK_KEYS) if (TANKS[k].tier === +tr) { TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = med; } } }
+    for (const k of TANK_KEYS) if (TANKS[k].tier === +tr) { const c = TANKS[k].cls; TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = Math.round(med * (c === 'heavy' ? 1.1 : c === 'light' ? 0.9 : 1)); } } }
 // v22 tank-select ratings: 1-3 bars, ranked among the tanks of the same tier in thirds (v28: tier 6 has 9 with the lights)
 function tankScores(t) {
   const los = p => p.t / Math.cos(p.s * DEG), A = t.armor;
@@ -500,7 +500,8 @@ class Game {
   dispUpdate(t, dt) {
     const d = t.d, ms = CFG.dispMoveScale, kmh = Math.hypot(t.vx, t.vy) / CFG.speedScale;
     const hr = t.hullRate / DEG / CFG.travScale, tr = t.turRate / DEG / CFG.travScale;
-    const a = d.disp.move * kmh * ms, b = d.disp.hullRot * hr * ms, cc = d.disp.tur * tr * ms;   // v4: turret rotation blooms again
+    const pl = d.cls === 'light' && t.isPlayer && !t.brain ? 1.25 : 1;   // v30: player-driven lights bloom 25% more from driving / hull turning (bots unchanged)
+    const a = d.disp.move * kmh * ms * pl, b = d.disp.hullRot * hr * ms * pl, cc = d.disp.tur * tr * ms;   // v4: turret rotation blooms again
     const target = Math.sqrt(1 + a * a + b * b + cc * cc);
     if (target > t.dispF) t.dispF = lerp(t.dispF, target, Math.min(1, dt * 12));
     else t.dispF = Math.max(target, t.dispF * Math.exp(-dt / (d.gun.aim * CFG.aimScale)));
