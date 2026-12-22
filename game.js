@@ -54,13 +54,14 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v30';
+const VERSION = 'v31';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
   speedScale: 0.55 / 3.6,  // WoT km/h -> game m/s
   travScale: 1.35,         // hull + turret traverse multiplier (arcade)
   reloadScale: 1 / 1.3,    // v21: reloads 1.3x FASTER than WoT (was 1.3x slower)
+  playerBrake: 25,         // v31: braking decel (m/s^2) for the tank you drive; bots use 10
   hpScale: 0.75,           // v24: 25% less HP across the board (on top of the per-tier/class median HP)
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
@@ -483,7 +484,8 @@ class Game {
       targetV = (t.rev ? -revMax : fwdMax) * Math.min(1, c.throttle) * f;
     } else { if (t.isPlayer && !t.brain) t.rev = false; if (c.holdHeading != null) t.h = angStep(t.h, c.holdHeading, trav * dt); }
     const braking = (t.v > 0 && targetV < t.v) || (t.v < 0 && targetV > t.v);
-    t.v = approach(t.v, targetV, (braking ? 10 : d.accel) * dt);
+    const brk = t.isPlayer && !t.brain ? CFG.playerBrake : 10;   // v31: the tank you drive stops ~2.5x quicker (bots unchanged)
+    t.v = approach(t.v, targetV, (braking ? brk : d.accel) * dt);
     if (t.crushSlow > 0) t.crushSlow -= dt;
     const sp = t.v * (t.crushSlow > 0 ? 0.7 : 1);
     t.x += Math.cos(t.h) * sp * dt; t.y += Math.sin(t.h) * sp * dt;
