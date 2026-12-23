@@ -81,6 +81,23 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .p-info{height:96px;overflow:hidden}.p-act{display:flex;gap:8px}.p-act .big{flex:1;margin:0!important;padding:13px 6px!important;font-size:18px}.p-act .big.go{flex:1.3}#c-panel{min-height:0}
 .pk-e{font:700 12px system-ui;color:#ff9c8c;margin-top:6px;border-top:1px solid #45523a;padding-top:5px}
 .lg{cursor:pointer}.p-row.warn,.p-row b.warn{color:#ffb066}
+/* v37: turn-order side panel, day/night banner, zoom reset, dice */
+#c-side{position:absolute;left:0;top:46px;width:122px;display:flex;flex-direction:column;gap:4px;pointer-events:auto;z-index:2}
+.sd-h{font:800 9.5px system-ui;letter-spacing:1.2px;text-transform:uppercase;color:#cfe1ec;text-shadow:0 1px 2px #000;margin:0 0 0 3px;padding:4px 0;cursor:pointer}
+#c-side.mini{width:34px}#c-side.mini .sd{padding:4px 3px}#c-side.mini .sd .dt,#c-side.mini .sd .nmt,#c-side.mini .sd .nm b,#c-side.mini .sd .tag{display:none}#c-side.mini .sd .nm i{font-size:12px;color:#eaf3f8}
+.sd{position:relative;background:rgba(10,20,30,.9);border:1.5px solid #2c4a60;border-left:6px solid var(--c);border-radius:10px;padding:4px 6px 4px 6px;color:#eaf3f8;cursor:pointer}
+.sd .nm{display:flex;align-items:center;gap:4px;font:900 13.5px system-ui;white-space:nowrap}.sd .nm i{font:800 10px system-ui;font-style:normal;color:#9fb6c6;width:9px}.sd .nm b{margin-left:auto;font:900 15px system-ui}
+.sd .dt{font:600 11px system-ui;color:#a9c0cf;margin-left:13px;white-space:nowrap}.sd.now{border-color:#ffd23f;box-shadow:0 0 0 2px rgba(255,210,63,.3)}.sd.out{opacity:.4}.sd.out .nm{text-decoration:line-through}
+.sd .tag{position:absolute;right:5px;top:-7px;background:#ffd23f;color:#1b2430;font:900 8.5px system-ui;letter-spacing:.6px;border-radius:5px;padding:1px 4px}.sd .tag.nx{background:#cfe1ec}
+#c-banner{position:absolute;left:0;right:0;top:38%;text-align:center;font:900 34px system-ui;letter-spacing:4px;color:#fff6d8;text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;animation:cban 1.9s ease forwards}
+#c-banner.night{color:#cfe0ff}@keyframes cban{0%{opacity:0;transform:scale(.85)}20%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0}}
+#c-reset{position:absolute;right:4px;bottom:6px;width:42px;height:42px;border-radius:50%;border:1.5px solid #2c4a60;background:rgba(10,20,30,.9);color:#eaf3f8;font:900 20px system-ui;pointer-events:auto;z-index:2}
+.dice-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #1f3546}.dice-row .pl{width:26px;font:900 14px system-ui;color:#ffd23f}.dice-row .nm{flex:1;font:800 15px system-ui;display:flex;align-items:center;gap:6px}
+.dice-row .nm i{width:12px;height:12px;border-radius:50%;display:inline-block}.dice-row .bn{font:700 11.5px system-ui;color:#9fb6c6;min-width:62px;text-align:right}.dice-row .dd{display:flex;gap:5px}
+.die{width:32px;height:32px;background:#f4f1e6;border-radius:7px;display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:4px;box-sizing:border-box;box-shadow:inset 0 -3px 0 #c9c3ad}
+.die i{width:6px;height:6px;border-radius:50%;background:#1b1b1b;margin:auto;visibility:hidden}.die i.on{visibility:visible}.die.roll{animation:droll .16s linear infinite}.die.old{opacity:.45;transform:scale(.8)}
+@keyframes droll{0%{transform:rotate(0) translateY(0)}50%{transform:rotate(14deg) translateY(-3px)}100%{transform:rotate(0) translateY(0)}}
+.sh .rowb .big.alt2{background:linear-gradient(#4486b8,#2f6590)!important;border-bottom-color:#1c4161!important;flex:1!important;font-size:15px!important}
 </style></head><body>
 <div id="safe"></div>
 <canvas id="c3d"></canvas><canvas id="hud"></canvas>
@@ -108,11 +125,11 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <div class="sub hidden" id="cn-warn" style="color:#ffb066">Starting a new campaign replaces the one in progress.</div>
 <div class="stick"><button class="big go" id="cn-start">START CAMPAIGN</button></div></div>
 <div id="camp" class="ov hidden"><canvas id="c-map"></canvas><div class="c-top"><button class="back" id="c-menu">&#9776;</button><div id="c-day"></div><div id="c-cash"></div><button class="back" id="c-help">?</button></div>
-<div id="c-obj"></div><div class="c-mapwrap" id="c-wrap"><div id="c-toast" class="hidden"></div></div><div id="c-leg"></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
+<div id="c-obj"></div><div class="c-mapwrap" id="c-wrap"><div id="c-toast" class="hidden"></div><div id="c-side"></div><div id="c-banner" class="hidden"></div><button id="c-reset" class="hidden" aria-label="Show the whole map">&#x2922;</button></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
 <div id="campend" class="ov scroll home hidden"><div id="ce-body"></div><div style="margin-top:16px"><button class="big" id="ce-menu">MAIN MENU</button></div></div>
 <div id="pause" class="ov hidden"><h2 style="margin-top:30px">Paused</h2><button class="big" id="resume">RESUME</button><button class="btn wide" id="restart">Restart battle</button><button class="btn wide" id="quit">Quit to menu</button></div>
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v36"></script>
+<script type="module" src="game.js?v=v37"></script>
 </body></html>
