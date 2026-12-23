@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v39';
+const VERSION = 'v40';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -100,7 +100,7 @@ const TANKS = {
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
   tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
-  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
+  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1,"tur":0.9},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
   mt25: {"key":"mt25","name":"MT-25","nation":"USSR","cls":"light","tier":6,"hp":800,"len":5.6,"wid":2.8,"hullH":1.5,"hull":{"front":{"t":45,"s":50},"side":{"t":40,"s":0},"rear":{"t":40,"s":30}},"turret":{"front":{"t":45,"s":20},"side":{"t":40,"s":15},"rear":{"t":40,"s":10},"off":0.3,"len":2.3,"wid":2.2},"speed":67,"reverse":23,"hullTrav":48,"turTrav":48,"vr":370,"camoStill":0.282,"camoMove":0.282,"accel":5.5,"pw":64.5,"disp":{"move":0.14,"hullRot":0.14,"tur":0.1},"gun":{"name":"76 mm S-54M","cal":76,"pen":125,"minPen":115,"dmg":115,"reload":4.5,"aim":2.3,"disp":0.42,"shellV":816,"firePen":0.423,"barrel":3.5},"bal":{"pen":1,"reload":1},"model":{"hull":"t34","tur":"round"},"note":"Fastest tank in the game. 125 pen is enough for any heavy's rear."},
   vk2801: {"key":"vk2801","name":"VK 28.01","nation":"Germany","cls":"light","tier":6,"hp":780,"len":5.3,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":50,"s":35},"side":{"t":30,"s":0},"rear":{"t":30,"s":15}},"turret":{"front":{"t":50,"s":15},"side":{"t":30,"s":20},"rear":{"t":30,"s":10},"off":0,"len":2.3,"wid":2.2},"speed":64,"reverse":22,"hullTrav":58,"turTrav":44,"vr":380,"camoStill":0.25,"camoMove":0.25,"accel":5.54,"pw":65.3,"disp":{"move":0.14,"hullRot":0.14,"tur":0.12},"gun":{"name":"7,5 cm Kw.K. 40 L/48","cal":75,"pen":132,"minPen":110,"dmg":110,"reload":4,"aim":1.9,"disp":0.38,"shellV":790,"firePen":0.375,"barrel":3.7},"bal":{"pen":1,"reload":1},"model":{"hull":"pz4","tur":"box"},"note":"Agile hunter with an accurate 75 mm. Flank, shoot the rear, leave."},
 };
@@ -120,7 +120,7 @@ for (const k of TANK_KEYS) {
   t.wot = { speed: t.speed, reverse: t.reverse, hullTrav: t.hullTrav, accel: t.accel, pen: g.pen, minPen: g.minPen, reload: g.reload, disp: g.disp };
   const ms = m.speed * MOBILITY;
   t.speed = +(t.speed * ms * (m.top || 1)).toFixed(1); t.reverse = +(t.reverse * ms).toFixed(1); t.hullTrav = +(t.hullTrav * ms * (b.trav || 1)).toFixed(1); t.accel = +(t.accel * ms).toFixed(2);
-  t.turTrav = +(t.turTrav * (b.trav || 1) * (m.tur || 1)).toFixed(1);   // v20 bal.trav: extra hull + turret traverse cut for tanks whose armor is too good
+  t.turTrav = +(t.turTrav * (b.trav || 1) * (b.tur || 1) * (m.tur || 1)).toFixed(1);   // v20 bal.trav: extra hull + turret traverse cut for tanks whose armor is too good; v40 bal.tur: turret only (T37 0.9, Logan)
   g.pen = Math.round(g.pen * b.pen * (m.pen || 1)); g.minPen = Math.round(g.minPen * b.pen * (m.pen || 1)); g.reload = +(g.reload * m.reload * b.reload).toFixed(2);
   g.disp = +(g.disp * (m.disp || 1) * (b.disp || 1)).toFixed(2);   // v26: class + per-tank accuracy (bal.disp < 1 = more accurate)
   t.armor = { front: blendPlate(t.hull.front, t.turret.front), side: blendPlate(t.hull.side, t.turret.side), rear: blendPlate(t.hull.rear, t.turret.rear) };
@@ -1940,6 +1940,8 @@ class Hud {
     if (!inp.touched && g.time < 14 && me.alive && !(opt.pre && opt.pre.phase === 'pick')) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
       if (inp.mode === 'tap') { this.text(c, 'TAP or HOLD on the map: your tank drives there', W / 2, y, '#ffffff', f); this.text(c, 'FIRE circle: tap = fire.  Tap a tank to switch target', W / 2, y + 18, '#ffffff', f2); }
+      else if (inp.mode === 'one') { this.text(c, 'ONE THUMB anywhere: push the way you want to drive', W / 2, y, '#ffffff', f); this.text(c, 'The gun fires itself on a green or yellow aim.  Tap a tank to switch target', W / 2, y + 18, '#ffffff', f2); }
+      else if (inp.mode === 'one2') { this.text(c, 'ONE THUMB anywhere: push to drive, hold still near the start to stop', W / 2, y, '#ffffff', f); this.text(c, 'Let go to fire.  Tap a tank to switch target', W / 2, y + 18, '#ffffff', f2); }
       else { this.text(c, (inp.aimRight ? 'RIGHT' : 'LEFT') + ' thumb: TAP to fire.  Tap a tank to switch target', W / 2, y, '#ffffff', f); this.text(c, (inp.aimRight ? 'LEFT' : 'RIGHT') + ' thumb: ' + (inp.mode === 'tank' ? 'stick = tank (up fwd, down back, sideways = pivot)' : 'push the way you want to drive'), W / 2, y + 18, '#ffffff', f2); }
     }
     if (inp.mode === 'tap' && me.alive) { const z = inp.fireZone(); c.fillStyle = 'rgba(255,190,60,0.13)'; c.strokeStyle = 'rgba(255,190,60,0.55)'; c.lineWidth = 2; c.beginPath(); c.arc(z.x, z.y, z.r, 0, 7); c.fill(); c.stroke(); this.text(c, 'FIRE', z.x, z.y + 5, 'rgba(255,214,130,0.9)', '800 15px system-ui,sans-serif'); if (this.nTargets > 1) this.text(c, '\u25C0 swipe \u25B6', z.x, z.y + 22, 'rgba(255,214,130,0.8)', '700 10px system-ui,sans-serif'); }
@@ -2054,7 +2056,7 @@ class Input {
   constructor(el) {
     this.el = el; this.aim = { active: false }; this.drive = { active: false }; this.aimRight = localStorage.getItem('tk_aimside') !== 'left';   // v2 default: drive left, aim right
     this.fireQueued = false; this.keys = {}; this.swipes = []; this.autoAim = false;
-    this.mode = localStorage.getItem('tk_drive') || 'point';   // 'point' | 'tank' | 'tap'
+    this.mode = localStorage.getItem('tk_drive') || 'point';   // 'point' | 'tank' | 'tap' | 'one' (one thumb, auto-fire) | 'one2' (one thumb, fire on release)
     try { this.thumb = JSON.parse(localStorage.getItem('tk_thumb') || 'null'); } catch (er) { this.thumb = null; }   // where the aim thumb usually lands
     this.showSwitch = false;
     this.dest = { active: false, fresh: false }; this.onPause = null; this.pauseRect = { x: 4, y: 4, w: 46, h: 44 }; this.touched = false;
@@ -2075,6 +2077,9 @@ class Input {
     // v7: touching another visible enemy tank selects it as the target (no drive / fire from that touch)
     if (this.showSwitch) { const b = this.switchBtn(); if (Math.hypot(x - b.x, y - b.y) < b.r + 10) { this.swipes.push(1); this.switchFlash = performance.now(); return; } }
     if (this.pickTank) { const t = this.pickTank(x, y); if (t) { this.picked = t; return; } }
+    if (this.oneThumb()) {   // v40 (Logan): one thumb anywhere, left or right, is the drive stick (point & go)
+      if (this.drive.active) return; Object.assign(this.drive, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } return;
+    }
     if (this.mode === 'tap') {
       // tap-to-move: bottom-right FIRE zone = aim thumb (tap = fire); anywhere else = drive destination
       if (this.inFireZone(x, y)) { if (!this.aim.active) { Object.assign(this.aim, { active: true, id: e.pointerId, ox: x, oy: y, x: x, y: y, moved: false, t0: performance.now() }); try { this.el.setPointerCapture(e.pointerId); } catch (er) { } } }
@@ -2112,14 +2117,15 @@ class Input {
   up(e, cancel) {
     // v3: fire = quick TAP with the aim (right) thumb; dragging never fires
     if (this.aim.active && this.aim.id === e.pointerId) { this.aim.active = false; if (!cancel && !this.aim.moved && performance.now() - this.aim.t0 < 350) this.fireQueued = true; }
-    if (this.drive.active && this.drive.id === e.pointerId) this.drive.active = false;
+    if (this.drive.active && this.drive.id === e.pointerId) { this.drive.active = false; if (this.mode === 'one2' && !cancel) this.fireQueued = true; }   // v40: one thumb, fire on release
     if (this.dest.active && this.dest.id === e.pointerId) this.dest.active = false;
     if (this.ff.active && this.ff.id === e.pointerId) this.ff.active = false;
   }
   // v5: back to v1 driving - push the way you want to go (screen direction); the tank turns and drives there,
   // reversing if you pull more than ~115 deg away from where it faces
   driveCmd() {
-    if (this.drive.active) { const dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < 8) return null; return { angle: Math.atan2(-dy, dx), throttle: clamp((d - 8) / 45, 0, 1) }; }
+    // v40: 'one2' has a wider dead zone, so you can rest the thumb near where it landed and the tank neither moves nor turns
+    if (this.drive.active) { const DZ = this.mode === 'one2' ? 26 : 8, dx = this.drive.x - this.drive.ox, dy = this.drive.y - this.drive.oy, d = Math.hypot(dx, dy); if (d < DZ) return null; return { angle: Math.atan2(-dy, dx), throttle: clamp((d - DZ) / 45, 0, 1) }; }
     const k = this.keys, x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     if (!x && !y) return null; return { angle: Math.atan2(y, x), throttle: 1 };
   }
@@ -2140,6 +2146,7 @@ class Input {
     const u = clamp((Math.abs(dx) - DZ) / 58, 0, 1); return -Math.sign(dx) * (0.06 + 0.94 * Math.pow(u, 1.6));
   }
   consumeFire() { const f = this.fireQueued; this.fireQueued = false; return f; }
+  oneThumb() { return this.mode === 'one' || this.mode === 'one2'; }
   reset() { this.aim.active = false; this.drive.active = false; this.fireQueued = false; this.touched = false; this.swipes = []; this.picked = null; this.dest.active = false; this.dest.fresh = false; }
 }
 
@@ -2154,11 +2161,13 @@ const CAMP = {
   // team swept up to 12 territories in a turn); seatBonus = starting supplies per place in the turn order (moving first was worth 58%
   // vs 27-29% in Blitz; with +2 a place: 34/35/27). look = the draft look-ahead (candidates, play-outs each, weight on exposed borders)
   brake: 1, seatBonus: 0, look: { K: 6, reps: 3, wB: 0.25 },
-  // v38 (Logan): moving later is made up by a bigger town hall in your capital - a permanent bonus to its supplies a turn, by place in
-  // the turn order (it goes to whoever takes the capital); hall level = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
+  // v38 (Logan): moving later is made up by a richer capital - a permanent bonus to its supplies a turn (3 -> 4 or 5), by place in
+  // the turn order. v40: a captured capital is razed to plain land (worth 1), so the bonus never passes to the captor. hall = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
   // campaigns a mode, even auto-player's wins by place: Blitz 38/31/39 (no bonus 45/32/38), Offensive 28/31/31/31 (37/30/23/25),
   // Total War 24/28/20/25/21 (33/26/21/16/18). Keyed by the number of teams.
-  hall: { 3: [0, 0, 1], 4: [0, 1, 1, 2], 5: [0, 1, 1, 2, 2] },
+  // v40 values (2,000-3,000 campaigns a mode, even auto-player's wins by place): Blitz regions [1,0,0] -> 32/33/36 (none: 26/45/39 -
+  // moving first AND picking last hurts); Offensive regions need none -> 34/27/31/30; Total War draft [0,1,1,2,2] -> 23/30/20/22/20
+  hall: { blitz: [1, 0, 0], offensive: [0, 0, 0, 0], total: [0, 1, 1, 2, 2] },
   // auto-resolve and the odds shown: your side's strength multiplier per difficulty. Measured in 960 mirrored bot battles (test/diffbattle.mjs):
   // your side won 72 / 53 / 33 / 27% -> 1.11 / 1.02 / 0.93 / 0.90 (+-0.012); Normal is taken as 1
   diffMul: [1.11, 1, 0.93, 0.9],
@@ -2168,9 +2177,9 @@ const CAMP = {
   // v36: the map starts empty and is drafted. Depots / fortresses / factories are on it before the draft, fewer than there are teams.
   // est (v37) = battles to win, 10th-90th percentile, for an auto-player 15% better in battle (test/campsim.mjs, 600 campaigns a mode)
   modes: {
-    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, est: '2-7 battles',
+    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, est: '2-7 battles',
       blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals.' },
-    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, est: '4-11 battles',
+    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, est: '4-11 battles',
       blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over.' },
     total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, est: '5-15 battles',
       blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, and you can fortify your own land.' },
@@ -2251,11 +2260,46 @@ const Campaign = {
       factions: [{ id: 0, key: mine.key, name: mine.name, nation: opt.nation, col: mine.col, cash: CAMP.startCash, alive: true, player: true, type: null, aggr: 0.6, act: 1, res: 0.15, caution: 1, cut: 0.7 }] };
     // every rival gets a character; with more than three rivals the kinds repeat
     rivals.forEach((c, i) => { const k = kinds[i % kinds.length], K = CAMP.types[k]; S.factions.push({ id: i + 1, key: c.key, name: c.name, nation: nat[(r() * nat.length) | 0], col: c.col, cash: CAMP.startCash, alive: true, player: false, type: k, aggr: K.aggr, act: K.act, res: K.res, caution: K.caution, cut: K.cut }); });
-    // snake draft in dice order, reversed every round; the first round is the capitals
     const n = S.factions.length, per = Math.floor(S.terr.length / n), ro = this.rollOrder(S, S.factions.map(f => f.id)), order = ro.order, seq = []; S.rolls.draft = ro;
+    // v40 (Logan): Blitz and Offensive - one roll sets the turn order, then teams pick a predetermined region in REVERSE order (the
+    // lowest roll picks first). Total War keeps the territory-by-territory snake draft.
+    if (M.regions) {   // a map that cannot be split into fair regions (rare: ~1 in 300) is swapped for the next one
+      for (let k = 0; k < 40 && !S.regions; k++) { try { S.regions = this.makeRegions(S, n, mulberry32((S.seed ^ 0x5bd1e995) >>> 0)); } catch (e) { S.seed = (seed + 7919 * (k + 1)) >>> 0; const m2 = this.genMap(S.seed, M); S.terr = m2.terr; S.water = m2.water; } }
+      if (!S.regions) throw new Error('campaign: no region split');
+      S.draft = { kind: 'region', seq: order.slice().reverse(), i: 0, per: 1 }; return S; }
+    // snake draft in dice order, reversed every round; the first round is the capitals
     for (let k = 0; k < per; k++) seq.push(...(k % 2 ? order.slice().reverse() : order));
     S.draft = { seq: seq, i: 0, per: per }; return S;
   },
+  // v40: split the land into n regions of equal size, each in one piece with a capital spot on plain land well inside it. Many tries
+  // from far-apart seeds grown a territory at a time; keep the split whose regions are worth the most alike.
+  makeRegions(S, n, r) {
+    const T = S.terr, N = T.length, hop = this.hops(T), size = Math.floor(N / n), extra = N - size * n; let best = null;
+    for (let tries = 0; tries < 400; tries++) {
+      const seeds = [(r() * N) | 0]; while (seeds.length < n) { let bi = -1, bd = -1; for (let i = 0; i < N; i++) { if (seeds.includes(i)) continue; const d = Math.min(...seeds.map(s => hop[s][i])) + r() * 1.5; if (d > bd) { bd = d; bi = i; } } seeds.push(bi); }
+      const own = T.map(() => -1), sz = seeds.map((s, k) => { own[s] = k; return 1; }), cap = k => size + (k < extra ? 1 : 0); let ok = true;
+      for (let left = N - n; left > 0 && ok; left--) {
+        const ks = seeds.map((s, k) => k).filter(k => sz[k] < cap(k)).sort((x, y) => sz[x] - sz[y] || r() - 0.5); let done = false;
+        for (const k of ks) { let bi = -1, bd = 1e9; for (let i = 0; i < N; i++) if (own[i] < 0 && T[i].adj.some(j => own[j] === k)) { const d = hop[seeds[k]][i] + r() * 0.6; if (d < bd) { bd = d; bi = i; } } if (bi >= 0) { own[bi] = k; sz[k]++; done = true; break; } }
+        if (!done) ok = false; }
+      if (!ok) continue;
+      const regs = seeds.map((s, k) => ({ id: k, terr: T.filter(t => own[t.id] === k).map(t => t.id) }));
+      for (const g of regs) { let bc = -1, bs = -1e9; for (const id of g.terr) { const t = T[id]; if (t.special) continue; const s = t.adj.filter(j => own[j] === g.id).length * 1.2 - t.adj.filter(j => own[j] !== g.id).length * 1.5 - 0.3 * Math.max(...g.terr.map(q => hop[id][q])); if (s > bs) { bs = s; bc = id; } } g.cap = bc; }
+      if (regs.some(g => g.cap < 0) || regs.some(g => regs.some(h => h !== g && T[g.cap].adj.includes(h.cap)))) continue;
+      const v = regs.map(g => this.regionValue(S, g, own)), score = Math.max(...v) - Math.min(...v) + 0.02 * tries * 0;
+      if (!best || score < best.score) best = { score: score, regs: regs, own: own.slice() };
+      if (best.score < 0.4) break; }
+    if (!best) throw new Error('no region split');
+    T.forEach(t => { t.reg = best.own[t.id]; }); return best.regs;
+  },
+  // what a region is worth to whoever picks it: supplies a turn (its capital counted at 3), fortresses, a factory, and how
+  // many borders it shares with the other regions (fewer = easier to hold)
+  regionValue(S, g, own) {
+    const T = S.terr, o = own || T.map(t => t.reg); let v = 0, b = 0;
+    for (const id of g.terr) { const t = T[id]; v += 1 + (t.special === 'depot' ? 1 : 0) + (id === g.cap ? 2 : 0) + (t.special === 'fort' ? 0.8 : 0) + (t.special === 'factory' ? 1.5 : 0); b += t.adj.filter(j => o[j] !== g.id).length; }
+    return v - 0.25 * b;
+  },
+  regionOf(S, t) { return S.regions && t.reg != null ? S.regions[t.reg] : null; },
   // everyone rolls a die, highest first; teams that tie roll again among themselves until every place is settled.
   // Returns { order, rolls: { id: [first roll, tie-break rolls...] } } so the screen can replay the dice.
   rollOrder(S, ids) {
@@ -2272,6 +2316,7 @@ const Campaign = {
   capPick(S, f) { return !S.terr.some(t => t.cap === f); },
   // a capital goes on plain land and not next to another capital (unless no such spot is left); after that anything unowned
   draftOk(S, f, t) {
+    if (S.draft && S.draft.kind === 'region') { const g = this.regionOf(S, t); return !!g && g.terr.every(id => S.terr[id].owner < 0); }
     if (t.owner >= 0) return false; if (!this.capPick(S, f)) return true; if (t.special) return false;
     const clear = q => !q.adj.some(j => S.terr[j].cap >= 0); return clear(t) || !S.terr.some(q => q.owner < 0 && !q.special && clear(q));
   },
@@ -2288,11 +2333,14 @@ const Campaign = {
     if (F.type === 'schemer') s += (t.special === 'depot' || t.special === 'factory' ? 1 : 0) + (t.adj.some(j => S.terr[j].cap >= 0 && S.terr[j].cap !== f) ? 0.8 : 0);   // takes the land next to a rival's capital
     return s + rn;
   },
-  draftBest(S, f, noise) { let best = null, bs = -1e9; for (const t of S.terr) { if (!this.draftOk(S, f, t)) continue; const s = this.draftScore(S, f, t, noise); if (s > bs) { bs = s; best = t; } } return best; },
+  // region draft: the free region worth the most (its capital tile stands for it)
+  regionBest(S) { let best = null, bv = -1e9; for (const g of S.regions) { if (!g.terr.every(id => S.terr[id].owner < 0)) continue; const v = this.regionValue(S, g); if (v > bv) { bv = v; best = S.terr[g.cap]; } } return best; },
+  draftBest(S, f, noise) { if (S.draft && S.draft.kind === 'region') return this.regionBest(S); let best = null, bs = -1e9; for (const t of S.terr) { if (!this.draftOk(S, f, t)) continue; const s = this.draftScore(S, f, t, noise); if (s > bs) { bs = s; best = t; } } return best; },
   // v37: look ahead. For the few best-looking picks, play the rest of the draft out (everyone else greedy, with noise) and keep the
   // pick that ends with the most supplies and the fewest exposed borders. Tested on 200 drafts a mode (test/draftq2.mjs): income
   // +5/+9/+11%, land cut off after the draft 0.3-0.6 -> ~0.1, about 30% fewer exposed borders. Used by the rivals and the green ring.
   draftLook(S, f) {
+    if (S.draft && S.draft.kind === 'region') return this.regionBest(S);
     const L = CAMP.look, c = S.terr.filter(t => this.draftOk(S, f, t)).map(t => ({ t: t, s: this.draftScore(S, f, t, 0) })).sort((a, b) => b.s - a.s).slice(0, L.K);
     if (c.length < 2) return c.length ? c[0].t : null; let best = null, bv = -1e9;
     for (const o of c) { let v = 0;
@@ -2305,7 +2353,8 @@ const Campaign = {
   draftApply(S, f, t) { if (this.capPick(S, f)) { t.cap = f; t.fort = CAMP.maxFort; t.name = S.factions[f].name + ' HQ'; } t.owner = f; S.draft.i++; },
   draftPick(S, f, tid) {
     const t = S.terr[tid]; if (this.draftTurn(S) !== f || !this.draftOk(S, f, t)) return false;
-    this.draftApply(S, f, t);
+    if (S.draft.kind === 'region') { const g = this.regionOf(S, t); for (const id of g.terr) S.terr[id].owner = f; const c = S.terr[g.cap]; c.cap = f; c.fort = CAMP.maxFort; c.name = S.factions[f].name + ' HQ'; S.draft.i++; }
+    else this.draftApply(S, f, t);
     if (S.draft.i >= S.draft.seq.length) { for (const q of S.terr) if (q.owner < 0) q.owner = this.draftLeft(S, q); S.draft = null; this.startPlay(S); }   // leftovers (uneven maps) join a neighbour
     return true;
   },
@@ -2398,8 +2447,8 @@ const Campaign = {
   // the start of your own turn, so every team waits one full round between spending and being paid. (Paying everyone at dawn made a
   // fixed order brutal: in Blitz the first team won 5% and the last 59%.) A day is one pass through the order.
   startPlay(S) {
-    const ro = this.rollOrder(S, S.factions.map(f => f.id)); S.order = ro.order; S.rolls.play = ro;
-    const HL = CAMP.hall[S.order.length] || []; S.order.forEach((id, k) => { const cap = S.terr.find(t => t.cap === id); if (cap) { cap.hallInc = HL[k] | 0; cap.hall = 1 + cap.hallInc; } });
+    const ro = S.regions ? S.rolls.draft : this.rollOrder(S, S.factions.map(f => f.id)); S.order = ro.order; S.rolls.play = ro; if (S.regions) S.seen.play = true;   // v40: one roll in region modes
+    const HL = CAMP.hall[S.mode] || CAMP.hall[S.order.length] || []; S.order.forEach((id, k) => { const cap = S.terr.find(t => t.cap === id); if (cap) { cap.hallInc = HL[k] | 0; cap.hall = 1 + cap.hallInc; } });
     S.order.forEach((id, k) => { const f = S.factions[id]; f.bonus = k * CAMP.seatBonus; f.cash = Math.min(CAMP.cap, f.cash + f.bonus + this.income(S, id)); });
     S.day = 1; S.turn = 0; S.ev = []; this.beginTurn(S);
   },
@@ -2432,6 +2481,7 @@ const Campaign = {
       for (const q of S.terr) if (q.owner === prev) { n++; q.owner = by; }   // it hands over everything, whoever beat it (v35: no unclaimed land)
       this.note(S, by === 0 ? was.name + ' surrendered to you' + (n ? ': ' + (n + 1) + ' territories are yours.' : '.') : prev === 0 ? 'Your capital fell to ' + S.factions[by].name + '.' : was.name + ' surrendered to ' + S.factions[by].name + (n ? ', which takes all ' + (n + 1) + ' of its territories.' : '.'), by === 0 ? 'good' : prev === 0 ? 'bad' : 'info');
       if (prev === 0) S.over = 'loss';
+      t.cap = -1; t.hall = 0; t.hallInc = 0; t.razed = true;   // v40 (Logan): a captured capital is razed - plain land worth 1, no bonus for the captor
     }
     if (!S.over && !S.factions.some(f => f.alive && !f.player)) { S.over = 'win'; for (const q of S.terr) { q.owner = 0; q.gar = null; } }
   },
@@ -2580,14 +2630,14 @@ const CampUI = {
   sheetDice(kind, done) {
     const S = this.S, ro = S.rolls[kind], el = this.$('c-sheet'), ids = S.factions.map(f => f.id), fast = App.params.has('fast'), rounds = [];
     for (let r = 0; ; r++) { const g = ids.filter(id => ro.rolls[id].length > r); if (!g.length) break; rounds.push(g); }
-    const st = { r: 0, phase: 'wait', dice: [], raf: 0, t0: 0 }, hallTxt = k => { const v = (CAMP.hall[ids.length] || [])[k]; return v ? 'town hall +' + v + ' a turn' : ''; };
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + (kind === 'draft' ? 'Roll for the draft' : 'Roll for the turn order') + '</div><div class="sh-i">' + (kind === 'draft' ? 'Highest roll picks first; the order snakes back every round.' : 'Highest roll moves first, and the order stays the same all campaign. Later places get a bigger town hall in their capital: more supplies every turn.') +
+    const st = { r: 0, phase: 'wait', dice: [], raf: 0, t0: 0 }, hallTxt = k => { const v = (CAMP.hall[S.mode] || CAMP.hall[ids.length] || [])[k]; return v ? 'capital worth ' + (3 + v) : ''; }, reg = kind === 'draft' && S.draft && S.draft.kind === 'region';
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + (kind === 'draft' && !reg ? 'Roll for the draft' : 'Roll for the turn order') + '</div><div class="sh-i">' + (reg ? 'Highest roll moves first all campaign. Regions are picked the other way round: the lowest roll picks first.' + (CAMP.hall[S.mode] && CAMP.hall[S.mode].some(x => x) ? ' One place also gets a richer capital to even things out.' : '') : kind === 'draft' ? 'Highest roll picks first; the order snakes back every round.' : 'Highest roll moves first, and the order stays the same all campaign. Later places get a richer capital (worth 4 or 5 a turn instead of 3) to even things out.') +
       '</div><div id="dice-tray"></div><div id="dice-rows"></div><div class="rowb"><button class="big go" id="sh-ok">ROLL</button></div></div>';
     el.classList.remove('hidden');
     const tray = this.$('dice-tray'), TW = () => tray.clientWidth, TH = () => tray.clientHeight, D = 40;
     const rows = () => { const R = this.$('dice-rows'); if (!R) return; const fin = st.phase === 'done';
       R.innerHTML = (fin ? ro.order : ids).map(id => { const f = S.factions[id], r = ro.rolls[id], k = ro.order.indexOf(id), shown = r.slice(0, fin ? r.length : st.r + (st.phase === 'settled' && rounds[st.r].includes(id) ? 1 : 0));
-        return '<div class="dice-row"><span class="pl">' + (fin ? this.place(k) : '') + '</span><span class="nm"><i style="background:' + f.col + '"></i>' + (f.player ? 'You' : f.name) + '</span><span class="dd">' + shown.map((v, j) => this.die(v, j < shown.length - 1 ? 'old sm' : 'sm')).join('') + '</span><span class="bn">' + (!fin ? '' : kind === 'play' ? (hallTxt(k) || (k ? '' : 'moves first')) : k === 0 ? 'picks first' : '') + '</span></div>'; }).join('');
+        return '<div class="dice-row"><span class="pl">' + (fin ? this.place(k) : '') + '</span><span class="nm"><i style="background:' + f.col + '"></i>' + (f.player ? 'You' : f.name) + '</span><span class="dd">' + shown.map((v, j) => this.die(v, j < shown.length - 1 ? 'old sm' : 'sm')).join('') + '</span><span class="bn">' + (!fin ? '' : reg ? 'picks ' + this.place(ids.length - 1 - k) + (hallTxt(k) ? ', ' + hallTxt(k) : '') : kind === 'play' ? (hallTxt(k) || (k ? '' : 'moves first')) : k === 0 ? 'picks first' : '') + '</span></div>'; }).join('');
       const ok = this.$('sh-ok'); if (ok) ok.textContent = st.phase === 'done' ? 'CONTINUE' : st.phase !== 'wait' || !(st.r === 0 || rounds[st.r].includes(0)) ? 'ROLLING...' : st.r === 0 ? 'ROLL' : 'ROLL AGAIN'; };
     // throw: the player's die comes from the bottom, the rivals' from the other walls; velocities aimed across the tray
     const throwRound = () => {
@@ -2638,7 +2688,7 @@ const CampUI = {
     const f = Campaign.draftTurn(S); if (f === 0) { this.busy = false; this.paint(); return; }
     this.busy = true; this.paint();
     setTimeout(() => { if (this.S !== S || !S.draft || App.screen !== 'camp') { this.busy = false; return; } const t = Campaign.draftLook(S, f), cap = Campaign.capPick(S, f); Campaign.draftPick(S, f, t.id); CampScene.pop(t.id); Campaign.save(S);
-      this.toast(S.factions[f].name + (cap ? ' places its capital' : ' takes ' + Campaign.kind(S, t))); this.draftRivals(); }, App.params.has('fast') ? 20 : 520);
+      this.toast(S.factions[f].name + (S.regions ? ' claims a region' : cap ? ' places its capital' : ' takes ' + Campaign.kind(S, t))); this.draftRivals(); }, App.params.has('fast') ? 20 : 520);
   },
   // ---------- day and night: your turn is the day; End day brings the night, when everyone else moves ----------
   startTurns() { const S = this.S; this.busy = false; this.sel = -1; this.paint(); if (S.phase === 'enemy') { this.busy = true; this.banner('NIGHT', true); this.setSky(0, () => this.continueEnemy()); } else this.dawn(); },
@@ -2648,7 +2698,10 @@ const CampUI = {
   // ---------- map screen ----------
   paint() {
     const S = this.S, $ = this.$, me = S.factions[0];
-    if (S.draft) { const mine = Campaign.draftTurn(S) === 0, cap = Campaign.capPick(S, 0), n = Math.min(S.draft.per, Campaign.owned(S, 0).length + 1);
+    if (S.draft && S.draft.kind === 'region') { const mine = Campaign.draftTurn(S) === 0, k = S.draft.seq.indexOf(0) + 1;
+      $('c-day').textContent = 'Regions'; $('c-cash').innerHTML = '<small>you pick </small>' + this.place(k - 1) + '<small> of ' + S.draft.seq.length + '</small>';
+      $('c-obj').innerHTML = mine ? 'Pick your region: tap one to see it, then claim it. The castle is its capital.' : 'The rivals are picking regions...'; }
+    else if (S.draft) { const mine = Campaign.draftTurn(S) === 0, cap = Campaign.capPick(S, 0), n = Math.min(S.draft.per, Campaign.owned(S, 0).length + 1);
       $('c-day').textContent = 'Draft'; $('c-cash').innerHTML = '<small>your pick </small>' + n + '<small> of ' + S.draft.per + '</small>';
       $('c-obj').innerHTML = !mine ? 'The rivals are picking...' : cap ? 'Place your capital: plain land, not next to another capital. Lose it and the campaign is over.' : 'Claim a territory. Only land that connects to your capital through your own territory pays supplies.'; }
     else { const need = Campaign.capNeed(S, me), cut = Campaign.owned(S, 0).length - Campaign.supplied(S, 0).size;
@@ -2659,9 +2712,9 @@ const CampUI = {
   // v37: every team in the order it moves - supplies, income, land; who is moving now and who moves after you
   paintSide() {
     const S = this.S, el = this.$('c-side'), A = this.anim; if (!el) return;
-    const ids = S.draft ? S.rolls.draft.order : S.order, now = S.draft ? Campaign.draftTurn(S) : A && A.evs[A.i] ? A.evs[A.i].by : Campaign.mover(S), nx = S.draft ? -1 : Campaign.nextAfter(S, 0);
+    const ids = S.draft ? (S.draft.kind === 'region' ? S.draft.seq : S.rolls.draft.order) : S.order, now = S.draft ? Campaign.draftTurn(S) : A && A.evs[A.i] ? A.evs[A.i].by : Campaign.mover(S), nx = S.draft ? -1 : Campaign.nextAfter(S, 0);
     const mini = localStorage.getItem('tk_sidemini') === '1'; el.classList.toggle('mini', mini);   // tap the header to fold the panel to a strip (and back)
-    el.innerHTML = '<div class="sd-h" id="sd-tog">' + (mini ? '\u25B8' : (S.draft ? 'Draft order' : 'Turn order') + ' \u25C2') + '</div>' + ids.map((id, k) => { const f = S.factions[id], n = Campaign.owned(S, id).length;
+    el.innerHTML = '<div class="sd-h" id="sd-tog">' + (mini ? '\u25B8' : (S.draft ? (S.draft.kind === 'region' ? 'Pick order' : 'Draft order') : 'Turn order') + ' \u25C2') + '</div>' + ids.map((id, k) => { const f = S.factions[id], n = Campaign.owned(S, id).length;
       return '<div class="sd' + (f.alive ? '' : ' out') + (id === now && f.alive ? ' now' : '') + '" data-f="' + id + '" style="--c:' + f.col + '"><div class="nm"><i>' + (k + 1) + '</i><span class="nmt">' + (f.player ? 'You' : f.name) + '</span>' + (S.draft || !f.alive ? '' : '<b>' + this.sup(f.cash) + '</b>') + '</div>' +
         '<div class="dt">' + (!f.alive ? 'out of the war' : S.draft ? n + ' picked' : '+' + Campaign.income(S, id) + ' a turn \u00b7 ' + n + ' land') + '</div>' +
         (id === now && f.alive ? '<span class="tag">' + (f.player ? (S.draft ? 'YOUR PICK' : 'YOUR TURN') : S.draft ? 'PICKING' : 'MOVING') + '</span>' : id === nx ? '<span class="tag nx">AFTER YOU</span>' : '') + '</div>'; }).join('');
@@ -2676,9 +2729,8 @@ const CampUI = {
     el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet();
   },
   specialText(S, t) {
-    const hall = t.cap >= 0 && t.hall ? ' Town hall level ' + t.hall + (t.hallInc ? ' (+' + t.hallInc + ' a turn)' : '') + '.' : '';
-    if (t.cap >= 0 && S.factions[t.cap].alive && t.owner === t.cap) return (t.cap === 0 ? 'Your capital. Lose it and the campaign is over.' : 'Take it and ' + S.factions[t.cap].name + ' surrenders everything to you.') + hall;
-    if (t.cap >= 0) return 'A captured capital: a rich city.' + hall;
+    if (t.cap >= 0 && S.factions[t.cap].alive && t.owner === t.cap) return t.cap === 0 ? 'Your capital. Lose it and the campaign is over.' : 'Take it and ' + S.factions[t.cap].name + ' surrenders everything to you. The capital is razed to plain land.';
+    if (t.razed) return 'The ruins of a capital: plain land now.';
     return { depot: 'Supply depot: worth double supplies.', fort: 'Fortress.', factory: 'Tank factory: its owner\'s most expensive tank is free in every battle.' }[t.special] || (t.cap >= 0 ? 'A captured capital: a rich city.' : '');
   },
   draftSug(S) { if (!S.draft || Campaign.draftTurn(S) !== 0) return -1; if (!this.sugC || this.sugC.S !== S || this.sugC.i !== S.draft.i) { const t = Campaign.draftLook(S, 0); this.sugC = { S: S, i: S.draft.i, id: t ? t.id : -1 }; } return this.sugC.id; },
@@ -2687,6 +2739,17 @@ const CampUI = {
     const F = t && t.owner >= 0 ? S.factions[t.owner] : null, own = t && t.owner === 0;
     const head = () => '<div class="p-name">' + Campaign.title(S, t) + '<span style="color:' + (F ? F.col : CAMP.neutralCol) + '">' + (own ? 'Yours' : F ? F.name + ' team \u00b7 ' + CAMP.adj[F.nation] + ' tanks' : 'Unclaimed') + '</span></div>' +
       '<div class="p-row">+' + Campaign.terrIncome(t) + ' supplies a turn' + (t.fort ? ' \u00b7 walls level ' + t.fort + ': +' + Campaign.countText({ n6: t.fort, n7: 0 }) + ' on defense' : '') + '</div>';
+    if (S.draft && S.draft.kind === 'region') {
+      const mine = Campaign.draftTurn(S) === 0 && !this.busy, g = t ? Campaign.regionOf(S, t) : null; this.sug = mine ? this.draftSug(S) : -1;
+      if (g) { const free = g.terr.every(id => S.terr[id].owner < 0), T2 = g.terr.map(id => S.terr[id]), seat = S.rolls.draft.order.indexOf(0), bonus = (CAMP.hall[S.mode] || [])[seat] | 0;
+        const pays = T2.reduce((a, q) => a + (q.id === g.cap ? 3 + bonus : 1 + (q.special === 'depot' ? 1 : 0)), 0), cnt = k => T2.filter(q => q.special === k).length;
+        const sp = [[cnt('depot'), 'depot', 'depots'], [cnt('fort'), 'fortress', 'fortresses'], [cnt('factory'), 'factory', 'factories']].filter(x => x[0]).map(x => x[0] + ' ' + (x[0] > 1 ? x[2] : x[1])).join(', ');
+        h += '<div class="p-name">Region<span style="color:#cfe1ec">' + g.terr.length + ' territories</span></div><div class="p-row">Pays ' + this.sup(pays) + ' a turn' + (sp ? ' \u00b7 ' + sp : '') + '.</div>' + (free ? '' : '<div class="p-row dim">Already taken.</div>');
+        if (free && mine) act = '<button class="big go" id="p-pick">CLAIM REGION</button>'; }
+      else h += '<div class="p-row">' + (mine ? 'Tap a region to see it. The green ring marks a sound choice.' : 'The rivals are picking regions...') + '</div>';
+      el.innerHTML = h + '</div><div class="p-act">' + act + (mine ? '<button class="big quiet" id="p-auto">AUTO PICK</button>' : '') + '</div>';
+      const p = this.$('p-pick'); if (p) p.onclick = () => this.draftPick(g.cap); const a = this.$('p-auto'); if (a) a.onclick = () => { if (this.sug >= 0) this.draftPick(this.sug); }; return;
+    }
     if (S.draft) {
       const mine = Campaign.draftTurn(S) === 0 && !this.busy; this.sug = mine ? this.draftSug(S) : -1;
       if (t) { const sp = this.specialText(S, t), ok = mine && Campaign.draftOk(S, 0, t), cap = Campaign.capPick(S, 0), conn = !cap && t.owner < 0 && t.adj.some(j => Campaign.supplied(S, 0).has(j));
@@ -2823,8 +2886,8 @@ const CampUI = {
       onOk: F => { this.closeSheet(); const R = Campaign.playerDefend(S, F); Campaign.save(S); this.fight(R); },
       onAlt: F => { this.closeSheet(); Campaign.playerDefend(S, F); Campaign.save(S); this.autoBattle(); } });
   },
-  rules() { return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land. Lose yours and it is over.',
-    '<b>Dice</b> set the draft order, then a turn order that never changes. Later places get a bigger town hall: more supplies every turn.',
+  rules() { return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land; the capital itself is razed to plain land. Lose yours and it is over.',
+    '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Some places get a richer capital (4 or 5 a turn instead of 3) to even out the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
     '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + '. Each extra attack in a turn costs +' + CAMP.brake + ' more per tank. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
     '<b>Defending:</b> fight or give it up before you see their force. <b>Walls</b> add a free tier 1 tank per level.',
@@ -2943,7 +3006,9 @@ const CampScene = {
     if (cap) { const n0 = P.children.length; add(G.box, 0xdcd5c0, 0, 1.3, -1, { s: [3.2, 2.6, 3.2] }); for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(G.box, 0xc9c1aa, sx * 1.7, 1.7, -1 + sz * 1.7, { s: [1.0, 3.4, 1.0] });
       const roof = new THREE.Mesh(G.pyr, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })); roof.scale.set(2.3, 1.7, 2.3); roof.position.set(0, 3.45, -1); roof.castShadow = true; P.add(roof); T.flags.push(roof.material); flag(0, -1, true);
       T.hallCaps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => add(G.cone, 0xe6b83c, sx * 1.7, 3.85, -1 + sz * 1.7, { s: [0.62, 0.9, 0.62] })); T.hallCaps.forEach(m => { m.visible = false; });
-      const cg = new THREE.Group(); for (const ch of P.children.splice(n0)) cg.add(ch); P.add(cg); T.castle = cg; }
+      const cg = new THREE.Group(); for (const ch of P.children.splice(n0)) cg.add(ch); P.add(cg); T.castle = cg;
+      const rg = new THREE.Group(); for (const [x, z, w, h, d, ry] of [[-0.8, -1.2, 1.4, 0.7, 1.0, 0.3], [0.7, -0.6, 1.1, 0.5, 0.9, -0.5], [0.2, -1.9, 0.9, 1.1, 0.8, 0.9], [-1.6, -0.2, 0.7, 0.4, 0.7, 0.2], [1.5, -1.8, 0.8, 0.9, 0.6, -0.2]]) { const m = new THREE.Mesh(G.box, this.mat(0x8e8676)); m.scale.set(w, h, d); m.position.set(x, h / 2, z); m.rotation.y = ry; m.castShadow = true; rg.add(m); }
+      rg.visible = false; P.add(rg); T.rubble = rg; }   // v40: a razed capital leaves rubble
     else if (t.special === 'fort') { add(G.box, 0x8f928a, 0, 0.8, -1, { s: [4.4, 1.6, 3.2] }); add(G.box, 0x74776f, 0, 1.8, -1, { s: [4.8, 0.45, 3.6] }); for (const x of [-1.3, 0, 1.3]) add(G.box, 0x23241f, x, 0.95, 0.62, { s: [0.7, 0.35, 0.1] }); flag(-1.9, -2.2); }
     else if (t.special === 'depot') { add(G.cyl, 0xb8442f, -1.1, 0.8, -1, { s: [0.75, 1.6, 0.75] }); add(G.cyl, 0xe2dfd2, 0.5, 0.8, -1.5, { s: [0.75, 1.6, 0.75] }); add(G.cyl, 0x3d6b8a, 0.2, 0.8, 0.1, { s: [0.75, 1.6, 0.75] }); add(G.box, 0xa07a45, 1.8, 0.6, -0.2, { s: [1.2, 1.2, 1.2], ry: 0.4 }); flag(-2.2, -2.2); }
     else if (t.special === 'factory') { add(G.box, 0xb9785a, 0, 1.0, -1, { s: [4.2, 2.0, 2.8] }); for (const x of [-1.05, 1.05]) add(G.pyr, 0x6d7278, x, 2.45, -1, { s: [1.5, 0.9, 2.0] }); add(G.cyl, 0x7a5a4a, 1.7, 2.6, -2.0, { s: [0.36, 3.6, 0.36] }); add(G.cyl, 0x2a2a2a, 1.7, 4.5, -2.0, { s: [0.44, 0.3, 0.44] }); flag(-2.4, -2.2); }
@@ -2981,14 +3046,16 @@ const CampScene = {
   sync(S, sel, o) {
     if (!this.scene) return; o = o || {}; const own = t => (o.owners ? o.owners[t.id] : t.owner), alt = o.owners ? Object.fromEntries(S.terr.map(t => [t.id, o.owners[t.id]])) : null;
     const sup = S.factions.map(f => Campaign.supplied(S, f.id, alt)), grey = new THREE.Color(0x77776f);
-    for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? CAMP.neutralCol : S.factions[ow].col); T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
+    // v40 region draft: free regions in muted tints, their capital castles already standing, the selected region lifted as a whole
+    const regD = S.draft && S.draft.kind === 'region', REG = ['#c2b38e', '#9fb58e', '#bf9e8e', '#97a9bb', '#b3a3c4', '#a9b39f'], selReg = regD && sel >= 0 ? S.terr[sel].reg : null, regCap = t => regD && S.regions && S.regions[t.reg] && S.regions[t.reg].cap === t.id;
+    for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? (regD && t.reg != null ? REG[t.reg % REG.length] : CAMP.neutralCol) : S.factions[ow].col); T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
       if (T.cut) col.lerp(grey, 0.6);   // cut off from its capital: washed out, no road
       T.top.color.copy(col); T.side.color.copy(col).multiplyScalar(0.55); for (const m of T.flags) m.color.copy(col).multiplyScalar(ow < 0 ? 0.8 : 1.0);
       const wh = this.wallHeight(t.fort); if (T.wallTo !== wh) { if (T.wallTo == null || !this.built) { T.wallH = wh; T.wallV = 0; } T.wallTo = wh; this.anim = true; }
       const nv = Campaign.terrIncome(t); if (T.numV !== nv) { T.num.material.map = this.numTex(nv); T.num.material.needsUpdate = true; T.numV = nv; }
       if (T.hallCaps) T.hallCaps.forEach((m, i) => { m.visible = t.cap >= 0 && i < (t.hall || 1) - 1; });
-      if (T.castle) T.castle.visible = t.cap >= 0; if (T.trees) T.trees.visible = !(t.cap >= 0);
-      const can = !o.quiet && !S.draft && Campaign.canAttack(S, t), isSel = t.id === sel, sug = t.id === o.suggest; T.arrow.visible = can && !isSel; T.ring.visible = can || isSel || sug;
+      const showCastle = t.cap >= 0 || regCap(t); if (T.castle) T.castle.visible = showCastle; if (T.trees) T.trees.visible = !showCastle; if (T.rubble) T.rubble.visible = !!t.razed;
+      const can = !o.quiet && !S.draft && Campaign.canAttack(S, t), isSel = t.id === sel || (selReg != null && t.reg === selReg), sug = t.id === o.suggest; T.arrow.visible = can && !isSel; T.ring.visible = can || isSel || sug;
       T.ring.material.color.set(isSel ? 0xffd23f : sug ? 0x8dff9a : 0xffffff); T.top.emissive.set(isSel ? 0x2a2400 : 0x000000); T.lift = isSel ? 1.6 : 0; }
     // supply roads: a tree of links from every capital through its team's connected land
     for (const m of this.roadM || []) m.parent.remove(m); this.roadM = []; const mat = this.mat(0xefe4bd);
@@ -3168,9 +3235,10 @@ const App = {
     $('pn-back').onclick = () => { if (pn.page > 1) { pn.page--; this.paintPlayNow(); } else { Preview.stopSpin(); this.show('menu'); } };
     // ---- settings ----
     const sw = $('swap'), db = $('dbg'), dm = $('dmode');
-    const MODES = { point: 'Point & go', tank: 'Tank stick', tap: 'Tap to move' }, ORDER = ['point', 'tank', 'tap'];
-    dm.onclick = () => { this.inp.mode = ORDER[(ORDER.indexOf(this.inp.mode) + 1) % 3]; localStorage.setItem('tk_drive', this.inp.mode); upd(); };
-    const upd = () => { dm.textContent = 'Driving: ' + MODES[this.inp.mode]; sw.style.display = this.inp.mode === 'tap' ? 'none' : ''; sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
+    const MODES = { point: 'Point & go', tank: 'Tank stick', tap: 'Tap to move', one: 'One thumb, auto-fire', one2: 'One thumb, fire on release' }, ORDER = ['point', 'tank', 'tap', 'one', 'one2'];
+    const nextMode = () => { this.inp.mode = ORDER[(ORDER.indexOf(this.inp.mode) + 1) % ORDER.length]; localStorage.setItem('tk_drive', this.inp.mode); this.inp.reset(); this.goal = null; this.goalPath = null; upd(); };
+    dm.onclick = nextMode; $('p-dmode').onclick = nextMode;   // v40 (Logan): switch controls from the pause menu too
+    const upd = () => { dm.textContent = 'Driving: ' + (MODES[this.inp.mode] || MODES.point); $('p-dmode').textContent = 'Controls: ' + (MODES[this.inp.mode] || MODES.point); sw.style.display = this.inp.mode === 'tap' || this.inp.oneThumb() ? 'none' : ''; sw.textContent = 'Aim/fire stick: ' + (this.inp.aimRight ? 'RIGHT thumb' : 'LEFT thumb'); db.textContent = 'Hit details: ' + (this.debug ? 'ON' : 'OFF'); };
     sw.onclick = () => { this.inp.aimRight = !this.inp.aimRight; localStorage.setItem('tk_aimside', this.inp.aimRight ? 'right' : 'left'); upd(); };
     db.onclick = () => { this.debug = !this.debug; localStorage.setItem('tk_debug', this.debug ? '1' : '0'); upd(); };
     upd();
@@ -3342,6 +3410,7 @@ const App = {
       const c2 = Math.cos(e.h), s2 = Math.sin(e.h), hl = e.d.len / 2 * (ls ? ls.fx : 0), hw = e.d.wid / 2 * (ls ? ls.fy : 0);
       const ax = e.x + c2 * hl - s2 * hw, ay = e.y + s2 * hl + c2 * hw, d = Math.hypot(ax - tp.x, ay - tp.y), tt = d / (me.d.gun.shellV * CFG.shellSpeedScale);
       c.aimAngle = Math.atan2(ay + e.vy * tt - tp.y, ax + e.vx * tt - tp.x); c.turnRate = null; c.aimRate = 1;
+    } else if (this.inp.oneThumb()) { c.aimAngle = me.h; c.aimRate = 0.5; c.turnRate = null;   // v40 one thumb: with nothing to shoot at, the gun faces where the hull points
     } else {
       // no targets: right thumb is a joystick again - push the way the gun should point, further = faster, dead zone in the middle
       const ac = this.inp.aimCmd();
@@ -3350,6 +3419,8 @@ const App = {
       else { c.turnRate = this.inp.aimTurn(); c.aimAngle = null; }
     }
     if (this.inp.consumeFire()) { if (me.reload > 0) this.hud.warn = 0.8; else c.fire = true; }
+    // v40 (Logan): one thumb + auto-fire - loaded, and the aim shows green or yellow on an enemy (pen chance over 30%): it fires
+    if (mode === 'one' && me.reload <= 0 && !c.fire) { const tr = g.aimTrace(me, me.team); if (tr.tank && tr.p > 0.3) c.fire = true; }
     // v28 lights fire by themselves: loaded, the shot would hit the locked target, and the aim circle there is under ~1.3 m
     // v39 (Logan): no more auto-fire for the player's light tank - it fires on your tap like the rest (v28-v38 fired by itself)
   },
