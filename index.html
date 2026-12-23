@@ -97,6 +97,22 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .die{width:32px;height:32px;background:#f4f1e6;border-radius:7px;display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:4px;box-sizing:border-box;box-shadow:inset 0 -3px 0 #c9c3ad}
 .die i{width:6px;height:6px;border-radius:50%;background:#1b1b1b;margin:auto;visibility:hidden}.die i.on{visibility:visible}.die.roll{animation:droll .16s linear infinite}.die.old{opacity:.45;transform:scale(.8)}
 @keyframes droll{0%{transform:rotate(0) translateY(0)}50%{transform:rotate(14deg) translateY(-3px)}100%{transform:rotate(0) translateY(0)}}
+/* v38: sheets scroll inside #camp (which blocks page gestures for the map) and their buttons stay in view */
+/* v38 setup wizards + 3D previews */
+.stepn{margin-left:auto;font:800 12px system-ui;color:#9aa58b}.wz.hidden{display:none}
+.pv-stage{position:relative;margin:10px 0 6px;border-radius:16px;background:radial-gradient(ellipse at 50% 78%,#56683f,#252c1d 72%);border:2px solid #45523a;overflow:hidden;min-height:150px}
+.pv-box{height:210px}.pv-box canvas{position:static!important;inset:auto!important;width:100%!important;height:100%!important;display:block;pointer-events:none;z-index:auto!important}.lineup{width:100%;height:220px;object-fit:contain;display:block;margin-top:24px}
+.pv-name{position:absolute;left:12px;top:8px;right:12px;font:900 21px system-ui;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.65);pointer-events:none}.pv-name small{display:block;font:800 11px system-ui;color:#ffd23f;letter-spacing:.7px;text-transform:uppercase}
+.tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 6px}.tcard{background:#2f3826;border:2px solid #45523a;border-radius:12px;padding:2px 3px 6px;color:#eee;font:inherit;text-align:center;min-width:0}
+.tcard.on{border-color:#ffd23f;background:#465438;box-shadow:0 0 0 2px rgba(255,210,63,.25)}.tcard img{width:100%;height:62px;object-fit:contain;display:block}.tcard b{display:block;font:800 12px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tcard small{font:700 10px system-ui;color:#b8c2a8}
+#pn-rate .rate{margin:2px 0 0}
+#c-sheet{touch-action:pan-y}.sh{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;max-height:calc(100% - 6px);padding-bottom:0!important}
+.sh .rowb{position:sticky;bottom:0;z-index:2;background:#0e1c28;margin:8px -14px 0;padding:8px 14px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -8px 12px -8px rgba(0,0,0,.6)}
+#dice-tray{position:relative;height:168px;margin:6px 0 4px;border-radius:14px;background:radial-gradient(circle at 50% 40%,#2f6b43,#1d4a2d);box-shadow:inset 0 0 0 4px #5a3b22,inset 0 6px 18px rgba(0,0,0,.45);overflow:hidden;touch-action:none}
+.dthrow{position:absolute;left:0;top:0;width:40px;height:40px;will-change:transform}.dthrow .die{width:40px;height:40px;border:3px solid var(--c);box-shadow:0 4px 8px rgba(0,0,0,.45),inset 0 -3px 0 #c9c3ad;padding:5px}.dthrow .die i{width:7px;height:7px}.dthrow.idle{opacity:.85}
+.dthrow.landed .die{animation:dland .25s ease-out}@keyframes dland{0%{transform:scale(1.18)}100%{transform:scale(1)}}
+.dtie{position:absolute;left:0;right:0;bottom:6px;text-align:center;font:800 13px system-ui;color:#ffd23f;text-shadow:0 1px 3px #000}
+.die.sm{width:22px;height:22px;padding:3px;border-radius:5px}.die.sm i{width:4px;height:4px}
 .sh .rowb .big.alt2{background:linear-gradient(#4486b8,#2f6590)!important;border-bottom-color:#1c4161!important;flex:1!important;font-size:15px!important}
 </style></head><body>
 <div id="safe"></div>
@@ -107,23 +123,22 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <button class="big" id="m-camp">CAMPAIGN<small>Conquer the map, one battle at a time</small></button>
 <div class="rowb"><button class="btn" id="m-set">Settings</button><button class="btn" id="m-help">How to play</button></div>
 <div id="ver"></div></div>
-<div id="playnow" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>Play now</h2></div>
-<div class="sec">Nation</div><div id="pn-nations" class="seg"></div>
-<div class="sec">Your tank</div><div id="pn-cards"></div>
-<div class="sec">Difficulty</div><div id="pn-diff"></div><div class="sub" id="pn-diffnote"></div>
-<div class="stick"><button class="big go" id="pn-start">START BATTLE</button></div></div>
+<div id="playnow" class="ov scroll hidden"><div class="top"><button class="back" id="pn-back">&lsaquo; Back</button><h2 id="pn-h">Your tank</h2><span class="stepn" id="pn-stepn"></span></div>
+<div class="wz" id="pn-p1"><div class="sec">Color</div><div id="pn-colors" class="sws"></div><div id="pn-nations" class="seg" style="margin-top:10px"></div>
+<div class="pv-stage"><div class="pv-box" id="pn-spin"></div><div class="pv-name" id="pn-name"></div></div><div id="pn-rate"></div><div id="pn-cards" class="tgrid"></div></div>
+<div class="wz hidden" id="pn-p2"><div class="sec">Difficulty</div><div id="pn-diff"></div><div class="sub" id="pn-diffnote"></div></div>
+<div class="stick"><button class="big go" id="pn-start">NEXT</button></div></div>
 <div id="settings" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>Settings</h2></div>
 <button class="btn wide" id="dmode"></button><button class="btn wide" id="swap"></button><button class="btn wide" id="saver"></button><button class="btn wide" id="showtier"></button><button class="btn wide" id="dbg"></button>
 <div class="sub" style="margin-top:10px"><b>Point &amp; go</b>: push the way you want to go. <b>Tank stick</b>: the stick is the tank (up = forward, sideways = pivot). <b>Tap to move</b>: tap the map and the tank drives itself there.</div></div>
 <div id="help" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>How to play</h2></div>
-<div class="sec">Campaign</div><div class="sub" id="help-camp" style="font-size:13.5px;line-height:1.55"></div><div class="sec">Battle</div><div class="sub" style="font-size:13.5px;line-height:1.55">Driving modes (Settings): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle colour: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div></div>
-<div id="campnew" class="ov scroll hidden"><div class="top"><button class="back" data-go="menu">&lsaquo; Back</button><h2>New campaign</h2></div>
-<div class="sec">Your nation <span style="font-weight:500;color:#9aa58b">(you use only its tanks)</span></div><div id="cn-nations" class="seg"></div>
-<div class="sec">Your colour</div><div id="cn-colors" class="sws"></div>
-<div class="sec">Campaign</div><div id="cn-modes"></div>
-<div class="sec">Difficulty</div><div id="cn-diff"></div><div class="sub" id="cn-diffnote"></div>
-<div class="sub hidden" id="cn-warn" style="color:#ffb066">Starting a new campaign replaces the one in progress.</div>
-<div class="stick"><button class="big go" id="cn-start">START CAMPAIGN</button></div></div>
+<div class="sec">Campaign</div><div class="sub" id="help-camp" style="font-size:13.5px;line-height:1.55"></div><div class="sec">Battle</div><div class="sub" style="font-size:13.5px;line-height:1.55">Driving modes (Settings): <b>Point &amp; go</b> - left thumb pushes the way you want to go on screen, the tank turns and drives there. <b>Tank stick</b> - the stick is the tank: up = forward, down = reverse, sideways = pivot. <b>Tap to move</b> - tap or hold anywhere on the map and the tank drives itself there (fire with the FIRE circle bottom-right). The white arrow on your ring shows which way your hull faces. RIGHT thumb: TAP to fire. The gun auto-aims at the softest exposed part of the closest spotted enemy and stays on it; tap an enemy tank to switch target. With nothing spotted, slide left/right to turn the turret. The ring round your tank fills as you reload (green = ready); the bar under it is your HP. You only spot what is on your screen. Tanks in the open are lit the moment any part is visible on screen. A tank touching a bush or a grove tree is hidden and can see out through it; other foliage blocks sight. Nothing can be shot apart: buildings, stone, rocks, wrecks, sandbags and vehicles stop shells; hay, fences and trees let them through. Stay inside the red line.<br>Reticle color: green = likely pen, yellow = coin flip, red = unlikely / bounce.</div></div>
+<div id="campnew" class="ov scroll hidden"><div class="top"><button class="back" id="cn-back">&lsaquo; Back</button><h2 id="cn-h">Your team</h2><span class="stepn" id="cn-stepn"></span></div>
+<div class="wz" id="cn-p1"><div class="sec">Color</div><div id="cn-colors" class="sws"></div><div class="sec">Nation <span style="font-weight:500;color:#9aa58b">(you field only its tanks)</span></div><div id="cn-nations" class="seg"></div>
+<div class="pv-stage"><img id="cn-lineup" class="lineup" alt=""><div class="pv-name" id="cn-team"></div></div></div>
+<div class="wz hidden" id="cn-p2"><div id="cn-modes"></div></div>
+<div class="wz hidden" id="cn-p3"><div class="sec">Difficulty</div><div id="cn-diff"></div><div class="sub" id="cn-diffnote"></div><div class="sub hidden" id="cn-warn" style="color:#ffb066">Starting a new campaign replaces the one in progress.</div></div>
+<div class="stick"><button class="big go" id="cn-start">NEXT</button></div></div>
 <div id="camp" class="ov hidden"><canvas id="c-map"></canvas><div class="c-top"><button class="back" id="c-menu">&#9776;</button><div id="c-day"></div><div id="c-cash"></div><button class="back" id="c-help">?</button></div>
 <div id="c-obj"></div><div class="c-mapwrap" id="c-wrap"><div id="c-toast" class="hidden"></div><div id="c-side"></div><div id="c-banner" class="hidden"></div><button id="c-reset" class="hidden" aria-label="Show the whole map">&#x2922;</button></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
 <div id="campend" class="ov scroll home hidden"><div id="ce-body"></div><div style="margin-top:16px"><button class="big" id="ce-menu">MAIN MENU</button></div></div>
@@ -131,5 +146,5 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v37"></script>
+<script type="module" src="game.js?v=v38"></script>
 </body></html>

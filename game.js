@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v37';
+const VERSION = 'v38';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -373,7 +373,7 @@ function TK_FLAGS_SIM_HP(d) { const f = globalThis.TK_FLAGS; return f && f.light
 class Game {
   constructor(opt) {
     opt = opt || {};
-    this.seed = opt.seed || ((Math.random() * 1e9) | 0);
+    this.seed = opt.seed || ((Math.random() * 1e9) | 0); this.colors = opt.colors || null;   // v38: { a: your team's color, b: theirs }
     this.rng = mulberry32(this.seed);
     this.map = buildMap();
     this.nav = new NavGrid(this.map, 2);
@@ -1684,7 +1684,12 @@ class Renderer {
   }
   // v32: the player can move to another tank before the start - repaint instead of rebuilding
   recolorTanks() { const ai = [0, 0]; for (const t of this.game.tanks) { const idx = (ai[t.team]++) % 3, o = this.tankObjs[t.id]; if (t.alive) o.body.color.set(this.tankCol(t, idx)); } }
-  tankCol(t, idx) { return t.isPlayer ? PAL.player : (t.team === this.game.playerTeam ? PAL.ally[idx] : PAL.enemy[idx]); }
+  // v38: tanks wear their team's color (picked in play now / the campaign teams): three shades per team, your own tank a lighter one
+  pal() {
+    const g = this.game; if (this._palG === g) return this._pal; const C = g.colors, sh = (hex, k) => { const c = new THREE.Color(hex); if (k > 0) c.lerp(new THREE.Color(0xffffff), k); else c.multiplyScalar(1 + k); return c.getHex(); };
+    this._pal = !C ? PAL : { ally: [sh(C.a, 0), sh(C.a, -0.2), sh(C.a, 0.12)], enemy: [sh(C.b, 0), sh(C.b, -0.2), sh(C.b, 0.12)], player: sh(C.a, 0.34) }; this._palG = g; return this._pal;
+  }
+  tankCol(t, idx) { const P = this.pal(); return t.isPlayer ? P.player : (t.team === this.game.playerTeam ? P.ally[idx] : P.enemy[idx]); }
   buildTankMesh(t, col) {
     const d = t.d, body = new THREE.MeshLambertMaterial({ color: col, flatShading: true }), dark = this.mat(0x2f2e2a), metal = this.mat(0x3d3d38);
     const g = new THREE.Group(), L = d.len, Wd = d.wid, hl = L / 2;
@@ -2146,7 +2151,12 @@ const CAMP = {
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
   // team swept up to 12 territories in a turn); seatBonus = starting supplies per place in the turn order (moving first was worth 58%
   // vs 27-29% in Blitz; with +2 a place: 34/35/27). look = the draft look-ahead (candidates, play-outs each, weight on exposed borders)
-  brake: 1, seatBonus: 2, look: { K: 6, reps: 3, wB: 0.25 },
+  brake: 1, seatBonus: 0, look: { K: 6, reps: 3, wB: 0.25 },
+  // v38 (Logan): moving later is made up by a bigger town hall in your capital - a permanent bonus to its supplies a turn, by place in
+  // the turn order (it goes to whoever takes the capital); hall level = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
+  // campaigns a mode, even auto-player's wins by place: Blitz 38/31/39 (no bonus 45/32/38), Offensive 28/31/31/31 (37/30/23/25),
+  // Total War 24/28/20/25/21 (33/26/21/16/18). Keyed by the number of teams.
+  hall: { 3: [0, 0, 1], 4: [0, 1, 1, 2], 5: [0, 1, 1, 2, 2] },
   // auto-resolve and the odds shown: your side's strength multiplier per difficulty. Measured in 960 mirrored bot battles (test/diffbattle.mjs):
   // your side won 72 / 53 / 33 / 27% -> 1.11 / 1.02 / 0.93 / 0.90 (+-0.012); Normal is taken as 1
   diffMul: [1.11, 1, 0.93, 0.9],
@@ -2307,7 +2317,7 @@ const Campaign = {
     return seen;
   },
   income(S, f, alt) { let n = 0; for (const id of this.supplied(S, f, alt)) n += this.terrIncome(S.terr[id]); return n; },
-  terrIncome(t) { return 1 + (t.special === 'depot' ? 1 : 0) + (t.cap >= 0 ? 2 : 0); },
+  terrIncome(t) { return 1 + (t.special === 'depot' ? 1 : 0) + (t.cap >= 0 ? 2 + (t.hallInc | 0) : 0); },
   factories(S, f) { let n = 0; for (const id of this.supplied(S, f)) if (S.terr[id].special === 'factory') n++; return n; },
   // ---------- forces ----------
   strength(F, fort) { const m = CAMP.model; return m.base + m.w6 * (F.n6 + (fort || 0)) + m.w7 * F.n7; },
@@ -2387,6 +2397,7 @@ const Campaign = {
   // fixed order brutal: in Blitz the first team won 5% and the last 59%.) A day is one pass through the order.
   startPlay(S) {
     const ro = this.rollOrder(S, S.factions.map(f => f.id)); S.order = ro.order; S.rolls.play = ro;
+    const HL = CAMP.hall[S.order.length] || []; S.order.forEach((id, k) => { const cap = S.terr.find(t => t.cap === id); if (cap) { cap.hallInc = HL[k] | 0; cap.hall = 1 + cap.hallInc; } });
     S.order.forEach((id, k) => { const f = S.factions[id]; f.bonus = k * CAMP.seatBonus; f.cash = Math.min(CAMP.cap, f.cash + f.bonus + this.income(S, id)); });
     S.day = 1; S.turn = 0; S.ev = []; this.beginTurn(S);
   },
@@ -2401,12 +2412,16 @@ const Campaign = {
   nextSeat(S) { S.turn++; if (S.turn >= S.order.length) { S.turn = 0; S.day++; } },
   endTurn(S) { this.nextSeat(S); this.beginTurn(S); },
   liveCap(S, t) { return t.cap >= 0 && t.owner === t.cap && S.factions[t.cap].alive; },
+  // v38 (Logan): territories have no names on screen - say what a place is instead
+  kind(S, t) { if (this.liveCap(S, t)) return t.cap === 0 ? 'your capital' : 'the ' + S.factions[t.cap].name + ' capital'; return t.cap >= 0 ? 'a captured capital' : { depot: 'a supply depot', fort: 'a fortress', factory: 'a tank factory' }[t.special] || 'a territory'; },
+  yours(S, t) { return this.kind(S, t).replace(/^an? /, 'your '); },
+  title(S, t) { const k = this.kind(S, t).replace(/^(an?|the) /, ''); return k[0].toUpperCase() + k.slice(1); },
   truced() { return false; },   // v37: capitals can be attacked from day 1 (the brake keeps that from deciding campaigns early)
   // you can attack any rival territory on your border that did not change hands today, if you can pay for at least one tank
   canAttack(S, t) { return !S.over && S.phase === 'player' && t.owner !== 0 && t.shield !== S.day && t.adj.some(j => S.terr[j].owner === 0) && this.canAfford(S); },
   canAfford(S) { return this.options(S, 0, 1, S.factions[0].cash, true).some(o => o.n6 + o.n7 > 0); },
   canFortify(S, t) { return !S.over && S.phase === 'player' && this.mode(S).fortify && !S.fortified && t.owner === 0 && t.fort < CAMP.maxFort && S.factions[0].cash >= CAMP.fortCost; },
-  fortify(S, t) { if (!this.canFortify(S, t)) return false; S.factions[0].cash -= CAMP.fortCost; t.fort++; S.fortified = true; this.note(S, 'You fortified ' + t.name + '.', 'you'); return true; },
+  fortify(S, t) { if (!this.canFortify(S, t)) return false; S.factions[0].cash -= CAMP.fortCost; t.fort++; S.fortified = true; this.note(S, 'You fortified ' + this.yours(S, t) + '.', 'you'); return true; },
   who(S, id) { return id < 0 ? 'the garrison' : id === 0 ? 'you' : S.factions[id].name; },
   capture(S, t, by) {
     const prev = t.owner, was = prev >= 0 ? S.factions[prev] : null; t.owner = by; t.gar = null; t.shield = S.day;   // just taken: safe until tomorrow
@@ -2424,14 +2439,14 @@ const Campaign = {
     const D = t.owner >= 0 ? S.factions[t.owner] : null; let R;
     if (D) { R = this.botDefence(S, D, t, { n6: F.n6, n7: F.n7, by: 0 }, false); D.cash -= R.cost; if (R.cost) D.spent = S.day; } else R = { n6: t.gar.n6, n7: t.gar.n7 };
     const B = { kind: 'attack', tid: t.id, foe: t.owner, mine: { n6: F.n6, n7: F.n7 }, theirs: { n6: R.n6, n7: R.n7 }, fort: t.fort, cost: cost };
-    if (R.concede) { this.capture(S, t, 0); this.note(S, 'You took ' + t.name + ' without a fight: ' + D.name + ' pulled out.', 'good'); B.walkover = true; return B; }
+    if (R.concede) { this.capture(S, t, 0); this.note(S, 'You took ' + this.kind(S, t) + ' without a fight: ' + D.name + ' pulled out.', 'good'); B.walkover = true; return B; }
     B.a = this.lineup(S, me.nation, F, 0, true); B.b = this.lineup(S, this.nationOf(S, t), R, t.fort, false); S.pending = B; return B;
   },
   // report the result of the battle in S.pending (won = the player's side won; a draw on the clock keeps the territory with its defender)
   finishBattle(S, won, auto) {
     const B = S.pending, t = S.terr[B.tid]; S.pending = null; S.stats.battles++; if (won) S.stats.wins++; else S.stats.losses++; if (auto) S.stats.auto = (S.stats.auto | 0) + 1;
-    if (B.kind === 'attack') { if (won) { const from = this.who(S, B.foe); this.capture(S, t, 0); if (!S.over) this.note(S, 'You captured ' + t.name + ' from ' + from + '.', 'good'); } else this.note(S, 'Your attack on ' + t.name + ' failed.', 'bad'); }
-    else { if (won) { const e = S.factions[B.foe]; e.failT = t.id; e.failDay = S.day; S.ex = (S.ex || []).concat(t.id); this.note(S, 'You held ' + t.name + ' against ' + e.name + '.', 'good'); } else { this.note(S, S.factions[B.foe].name + ' took ' + t.name + ' from you.', 'bad'); this.capture(S, t, B.foe); } }
+    if (B.kind === 'attack') { if (won) { const from = this.who(S, B.foe); this.capture(S, t, 0); if (!S.over) this.note(S, 'You captured ' + this.kind(S, t) + ' from ' + from + '.', 'good'); } else this.note(S, 'Your attack on ' + this.kind(S, t) + ' failed.', 'bad'); }
+    else { if (won) { const e = S.factions[B.foe]; e.failT = t.id; e.failDay = S.day; S.ex = (S.ex || []).concat(t.id); this.note(S, 'You held ' + this.yours(S, t) + ' against ' + e.name + '.', 'good'); } else { this.note(S, S.factions[B.foe].name + ' took ' + this.yours(S, t) + '.', 'bad'); this.capture(S, t, B.foe); } }
     return B;
   },
   endPlayerPhase(S) { S.ev = []; this.endTurn(S); },
@@ -2456,8 +2471,8 @@ const Campaign = {
       const D = S.factions[t.owner], R = this.botDefence(S, D, t, { n6: plan.force.n6, n7: plan.force.n7, by: f.id }, false); D.cash -= R.cost; if (R.cost) D.spent = S.day;
       const sd = R.concede ? 0.01 : this.strength(R, t.fort), from = this.who(S, t.owner);
       ev.won = this.rnd(S) < this.win(this.strength(plan.force, 0), sd); S.ev.push(ev);
-      if (ev.won) { this.capture(S, t, f.id); if (!D.alive) ev.out = D.id; else this.note(S, f.name + ' took ' + t.name + ' from ' + from + '.', 'info'); }
-      else { f.failT = t.id; f.failDay = S.day; S.ex.push(t.id); this.note(S, f.name + ' attacked ' + t.name + ' and was beaten back.', 'info'); }
+      if (ev.won) { this.capture(S, t, f.id); if (!D.alive) ev.out = D.id; else this.note(S, f.name + ' took ' + this.kind(S, t) + ' from ' + from + '.', 'info'); }
+      else { f.failT = t.id; f.failDay = S.day; S.ex.push(t.id); this.note(S, f.name + ' attacked ' + this.kind(S, t) + ' and was beaten back.', 'info'); }
     }
     return { type: 'done' };
   },
@@ -2468,7 +2483,7 @@ const Campaign = {
   // answer the attack in S.pending: F = your force, or null to give the territory up without a fight
   playerDefend(S, F) {
     const B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe]; B.open = false;
-    if (!F) { S.pending = null; this.note(S, 'You gave up ' + t.name + ' to ' + foe.name + '.', 'bad'); this.capture(S, t, foe.id); return { walkover: true }; }
+    if (!F) { S.pending = null; this.note(S, 'You gave up ' + this.yours(S, t) + ' to ' + foe.name + '.', 'bad'); this.capture(S, t, foe.id); return { walkover: true }; }
     const me = S.factions[0], cost = this.cost(S, 0, F); me.cash -= cost; if (cost) me.spent = S.day; B.mine = { n6: F.n6, n7: F.n7 }; B.cost = cost;
     B.a = this.lineup(S, me.nation, F, t.fort, true); B.b = this.lineup(S, foe.nation, B.theirs, 0, false); return B;
   },
@@ -2476,11 +2491,11 @@ const Campaign = {
   objective(S) {
     const mine = this.owned(S, 0), hop = this.hops(S.terr); let best = null;
     for (const t of S.terr) if (t.cap >= 0 && t.cap !== 0 && t.owner === t.cap && S.factions[t.cap].alive) { const d = Math.min(...mine.map(m => hop[m.id][t.id])); if (!best || d < best.d) best = { t: t, d: d }; }
-    return best ? 'Capture ' + best.t.name + ' to make ' + S.factions[best.t.cap].name + ' surrender' + (best.d <= 1 ? ' - it is on your border' : ' (' + (best.d - 1) + ' territor' + (best.d === 2 ? 'y' : 'ies') + ' in the way)') : '';
+    return best ? 'Take the ' + S.factions[best.t.cap].name + ' capital and ' + S.factions[best.t.cap].name + ' surrenders' + (best.d <= 1 ? ' - it is on your border' : ' (' + (best.d - 1) + ' territor' + (best.d === 2 ? 'y' : 'ies') + ' in the way)') : '';
   },
   // strongest force a faction could put up in defence of t with everything it has (what an attacker has to plan for)
   worstCase(S, t) { if (t.owner < 0) return { n6: t.gar.n6, n7: t.gar.n7, s: this.strength(t.gar, t.fort), exact: true }; let top = null; for (const o of this.options(S, t.owner, CAMP.defTanks, S.factions[t.owner].cash)) { o.s = this.strength(o, t.fort); if (!top || o.s > top.s) top = o; } return top; },
-  oddsWord(p) { return p < 0.2 ? 'Long shot' : p < 0.42 ? 'Underdog' : p < 0.58 ? 'Even fight' : p < 0.8 ? 'Favoured' : 'Strong favourite'; },
+  oddsWord(p) { return p < 0.2 ? 'Long shot' : p < 0.42 ? 'Underdog' : p < 0.58 ? 'Even fight' : p < 0.8 ? 'Favored' : 'Strong favorite'; },
   forceText(nation, F, fort) { const ks = this.keys(nation, F, fort), c = new Map(); for (const k of ks) c.set(k, (c.get(k) || 0) + 1); return [...c].map(([k, n]) => (n > 1 ? n + '× ' : '') + TANKS[k].name).join(', '); },
   summary(S) { return S.factions[0].name + ' team \u00b7 ' + this.mode(S).name + (S.draft ? ' \u00b7 drafting' : ' \u00b7 day ' + S.day + ' \u00b7 ' + this.owned(S, 0).length + ' of ' + S.terr.length + ' territories'); },
   save(S) { try { if (S.over) localStorage.removeItem('tk_camp'); else localStorage.setItem('tk_camp', JSON.stringify(S)); } catch (e) { } },
@@ -2499,7 +2514,8 @@ const CampUI = {
     const $ = this.$, pk = this.pick; try { Object.assign(pk, JSON.parse(localStorage.getItem('tk_campnew') || '{}')); } catch (e) { }
     if (!NATIONS[pk.nation]) pk.nation = 'USA'; if (!CAMP.modes[pk.mode]) pk.mode = 'blitz'; if (!CAMP.colors.some(c => c.key === pk.color)) pk.color = 'blue'; pk.diff = clamp(pk.diff | 0, 0, 3);
     this.diffS = mkSlider($('cn-diff'), { min: 0, max: 3, value: pk.diff, labels: DIFFS.map(d => d.name), onChange: v => { pk.diff = v; this.paintNew(); } });
-    $('cn-start').onclick = () => this.startNew();
+    $('cn-start').onclick = () => { if (this.page < 3) { this.page++; this.paintNew(); } else this.startNew(); };
+    $('cn-back').onclick = () => { if (this.page > 1) { this.page--; this.paintNew(); } else App.show('menu'); };
     $('c-menu').onclick = () => { if (this.S) Campaign.save(this.S); App.show('menu'); };
     $('ce-menu').onclick = () => App.show('menu');
     $('c-help').onclick = () => this.sheetHelp(); $('help-camp').innerHTML = this.rules().map(r => '\u2022 ' + r).join('<br>');
@@ -2521,9 +2537,15 @@ const CampUI = {
   },
   viewChanged() { this.$('c-reset').classList.toggle('hidden', CampScene.view.z < 1.04); this.draw(); },
   // ---------- new campaign ----------
-  openNew() { this.paintNew(); App.show('campnew'); },
+  // v38 (Logan): one question per page - 1 color + nation (the nation's tanks in 3D, in your color), 2 campaign, 3 difficulty
+  openNew() { this.page = 1; App.show('campnew'); this.paintNew(); },
   paintNew() {
-    const $ = this.$, pk = this.pick; localStorage.setItem('tk_campnew', JSON.stringify(pk));
+    const $ = this.$, pk = this.pick, pg = this.page || 1; localStorage.setItem('tk_campnew', JSON.stringify(pk));
+    for (let i = 1; i <= 3; i++) $('cn-p' + i).classList.toggle('hidden', i !== pg);
+    $('cn-h').textContent = ['Your team', 'Campaign', 'Difficulty'][pg - 1]; $('cn-stepn').textContent = pg + ' / 3'; $('cn-start').textContent = pg < 3 ? 'NEXT' : 'START CAMPAIGN';
+    const col = (CAMP.colors.find(c => c.key === pk.color) || CAMP.colors[4]);
+    try { $('cn-lineup').src = Preview.lineupImg(pk.nation, col.col, 360, 220); } catch (e) { console.warn('preview', e); }
+    $('cn-team').innerHTML = '<small>' + CAMP.adj[pk.nation] + ' tanks</small>' + col.name + ' team';
     const seg = $('cn-nations'); seg.innerHTML = '';
     for (const n of Object.keys(NATIONS)) { const b = document.createElement('button'); b.textContent = n.toUpperCase(); b.id = 'cn-' + n; if (n === pk.nation) b.className = 'on'; b.onclick = () => { pk.nation = n; this.paintNew(); }; seg.appendChild(b); }
     const cs = $('cn-colors'); cs.innerHTML = '';
@@ -2548,21 +2570,59 @@ const CampUI = {
   // ---------- dice: who drafts first, and the turn order (rolled in the rules, replayed here so nobody feels cheated) ----------
   die(v, cls) { const on = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[v] || []; let h = '<span class="die' + (cls ? ' ' + cls : '') + '">'; for (let i = 0; i < 9; i++) h += '<i' + (on.includes(i) ? ' class="on"' : '') + '></i>'; return h + '</span>'; },
   place(k) { return ['1st', '2nd', '3rd', '4th', '5th', '6th'][k]; },
+  // v38 (Logan): you throw the dice yourself - tap ROLL and every team's die is thrown into the tray, bouncing off the walls and each
+  // other until it settles. Ties throw again (you tap again if you are in the tie). The results were already drawn by the rules
+  // (Campaign.rollOrder); the throw only reveals them.
   sheetDice(kind, done) {
-    const S = this.S, ro = S.rolls[kind], el = this.$('c-sheet'), ids = S.factions.map(f => f.id), stages = Math.max(...ids.map(id => ro.rolls[id].length)), fast = App.params.has('fast'), T = fast ? 40 : 950;
-    let stage = 0, t0 = performance.now(), fin = false, timer = 0;
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + (kind === 'draft' ? 'Dice for the draft' : 'Dice for the turn order') + '</div><div class="sh-i">' + (kind === 'draft' ? 'Highest roll picks first, and the order snakes back every round. Ties roll again.' : 'Highest roll moves first, and the order stays the same for the whole campaign. Later places start with extra supplies. Ties roll again.') +
-      '</div><div id="dice-rows"></div><div class="rowb"><button class="big go" id="sh-ok"></button></div></div>';
+    const S = this.S, ro = S.rolls[kind], el = this.$('c-sheet'), ids = S.factions.map(f => f.id), fast = App.params.has('fast'), rounds = [];
+    for (let r = 0; ; r++) { const g = ids.filter(id => ro.rolls[id].length > r); if (!g.length) break; rounds.push(g); }
+    const st = { r: 0, phase: 'wait', dice: [], raf: 0, t0: 0 }, hallTxt = k => { const v = (CAMP.hall[ids.length] || [])[k]; return v ? 'town hall +' + v + ' a turn' : ''; };
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + (kind === 'draft' ? 'Roll for the draft' : 'Roll for the turn order') + '</div><div class="sh-i">' + (kind === 'draft' ? 'Highest roll picks first; the order snakes back every round.' : 'Highest roll moves first, and the order stays the same all campaign. Later places get a bigger town hall in their capital: more supplies every turn.') +
+      '</div><div id="dice-tray"></div><div id="dice-rows"></div><div class="rowb"><button class="big go" id="sh-ok">ROLL</button></div></div>';
     el.classList.remove('hidden');
-    const render = () => { const rows = this.$('dice-rows'); if (!rows) return;
-      rows.innerHTML = (fin ? ro.order : ids).map(id => { const f = S.factions[id], r = ro.rolls[id], k = ro.order.indexOf(id); let dd = '';
-        for (let j = 0; j < r.length; j++) { if (j < stage) dd += this.die(r[j], j < r.length - 1 ? 'old' : ''); else if (j === stage && !fin) dd += this.die(1 + ((Math.random() * 6) | 0), 'roll'); }
-        const bn = !fin ? '' : kind === 'play' ? (k ? '+' + k * CAMP.seatBonus + ' supplies' : 'moves first') : k === 0 ? 'picks first' : '';
-        return '<div class="dice-row"><span class="pl">' + (fin ? this.place(k) : '') + '</span><span class="nm"><i style="background:' + f.col + '"></i>' + (f.player ? 'You' : f.name) + '</span><span class="dd">' + dd + '</span><span class="bn">' + bn + '</span></div>'; }).join('');
-      this.$('sh-ok').textContent = fin ? 'CONTINUE' : 'ROLLING...'; };
-    const step = () => { if (App.screen !== 'camp' || !this.$('dice-rows')) { clearInterval(timer); return; } if (performance.now() - t0 > T) { stage++; t0 = performance.now(); if (stage >= stages) { fin = true; clearInterval(timer); } } render(); };
-    timer = setInterval(step, fast ? 10 : 90); render();
-    this.$('sh-ok').onclick = () => { if (!fin) { fin = true; stage = stages; clearInterval(timer); render(); return; } S.seen[kind] = true; Campaign.save(S); this.closeSheet(); done(); };
+    const tray = this.$('dice-tray'), TW = () => tray.clientWidth, TH = () => tray.clientHeight, D = 40;
+    const rows = () => { const R = this.$('dice-rows'); if (!R) return; const fin = st.phase === 'done';
+      R.innerHTML = (fin ? ro.order : ids).map(id => { const f = S.factions[id], r = ro.rolls[id], k = ro.order.indexOf(id), shown = r.slice(0, fin ? r.length : st.r + (st.phase === 'settled' && rounds[st.r].includes(id) ? 1 : 0));
+        return '<div class="dice-row"><span class="pl">' + (fin ? this.place(k) : '') + '</span><span class="nm"><i style="background:' + f.col + '"></i>' + (f.player ? 'You' : f.name) + '</span><span class="dd">' + shown.map((v, j) => this.die(v, j < shown.length - 1 ? 'old sm' : 'sm')).join('') + '</span><span class="bn">' + (!fin ? '' : kind === 'play' ? (hallTxt(k) || (k ? '' : 'moves first')) : k === 0 ? 'picks first' : '') + '</span></div>'; }).join('');
+      const ok = this.$('sh-ok'); if (ok) ok.textContent = st.phase === 'done' ? 'CONTINUE' : st.phase !== 'wait' || !(st.r === 0 || rounds[st.r].includes(0)) ? 'ROLLING...' : st.r === 0 ? 'ROLL' : 'ROLL AGAIN'; };
+    // throw: the player's die comes from the bottom, the rivals' from the other walls; velocities aimed across the tray
+    const throwRound = () => {
+      const g = rounds[st.r]; tray.innerHTML = ''; st.dice = g.map((id, n) => { const f = S.factions[id], w = TW(), h = TH(), side = f.player ? 0 : 1 + (n % 3);
+        const x = side === 0 ? w / 2 : side === 1 ? 8 : side === 2 ? w - D - 8 : w / 2 + (n % 2 ? -60 : 60), y = side === 0 ? h - D - 4 : side === 3 ? 4 : 20 + Math.random() * (h - 80);
+        const tx = w * (0.3 + 0.4 * Math.random()), ty = h * (0.3 + 0.4 * Math.random()), a = Math.atan2(ty - y, tx - x), sp = 520 + Math.random() * 260;
+        const e = document.createElement('div'); e.className = 'dthrow'; e.style.setProperty('--c', f.col); e.innerHTML = this.die(1 + ((Math.random() * 6) | 0)); tray.appendChild(e);
+        return { id: id, e: e, x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ang: Math.random() * 360, va: (Math.random() < 0.5 ? -1 : 1) * (500 + Math.random() * 500), face: 0, ft: 0, done: false, v: ro.rolls[id][st.r] }; });
+      st.phase = 'rolling'; st.t0 = performance.now(); let last = st.t0; rows();
+      const step = now => {
+        if (!this.$('dice-tray') || App.screen !== 'camp') return; let dt = Math.min(0.04, (now - last) / 1000) * (fast ? 6 : 1); last = now; const w = TW(), h = TH(), el2 = (now - st.t0) / 1000 * (fast ? 6 : 1);
+        for (const d of st.dice) { if (d.done) continue; const f = Math.exp(-2.1 * dt); d.vx *= f; d.vy *= f; d.va *= Math.exp(-2.6 * dt); d.x += d.vx * dt; d.y += d.vy * dt; d.ang += d.va * dt;
+          if (d.x < 0) { d.x = 0; d.vx = Math.abs(d.vx) * 0.72; d.va *= -0.8; } if (d.x > w - D) { d.x = w - D; d.vx = -Math.abs(d.vx) * 0.72; d.va *= -0.8; }
+          if (d.y < 0) { d.y = 0; d.vy = Math.abs(d.vy) * 0.72; d.va *= -0.8; } if (d.y > h - D) { d.y = h - D; d.vy = -Math.abs(d.vy) * 0.72; d.va *= -0.8; } }
+        for (let i = 0; i < st.dice.length; i++) for (let j = i + 1; j < st.dice.length; j++) { const p = st.dice[i], q = st.dice[j], dx = q.x - p.x, dy = q.y - p.y, d2 = Math.hypot(dx, dy);   // dice knock each other
+          if (d2 > 0 && d2 < D) { const nx = dx / d2, ny = dy / d2, push = (D - d2) / 2; p.x -= nx * push; p.y -= ny * push; q.x += nx * push; q.y += ny * push; const rv = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny; if (rv < 0) { p.vx += rv * nx * 0.9; p.vy += rv * ny * 0.9; q.vx -= rv * nx * 0.9; q.vy -= rv * ny * 0.9; p.done = q.done = false; } } }
+        let all = true;
+        for (const d of st.dice) { const sp = Math.hypot(d.vx, d.vy);
+          if (!d.done && (sp < 45 && el2 > 0.9 || el2 > 2.6)) { d.done = true; d.vx = d.vy = 0; d.va = 0; d.ang = Math.round(d.ang / 90) * 90 + (Math.random() - 0.5) * 16; d.e.innerHTML = this.die(d.v); d.e.classList.add('landed'); }
+          if (!d.done) { all = false; d.ft -= dt; if (d.ft <= 0) { d.ft = 0.07 + 0.25 * (1 - Math.min(1, sp / 600)); d.e.innerHTML = this.die(1 + ((Math.random() * 6) | 0)); } }
+          d.e.style.transform = 'translate(' + d.x.toFixed(1) + 'px,' + d.y.toFixed(1) + 'px) rotate(' + d.ang.toFixed(1) + 'deg)'; }
+        if (!all) { st.raf = requestAnimationFrame(step); return; }
+        st.phase = 'settled'; rows();
+        setTimeout(() => { if (!this.$('dice-tray')) return; st.r++; if (st.r >= rounds.length) { st.phase = 'done'; rows(); return; }
+          st.phase = 'wait'; rows(); const tie = rounds[st.r]; this.$('dice-tray').insertAdjacentHTML('beforeend', '<div class="dtie">Tie: ' + tie.map(id => S.factions[id].player ? 'you' : S.factions[id].name).join(' and ') + ' roll again</div>');
+          if (!tie.includes(0)) setTimeout(() => { if (st.phase === 'wait' && this.$('dice-tray')) throwRound(); }, fast ? 60 : 900); }, fast ? 80 : 650);
+      };
+      st.raf = requestAnimationFrame(step);
+    };
+    tray.onclick = () => { if (st.phase === 'wait' && rounds[st.r].includes(0)) throwRound(); };
+    this.$('sh-ok').onclick = () => {
+      if (st.phase === 'wait') { if (rounds[st.r].includes(0) || st.r === 0) throwRound(); return; }
+      if (st.phase === 'rolling') { st.t0 -= 5000; return; }   // tap again: the dice settle at once
+      if (st.phase === 'done') { cancelAnimationFrame(st.raf); S.seen[kind] = true; Campaign.save(S); this.closeSheet(); done(); }
+    };
+    // the dice wait in the tray before your throw
+    tray.innerHTML = ''; ids.forEach((id, n) => { const f = S.factions[id], e = document.createElement('div'); e.className = 'dthrow idle'; e.style.setProperty('--c', f.col); e.innerHTML = this.die(1 + n % 6);
+      const x = f.player ? 0.5 : (n + 0.5) / ids.length; e.style.transform = 'translate(' + Math.round(x * (TW() || 320) - D / 2) + 'px,' + (f.player ? (TH() || 150) - D - 6 : 8) + 'px)'; tray.appendChild(e); });
+    rows();
   },
   // ---------- the draft: teams take turns claiming the map; the first pick is the capital ----------
   draftPick(tid) {
@@ -2574,7 +2634,7 @@ const CampUI = {
     const f = Campaign.draftTurn(S); if (f === 0) { this.busy = false; this.paint(); return; }
     this.busy = true; this.paint();
     setTimeout(() => { if (this.S !== S || !S.draft || App.screen !== 'camp') { this.busy = false; return; } const t = Campaign.draftLook(S, f), cap = Campaign.capPick(S, f); Campaign.draftPick(S, f, t.id); CampScene.pop(t.id); Campaign.save(S);
-      this.toast(S.factions[f].name + (cap ? ' puts its capital at ' + t.name.replace(/ HQ$/, '') : ' takes ' + t.name)); this.draftRivals(); }, App.params.has('fast') ? 20 : 520);
+      this.toast(S.factions[f].name + (cap ? ' places its capital' : ' takes ' + Campaign.kind(S, t))); this.draftRivals(); }, App.params.has('fast') ? 20 : 520);
   },
   // ---------- day and night: your turn is the day; End day brings the night, when everyone else moves ----------
   startTurns() { const S = this.S; this.busy = false; this.sel = -1; this.paint(); if (S.phase === 'enemy') { this.busy = true; this.banner('NIGHT', true); this.setSky(0, () => this.continueEnemy()); } else this.dawn(); },
@@ -2608,18 +2668,20 @@ const CampUI = {
     const S = this.S, f = S.factions[fid]; if (this.busy || this.anim) return; const el = this.$('c-sheet'), n = Campaign.owned(S, fid).length, cut = n - Campaign.supplied(S, fid).size, k = S.order ? S.order.indexOf(fid) : -1, nx = k >= 0 ? Campaign.nextAfter(S, fid) : -1;
     el.innerHTML = '<div class="sh"><div class="sh-t" style="color:' + f.col + '">' + (f.player ? 'You: ' + f.name + ' team' : f.name + ' team') + '</div><div class="rp">Fields ' + CAMP.adj[f.nation] + ' tanks.</div>' +
       (f.alive ? '<div class="rp">' + n + ' territories' + (cut ? ', ' + cut + ' cut off' : '') + (S.draft ? '' : ' \u00b7 ' + this.sup(f.cash) + ' in store, +' + Campaign.income(S, fid) + ' at the start of each turn') + '.</div>' +
-        (k >= 0 ? '<div class="rp">Moves ' + this.place(k) + ' each day' + (nx >= 0 && nx !== fid ? ', then ' + (S.factions[nx].player ? 'you' : S.factions[nx].name) : '') + '.</div>' : '') : '<div class="rp">Out of the war.</div>') + '<button class="big" id="sh-ok">OK</button></div>';
+        (k >= 0 ? '<div class="rp">Moves ' + this.place(k) + ' each day' + (nx >= 0 && nx !== fid ? ', then ' + (S.factions[nx].player ? 'you' : S.factions[nx].name) : '') + '.</div>' : '') : '<div class="rp">Out of the war.</div>') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>';
     el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet();
   },
   specialText(S, t) {
-    if (t.cap >= 0 && S.factions[t.cap].alive && t.owner === t.cap) return t.cap === 0 ? 'Your capital. Lose it and the campaign is over.' : 'The ' + S.factions[t.cap].name + ' capital. Take it and they surrender everything to you.';
+    const hall = t.cap >= 0 && t.hall ? ' Town hall level ' + t.hall + (t.hallInc ? ' (+' + t.hallInc + ' a turn)' : '') + '.' : '';
+    if (t.cap >= 0 && S.factions[t.cap].alive && t.owner === t.cap) return (t.cap === 0 ? 'Your capital. Lose it and the campaign is over.' : 'Take it and ' + S.factions[t.cap].name + ' surrenders everything to you.') + hall;
+    if (t.cap >= 0) return 'A captured capital: a rich city.' + hall;
     return { depot: 'Supply depot: worth double supplies.', fort: 'Fortress.', factory: 'Tank factory: its owner\'s most expensive tank is free in every battle.' }[t.special] || (t.cap >= 0 ? 'A captured capital: a rich city.' : '');
   },
   draftSug(S) { if (!S.draft || Campaign.draftTurn(S) !== 0) return -1; if (!this.sugC || this.sugC.S !== S || this.sugC.i !== S.draft.i) { const t = Campaign.draftLook(S, 0); this.sugC = { S: S, i: S.draft.i, id: t ? t.id : -1 }; } return this.sugC.id; },
   paintPanel() {
     const S = this.S, el = this.$('c-panel'), t = this.sel >= 0 ? S.terr[this.sel] : null; let h = '<div class="p-info">', act = '';
     const F = t && t.owner >= 0 ? S.factions[t.owner] : null, own = t && t.owner === 0;
-    const head = () => '<div class="p-name">' + t.name + '<span style="color:' + (F ? F.col : CAMP.neutralCol) + '">' + (own ? 'Yours' : F ? F.name + ' team \u00b7 ' + CAMP.adj[F.nation] + ' tanks' : 'Unclaimed') + '</span></div>' +
+    const head = () => '<div class="p-name">' + Campaign.title(S, t) + '<span style="color:' + (F ? F.col : CAMP.neutralCol) + '">' + (own ? 'Yours' : F ? F.name + ' team \u00b7 ' + CAMP.adj[F.nation] + ' tanks' : 'Unclaimed') + '</span></div>' +
       '<div class="p-row">+' + Campaign.terrIncome(t) + ' supplies a turn' + (t.fort ? ' \u00b7 fort level ' + t.fort + ': ' + t.fort + ' extra heavy tank' + (t.fort > 1 ? 's' : '') + ' defend' + (t.fort > 1 ? '' : 's') + ' it' : '') + '</div>';
     if (S.draft) {
       const mine = Campaign.draftTurn(S) === 0 && !this.busy; this.sug = mine ? this.draftSug(S) : -1;
@@ -2640,7 +2702,7 @@ const CampUI = {
         h += '<div class="p-row">' + F.name + ' has ' + this.sup(F.cash) + ' to defend it with.' + (lost > 0 && !Campaign.liveCap(S, t) ? ' <b class="warn">Taking it cuts off ' + lost + ' more of their territories.</b>' : '') + (pays || Campaign.liveCap(S, t) ? '' : ' It would not connect to your capital.') + '</div>';
         if (Campaign.canAttack(S, t)) act = '<button class="big go" id="p-attack">ATTACK</button>';
         else h += '<div class="p-row dim">' + (!mineTurn ? 'Wait for your turn.' : t.shield === S.day ? 'It changed hands today: safe until tomorrow.' : !t.adj.some(j => S.terr[j].owner === 0) ? 'Not on your border.' : 'Not enough supplies for another attack.') + '</div>'; }
-      else if (Campaign.mode(S).fortify) { if (Campaign.canFortify(S, t)) act = '<button class="big" id="p-fort">FORTIFY ' + this.sup(CAMP.fortCost) + '</button>'; else h += '<div class="p-row dim">' + (t.fort >= CAMP.maxFort ? 'Fully fortified.' : S.fortified ? 'You have already fortified this turn.' : 'Fortifying (+1 heavy tank in defence) costs ' + this.sup(CAMP.fortCost) + '.') + '</div>'; }
+      else if (Campaign.mode(S).fortify) { if (Campaign.canFortify(S, t)) act = '<button class="big" id="p-fort">FORTIFY ' + this.sup(CAMP.fortCost) + '</button>'; else h += '<div class="p-row dim">' + (t.fort >= CAMP.maxFort ? 'Fully fortified.' : S.fortified ? 'You have already fortified this turn.' : 'Fortifying (+1 heavy tank on defense) costs ' + this.sup(CAMP.fortCost) + '.') + '</div>'; }
     } else h += '<div class="p-row">' + (!mineTurn ? 'Night: the other teams are moving.' : !afford ? 'Not enough supplies for another attack. End the day when you are ready.' : any ? 'Tap a red arrow to attack. Attack as often as you can pay for' + (S.atkN ? ': supply lines are stretched, your next attack costs +' + Campaign.surcharge(S) + ' per tank.' : '; each extra attack this turn costs +' + CAMP.brake + ' more per tank.') : 'Nothing to attack today.') + '</div>' +
         (mineTurn && nx > 0 ? '<div class="p-row dim">After you: <b style="color:' + S.factions[nx].col + '">' + S.factions[nx].name + '</b>, ' + this.sup(S.factions[nx].cash) + ' in store, +' + Campaign.income(S, nx) + ' when its turn starts.</div>' : '');
     el.innerHTML = h + '</div><div class="p-act">' + act + (mineTurn ? '<button class="big' + (afford && any ? ' quiet' : '') + '" id="p-end">END DAY</button>' : '') + '</div>';
@@ -2656,8 +2718,7 @@ const CampUI = {
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); this.drawSky(c, b); c.textAlign = 'center'; c.lineJoin = 'round'; c.lineCap = 'round';
     for (const T of CampScene.tiles) { const t = T.t, p = CampScene.px(t.x, t.y + Math.min(5.2, T.inr * 0.6) + 1.6, T.h + 0.6 + (t.id === this.sel ? 1.6 : 0)), cap = t.cap >= 0;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -30 || p[1] > H + 30) continue;
-      c.font = (cap ? '900 11px' : '700 10px') + ' system-ui,sans-serif'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(8,14,20,0.75)'; c.strokeText(t.name, p[0], p[1]); c.fillStyle = cap ? '#ffe9a0' : '#ffffff'; c.fillText(t.name, p[0], p[1]);
-      if (T.cut) { c.font = '800 9px system-ui,sans-serif'; c.strokeText('CUT OFF', p[0], p[1] + 11); c.fillStyle = '#ffb066'; c.fillText('CUT OFF', p[0], p[1] + 11); } }
+      if (T.cut) { c.font = '900 10px system-ui,sans-serif'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(8,14,20,0.8)'; c.strokeText('CUT OFF', p[0], p[1]); c.fillStyle = '#ffb066'; c.fillText('CUT OFF', p[0], p[1]); } }
     if (A && A.evs[A.i] && A.evs[A.i].k !== 'fort' && A.evs[A.i].src != null) {   // attack arrow growing from the attacker's land to the target
       const ev = A.evs[A.i], s = CampScene.tiles[ev.src], d = CampScene.tiles[ev.tid], p0 = CampScene.px(s.t.x, s.t.y, s.h + 1.2), p1 = CampScene.px(d.t.x, d.t.y, d.h + 1.2), k = clamp(A.t / 0.45, 0, 1), e = 1 - (1 - k) * (1 - k);
       const x = p0[0] + (p1[0] - p0[0]) * e, y = p0[1] + (p1[1] - p0[1]) * e, a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), col = S.factions[ev.by].col;
@@ -2679,11 +2740,12 @@ const CampUI = {
   play(evs, owners, done) { if (!evs.length) { done(); return; } this.anim = { evs: evs, i: 0, t: 0, owners: owners, done: done, hit: false }; this.sel = -1; this.closeSheet(); this.paintPanel(); },
   applyEv(A, ev) {
     const S = this.S, by = S.factions[ev.by], t = S.terr[ev.tid], me = ev.by === 0; let txt;
-    if (ev.k === 'fort') txt = by.name + ' fortifies ' + t.name + '.';
-    else if (ev.k === 'hit') txt = by.name + ' attacks ' + t.name + '!';
-    else if (!ev.won) txt = me ? 'Your attack on ' + t.name + ' fails.' : ev.from === 0 ? 'You hold ' + t.name + ' against ' + by.name + '.' : by.name + ' is beaten back at ' + t.name + '.';
+    const kd = Campaign.kind(S, t).replace(/^your /, 'a ').replace(/^a a/, 'an a');   // as the board shows it during the replay
+    if (ev.k === 'fort') txt = by.name + ' fortifies ' + kd + '.';
+    else if (ev.k === 'hit') txt = by.name + ' attacks ' + (ev.from === 0 ? Campaign.yours(S, t) : kd) + '!';
+    else if (!ev.won) txt = me ? 'Your attack fails.' : ev.from === 0 ? 'You hold against ' + by.name + '.' : by.name + ' is beaten back.';
     else { if (ev.out != null) { for (let i = 0; i < A.owners.length; i++) if (A.owners[i] === ev.out) { A.owners[i] = ev.by; CampScene.pop(i); } }
-      A.owners[ev.tid] = ev.by; txt = (me ? 'You take ' : by.name + ' takes ') + t.name + (ev.out != null ? ': ' + S.factions[ev.out].name + ' surrenders!' : ev.from === 0 ? ' from you.' : ' from ' + S.factions[ev.from].name + '.'); }
+      A.owners[ev.tid] = ev.by; txt = (me ? 'You take ' : by.name + ' takes ') + kd + (ev.out != null ? ': ' + S.factions[ev.out].name + ' surrenders!' : ev.from === 0 ? ' from you.' : ' from ' + S.factions[ev.from].name + '.'); }
     CampScene.pop(ev.tid); this.toast(txt); this.paintSide();
   },
   tick(dt) {
@@ -2725,7 +2787,7 @@ const CampUI = {
   srcFor(t, f) { const S = this.S, sup = Campaign.supplied(S, f), near = t.adj.filter(j => S.terr[j].owner === f); const s = near.find(j => sup.has(j)); return s === undefined ? near[0] : s; },
   sheetAttack(t) {
     const S = this.S, D = t.owner >= 0 ? S.factions[t.owner] : null, wc = Campaign.worstCase(S, t), sur = Campaign.surcharge(S); this.foeCol = D ? D.col : CAMP.neutralCol;
-    this.forceSheet({ title: 'Attack ' + t.name, slots: CAMP.maxTanks, fort: 0, okText: 'ATTACK', cancelText: 'Cancel', atk: true, min1: true,
+    this.forceSheet({ title: 'Attack: ' + Campaign.title(S, t), slots: CAMP.maxTanks, fort: 0, okText: 'ATTACK', cancelText: 'Cancel', atk: true, min1: true,
       info: (sur ? '<b>Attack ' + (S.atkN + 1) + ' this turn:</b> your supply lines are stretched, +' + sur + ' per tank. ' : '') + (D ? D.name + ' holds ' + this.sup(D.cash) + '. They see your force first, then defend with up to ' + CAMP.defTanks + ' tanks' + (t.fort ? ' plus ' + t.fort + ' fort tank' + (t.fort > 1 ? 's' : '') : '') + ', or pull out.' : 'Garrison: ' + Campaign.forceText(t.gar.nation, t.gar, t.fort) + '.'),
       enemyS: () => wc.s, enemyNote: D ? 'If they spend everything:' : 'Against the garrison:',
       onCancel: () => this.closeSheet(), onOk: F => { this.closeSheet(); const owners = S.terr.map(q => q.owner), src = this.srcFor(t, 0), B = Campaign.playerAttack(S, t, F); S.seenN = S.logN; Campaign.save(S);
@@ -2735,7 +2797,7 @@ const CampUI = {
   sheetBattle(B) {
     const S = this.S, t = S.terr[B.tid], me = S.factions[0], foe = B.foe >= 0 ? S.factions[B.foe] : null, att = B.kind === 'attack', p = Campaign.autoOdds(S, B), el = this.$('c-sheet'), fN = foe ? foe.nation : t.gar ? t.gar.nation : me.nation;
     const mineS = Campaign.strength(B.mine, att ? 0 : B.fort) * CAMP.diffMul[S.diff], theirS = Campaign.strength(B.theirs, att ? B.fort : 0); this.foeCol = foe ? foe.col : CAMP.neutralCol;
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + (att ? 'Attack on ' : 'Defence of ') + t.name + '</div><div class="sh-i"><b>You:</b> ' + Campaign.forceText(me.nation, B.mine, att ? 0 : B.fort) + '</div><div class="sh-i"><b>' + (foe ? foe.name : 'Garrison') + ':</b> ' + Campaign.forceText(fN, B.theirs, att ? B.fort : 0) + '</div>' +
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + (att ? 'Attack: ' + Campaign.title(S, t) : 'Defense: ' + Campaign.yours(S, t)) + '</div><div class="sh-i"><b>You:</b> ' + Campaign.forceText(me.nation, B.mine, att ? 0 : B.fort) + '</div><div class="sh-i"><b>' + (foe ? foe.name : 'Garrison') + ':</b> ' + Campaign.forceText(fN, B.theirs, att ? B.fort : 0) + '</div>' +
       this.bars(mineS, theirS, 'Your odds: <b>' + Campaign.oddsWord(p) + ' (' + Math.round(100 * p) + '%)</b>') + '<div class="sh-i">Fight it yourself, or auto-resolve it at these odds.</div><div class="rowb"><button class="big alt2" id="sh-auto">AUTO-RESOLVE</button><button class="big go" id="sh-ok">FIGHT</button></div></div>';
     el.classList.remove('hidden');
     this.$('sh-ok').onclick = () => { this.closeSheet(); this.fight(B); };
@@ -2747,37 +2809,34 @@ const CampUI = {
     const S = this.S, B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe]; this.sel = t.id; this.foeCol = foe.col; this.paint();
     if (B.committed) return this.sheetDefend2();
     const el = this.$('c-sheet');
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + foe.name + ' attacks ' + t.name + '!</div><div class="sh-i">' + foe.name + ' had ' + this.sup(B.had) + ' before it sent its force. You have ' + this.sup(S.factions[0].cash) + ' and can rush up to ' + CAMP.defTanks + ' tanks there' + (t.fort ? '; the fort adds ' + t.fort + ' heavy tank' + (t.fort > 1 ? 's' : '') : '') + '.' + (t.cap === 0 ? ' <b>This is your capital.</b>' : '') +
-      '</div><div class="sh-i">Fight and you will see their force before you choose yours, but there is no pulling out after that.</div><div class="rowb"><button class="btn" id="sh-no">Give up ' + t.name + '</button><button class="big go" id="sh-ok">DEFEND</button></div></div>';
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + foe.name + ' attacks ' + Campaign.yours(S, t) + '!</div><div class="sh-i">' + foe.name + ' had ' + this.sup(B.had) + ' before it sent its force. You have ' + this.sup(S.factions[0].cash) + ' and can rush up to ' + CAMP.defTanks + ' tanks there' + (t.fort ? '; the fort adds ' + t.fort + ' heavy tank' + (t.fort > 1 ? 's' : '') : '') + '.' + (t.cap === 0 ? ' <b>This is your capital.</b>' : '') +
+      '</div><div class="sh-i">Fight and you will see their force before you choose yours, but there is no pulling out after that.</div><div class="rowb"><button class="btn" id="sh-no">Give it up</button><button class="big go" id="sh-ok">DEFEND</button></div></div>';
     el.classList.remove('hidden');
     this.$('sh-no').onclick = () => { if (t.cap === 0 && !confirm('Give up your capital? The campaign will be lost.')) return; this.closeSheet(); Campaign.playerDefend(S, null); S.seenN = S.logN; Campaign.save(S); if (S.over) return this.finish(); this.sel = -1; this.paint(); this.continueEnemy(); };
     this.$('sh-ok').onclick = () => { B.committed = true; Campaign.save(S); this.sheetDefend2(); };
   },
   sheetDefend2() {
     const S = this.S, B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe], sa = Campaign.strength(B.theirs, 0);
-    this.forceSheet({ title: 'Defend ' + t.name, slots: CAMP.defTanks, fort: t.fort, okText: 'TO BATTLE', cancelText: '', altText: 'AUTO',
+    this.forceSheet({ title: 'Defend ' + Campaign.yours(S, t), slots: CAMP.defTanks, fort: t.fort, okText: 'TO BATTLE', cancelText: '', altText: 'AUTO',
       info: foe.name + ' is coming with: <b>' + Campaign.forceText(foe.nation, B.theirs, 0) + '</b>.' + (t.fort ? ' Your fort adds ' + t.fort + ' heavy tank' + (t.fort > 1 ? 's' : '') + '.' : '') + ' Fight it, or auto-resolve it at the odds shown.',
       enemyS: () => sa, enemyNote: 'This battle:',
       onOk: F => { this.closeSheet(); const R = Campaign.playerDefend(S, F); Campaign.save(S); this.fight(R); },
       onAlt: F => { this.closeSheet(); Campaign.playerDefend(S, F); Campaign.save(S); this.autoBattle(); } });
   },
-  rules() { return ['<b>Goal:</b> take a rival capital (the castle) and that team surrenders all its land to you. Take them all. Lose your own capital and the campaign is over.',
-    '<b>Dice</b> decide the draft order, then the turn order, which stays the same all campaign. Later places start with +' + CAMP.seatBonus + ' supplies a place. The panel on the left lists every team in turn order.',
-    '<b>The draft:</b> teams take turns claiming the map, snaking back every round. Your first pick is your capital.',
-    '<b>Supply lines:</b> land only pays if it connects to your capital through your own territory (the roads). Cut a rival\u2019s corridor and everything behind it stops paying.',
-    '<b>Supplies ' + this.sup('') + '</b> arrive at the start of your turn: 1 for each connected territory, 2 for a depot, 3 for a capital. You can store ' + CAMP.cap + '.',
-    '<b>Attack</b> across your border as often as you can pay for: tier 6 tanks cost ' + CAMP.cost[6] + ', tier 7 cost ' + CAMP.cost[7] + ', the light tank is free, up to ' + CAMP.maxTanks + ' tanks. Each extra attack in the same turn costs +' + CAMP.brake + ' more per tank (supply lines stretch). Tanks are spent win or lose. They see your force first, then defend with up to ' + CAMP.defTanks + ' tanks or pull out.',
-    '<b>When you are attacked,</b> choose to fight or give the territory up (free) before you see their force.',
-    '<b>Auto-resolve</b> any battle instead of fighting it: it is decided at the odds shown.',
-    '<b>Forts</b> (the sandbag bunkers) add a free heavy tank per level to the defence. Capitals have 3, fortresses 2.',
-    'Your turn is the day; when you end it, night falls and the other teams move. Land that changed hands is safe until the next day. If the battle clock runs out the defender holds.']; },
-  sheetHelp() { const el = this.$('c-sheet'); el.innerHTML = '<div class="sh"><div class="sh-t">How the campaign works</div>' + this.rules().map(r => '<div class="rp">' + r + '</div>').join('') + '<button class="big" id="sh-ok">OK</button></div>'; el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet(); },
+  rules() { return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land. Lose yours and it is over.',
+    '<b>Dice</b> set the draft order, then a turn order that never changes. Later places get a bigger town hall: more supplies every turn.',
+    '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
+    '<b>Attack</b> as often as you can pay: tier 6 tanks ' + this.sup(CAMP.cost[6]) + ', tier 7 ' + this.sup(CAMP.cost[7]) + ', the light tank free. Each extra attack in a turn costs +' + CAMP.brake + ' more per tank. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
+    '<b>Defending:</b> fight or give it up before you see their force. <b>Walls</b> add a free heavy tank per level.',
+    '<b>Auto-resolve</b> any battle at the odds shown.',
+    'End your day and the others move at night. Land that changes hands is safe until the next day.']; },
+  sheetHelp() { const el = this.$('c-sheet'); el.innerHTML = '<div class="sh"><div class="sh-t">How the campaign works</div>' + this.rules().map(r => '<div class="rp">' + r + '</div>').join('') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>'; el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet(); },
   // ---------- battles ----------
   fight(B) {
     const S = this.S, t = S.terr[B.tid], cap0 = t.cap === 0 && t.owner === 0;
     const foeN = B.foe >= 0 ? S.factions[B.foe].nation : t.gar ? t.gar.nation : S.factions[0].nation;
-    App.battle = { kind: 'campaign', enemyText: 'Enemy force: ' + Campaign.forceText(foeN, B.theirs, B.kind === 'attack' ? B.fort : 0), endNote: g => B.kind === 'attack' ? (g.result === 'win' ? t.name + ' is yours.' : (g.result === 'draw' ? 'Time ran out: the defenders hold ' : 'The attack failed: they keep ') + t.name + '.') : (g.result === 'loss' ? (cap0 ? 'Your capital has fallen.' : t.name + ' has fallen.') : (g.result === 'draw' ? 'Time ran out: you hold ' : 'You hold ') + t.name + '.') };
-    App.launch({ teams: { a: B.a, b: B.b, player: 0 } }, { pick: true });
+    App.battle = { kind: 'campaign', enemyText: 'Enemy force: ' + Campaign.forceText(foeN, B.theirs, B.kind === 'attack' ? B.fort : 0), endNote: g => { const k = Campaign.kind(S, t), y = Campaign.yours(S, t); return B.kind === 'attack' ? (g.result === 'win' ? 'You took ' + k + '.' : g.result === 'draw' ? 'Time ran out: the defenders hold.' : 'The attack failed.') : (g.result === 'loss' ? (cap0 ? 'Your capital has fallen.' : 'You lost ' + y + '.') : (g.result === 'draw' ? 'Time ran out: you hold ' : 'You hold ') + y + '.'); } };
+    App.launch({ teams: { a: B.a, b: B.b, player: 0 }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
   },
   // the replay event for the battle in S.pending (worked out before the result changes the owners)
   battleEv(B) { const S = this.S; return B.kind === 'attack' ? { k: 'atk', by: 0, tid: B.tid, src: this.srcFor(S.terr[B.tid], 0), from: B.foe } : { k: 'atk', by: B.foe, tid: B.tid, src: B.src, from: 0 }; },
@@ -2807,7 +2866,7 @@ const CampUI = {
   finish() {
     const S = this.S, st = S.stats, win = S.over === 'win'; Campaign.clear();
     this.$('ce-body').innerHTML = '<div class="res ' + (win ? 'win' : 'loss') + '">' + (win ? 'THE MAP IS YOURS' : 'CAMPAIGN LOST') + '</div><div class="sub" style="font-size:14px">' + (win ? 'Every rival has surrendered.' : 'Your capital has fallen.') + '</div>' +
-      '<div class="row"><b>Campaign</b> ' + Campaign.mode(S).name + ', ' + DIFFS[S.diff].name + '</div><div class="row"><b>Days</b> ' + S.day + '</div><div class="row"><b>Battles</b> ' + st.battles + ' (' + st.wins + ' won' + (st.auto ? ', ' + st.auto + ' auto-resolved' : '') + ')</div><div class="row"><b>Attacks / defences</b> ' + st.attacks + ' / ' + st.defences + '</div>';
+      '<div class="row"><b>Campaign</b> ' + Campaign.mode(S).name + ', ' + DIFFS[S.diff].name + '</div><div class="row"><b>Days</b> ' + S.day + '</div><div class="row"><b>Battles</b> ' + st.battles + ' (' + st.wins + ' won' + (st.auto ? ', ' + st.auto + ' auto-resolved' : '') + ')</div><div class="row"><b>Attacks / defenses</b> ' + st.attacks + ' / ' + st.defences + '</div>';
     App.show('campend');
   },
 };
@@ -2847,14 +2906,15 @@ const CampScene = {
       const P = new THREE.Group(), topY = h + 0.5; P.position.set(t.x - W2, topY, t.y - H2); P.scale.setScalar(1.9); G.add(P);
       const T = { t: t, G: G, top: top, side: side, P: P, h: topY, flags: [], lift: 0, r: r };
       let inr = 99; for (let i = 0; i < t.poly.length; i++) { const a = t.poly[i], b = t.poly[(i + 1) % t.poly.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; inr = Math.min(inr, Math.abs((b[0] - a[0]) * (a[1] - t.y) - (a[0] - t.x) * (b[1] - a[1])) / L); }
-      T.inr = inr; this.props(T, S);
+      T.inr = inr; this.props(T, S); this.walls(T); this.numDecal(T);
       // attack marker (ring on the ground + arrow above) and selection ring
       const ring = new THREE.Mesh(new THREE.TorusGeometry(Math.min(3.0, inr * 0.42), 0.2, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; P.add(ring);
       const arrow = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xff5040 })); arrow.scale.set(0.9, 1.8, 0.9); arrow.rotation.x = Math.PI; arrow.position.y = 5.4; P.add(arrow);
       T.ring = ring; T.arrow = arrow; sc.add(G); this.tiles[t.id] = T;
     }
-    this.sync(S, -1); this.setSky(this.sky);
+    this.built = false; this.sync(S, -1); this.built = true; this.setSky(this.sky); for (const T of this.tiles) this.wallSet(T);
   },
+  wallSet(T) { const h = T.wallH, on = h > 0.03; T.wall.visible = on; T.tow.visible = on && T.wallTo > 1.2; T.wall.scale.y = Math.max(0.01, h); T.tow.scale.y = Math.max(0.01, h + 0.75); },
   // v37 day and night: v = 1 is full day, 0 is night (moonlight). Only the lights, sky and sea change - the tiles keep their colours
   setSky(v) {
     this.sky = v; if (!this.scene) return; const L = (a, b) => a + (b - a) * v, C = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), v);
@@ -2882,6 +2942,7 @@ const CampScene = {
     const cap = !t.special;   // any plain tile may be picked as a capital in the draft: the castle is built hidden and shown when it is
     if (cap) { const n0 = P.children.length; add(G.box, 0xdcd5c0, 0, 1.3, -1, { s: [3.2, 2.6, 3.2] }); for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(G.box, 0xc9c1aa, sx * 1.7, 1.7, -1 + sz * 1.7, { s: [1.0, 3.4, 1.0] });
       const roof = new THREE.Mesh(G.pyr, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })); roof.scale.set(2.3, 1.7, 2.3); roof.position.set(0, 3.45, -1); roof.castShadow = true; P.add(roof); T.flags.push(roof.material); flag(0, -1, true);
+      T.hallCaps = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => add(G.cone, 0xe6b83c, sx * 1.7, 3.85, -1 + sz * 1.7, { s: [0.62, 0.9, 0.62] })); T.hallCaps.forEach(m => { m.visible = false; });
       const cg = new THREE.Group(); for (const ch of P.children.splice(n0)) cg.add(ch); P.add(cg); T.castle = cg; }
     else if (t.special === 'fort') { add(G.box, 0x8f928a, 0, 0.8, -1, { s: [4.4, 1.6, 3.2] }); add(G.box, 0x74776f, 0, 1.8, -1, { s: [4.8, 0.45, 3.6] }); for (const x of [-1.3, 0, 1.3]) add(G.box, 0x23241f, x, 0.95, 0.62, { s: [0.7, 0.35, 0.1] }); flag(-1.9, -2.2); }
     else if (t.special === 'depot') { add(G.cyl, 0xb8442f, -1.1, 0.8, -1, { s: [0.75, 1.6, 0.75] }); add(G.cyl, 0xe2dfd2, 0.5, 0.8, -1.5, { s: [0.75, 1.6, 0.75] }); add(G.cyl, 0x3d6b8a, 0.2, 0.8, 0.1, { s: [0.75, 1.6, 0.75] }); add(G.box, 0xa07a45, 1.8, 0.6, -0.2, { s: [1.2, 1.2, 1.2], ry: 0.4 }); flag(-2.2, -2.2); }
@@ -2891,7 +2952,29 @@ const CampScene = {
     for (let i = 0; i < n; i++) { const a = Math.PI + (r() - 0.5) * 2.4 + (i % 2 ? 0.9 : -0.9), d = R * (0.75 + r() * 0.3), x = Math.cos(a) * d * 1.1, z = Math.sin(a) * d * 0.55 - (t.special ? 0.6 : 0); if (!t.special || Math.abs(x) > 3.3) tree(x, z - 1.2, 0.8 + r() * 0.5); }
     if (!t.special && r() < 0.6) add(new THREE.DodecahedronGeometry(1, 0), 0x8d8b80, (r() - 0.5) * R, 0.25, -1.5 - r() * 1.5, { s: [1.1, 0.6, 0.9], ry: r() * 3 });
     add = padd;
-    T.pips = []; for (let i = 0; i < CAMP.maxFort; i++) { const g = new THREE.Group(); const b = new THREE.Mesh(G.box, this.mat(0xc9b98a)); b.scale.set(1.25, 0.6, 0.85); b.position.y = 0.3; b.castShadow = true; g.add(b); const s = new THREE.Mesh(G.box, this.mat(0x2a2a24)); s.scale.set(0.6, 0.16, 0.1); s.position.set(0, 0.36, 0.43); g.add(s); g.position.set((i - 1) * 1.55, 0, 1.55); P.add(g); T.pips.push(g); }
+  },
+  // v38 (Logan): fort levels are walls round the whole tile - low at level 1, taller with towers at 2, tallest at 3. They spring up when
+  // the level rises. Built once at unit height and scaled.
+  walls(T) {
+    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, g = new THREE.Group(), tw = new THREE.Group(), inset = 1.55, stone = this.mat(0xcfc6ad), cap = this.mat(0x9d9582);
+    if (!this.wallG) { this.wallG = new THREE.BoxGeometry(1, 1, 1); this.wallG.translate(0, 0.5, 0); this.towG = new THREE.CylinderGeometry(0.62, 0.7, 1, 8); this.towG.translate(0, 0.5, 0); }
+    const pts = t.poly.map(p => { const dx = t.x - p[0], dy = t.y - p[1], d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * inset, p[1] + dy / d * inset]; });
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.4) continue;
+      const m = new THREE.Mesh(this.wallG, stone); m.position.set((a[0] + b[0]) / 2 - W2, 0, (a[1] + b[1]) / 2 - H2); m.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); m.scale.set(L + 0.5, 1, 0.55); m.castShadow = true; m.receiveShadow = true; g.add(m);
+      const tm = new THREE.Mesh(this.towG, cap); tm.position.set(a[0] - W2, 0, a[1] - H2); tm.castShadow = true; tw.add(tm); }
+    g.position.y = T.h; tw.position.y = T.h; g.visible = tw.visible = false; T.G.add(g); T.G.add(tw); T.wall = g; T.tow = tw; T.wallH = 0; T.wallV = 0; T.wallTo = 0;
+  },
+  wallHeight(level) { return [0, 1.0, 1.75, 2.5][level] || 0; },
+  // the supplies a turn a territory pays, embossed on the tile (a light rim above, a dark one below, on whatever colour the tile is)
+  numTex(n) {
+    this.numT = this.numT || {}; if (this.numT[n]) return this.numT[n];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.font = '900 112px system-ui,-apple-system,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(0,0,0,0.62)'; c.fillText(String(n), 68, 72); c.fillStyle = 'rgba(255,255,255,0.95)'; c.fillText(String(n), 61, 63); c.fillStyle = 'rgba(255,255,255,0.62)'; c.fillText(String(n), 64, 67);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return (this.numT[n] = tex);
+  },
+  numDecal(T) {
+    const t = T.t, s = clamp(T.inr * 1.05, 3.4, 5.4), m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshLambertMaterial({ map: this.numTex(1), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(t.x - CAMP.W / 2, T.h + 0.1, t.y - CAMP.H / 2 + clamp(T.inr * 0.5, 2.2, 4.2)); m.renderOrder = 2; T.G.add(m); T.num = m; T.numV = 1;
   },
   // owner colours, supply roads, fort level, markers, selection. o = { owners: what to show while a replay runs (else the real
   // owners), quiet: no attack markers, suggest: territory to ring during the draft }
@@ -2901,7 +2984,10 @@ const CampScene = {
     for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? CAMP.neutralCol : S.factions[ow].col); T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
       if (T.cut) col.lerp(grey, 0.6);   // cut off from its capital: washed out, no road
       T.top.color.copy(col); T.side.color.copy(col).multiplyScalar(0.55); for (const m of T.flags) m.color.copy(col).multiplyScalar(ow < 0 ? 0.8 : 1.0);
-      T.pips.forEach((p, i) => { p.visible = i < t.fort; }); if (T.castle) T.castle.visible = t.cap >= 0; if (T.trees) T.trees.visible = !(t.cap >= 0);
+      const wh = this.wallHeight(t.fort); if (T.wallTo !== wh) { if (T.wallTo == null || !this.built) { T.wallH = wh; T.wallV = 0; } T.wallTo = wh; this.anim = true; }
+      const nv = Campaign.terrIncome(t); if (T.numV !== nv) { T.num.material.map = this.numTex(nv); T.num.material.needsUpdate = true; T.numV = nv; }
+      if (T.hallCaps) T.hallCaps.forEach((m, i) => { m.visible = t.cap >= 0 && i < (t.hall || 1) - 1; });
+      if (T.castle) T.castle.visible = t.cap >= 0; if (T.trees) T.trees.visible = !(t.cap >= 0);
       const can = !o.quiet && !S.draft && Campaign.canAttack(S, t), isSel = t.id === sel, sug = t.id === o.suggest; T.arrow.visible = can && !isSel; T.ring.visible = can || isSel || sug;
       T.ring.material.color.set(isSel ? 0xffd23f : sug ? 0x8dff9a : 0xffffff); T.top.emissive.set(isSel ? 0x2a2400 : 0x000000); T.lift = isSel ? 1.6 : 0; }
     // supply roads: a tree of links from every capital through its team's connected land
@@ -2940,11 +3026,62 @@ const CampScene = {
   },
   // called every frame while the campaign map is on screen: eases the selected tile up, draws only when needed
   frame(gl, dt) {
-    if (!this.scene) return false; let mv = false;
+    if (!this.scene) return false; let mv = false; const dtt = Math.min(dt || 0.016, 0.05);
+    for (const T of this.tiles) if (T.wallH !== T.wallTo || T.wallV) { T.wallV += ((T.wallTo - T.wallH) * 170 - T.wallV * 11) * dtt; T.wallH += T.wallV * dtt; if (Math.abs(T.wallTo - T.wallH) < 0.004 && Math.abs(T.wallV) < 0.02) { T.wallH = T.wallTo; T.wallV = 0; } this.wallSet(T); mv = true; }
     for (const T of this.tiles) { let ex = 0; if (T.bump > 0) { T.bump -= dt || 0.016; ex = T.bump > 0 ? Math.sin(Math.PI * (1 - T.bump / 0.45)) * 2.6 : 0; mv = true; }
       T.base = T.base == null ? 0.6 : T.base; const y = 0.6 + T.lift, d = y - T.base; if (Math.abs(d) > 0.01) { T.base += d * Math.min(1, (dt || 0.016) * 14); mv = true; } else T.base = y; T.G.position.y = T.base + ex; }
     if (!mv && !this.dirty) return false; this.dirty = false; gl.render(this.scene, this.cam); return true;
   },
+};
+
+// ==== 09d_preview.js ====
+// ===== v38: 3D tank previews for the setup screens - the battle's own tank models (Renderer.buildTankMesh), seen more from the side.
+// Two small WebGL canvases: one renders stills (cards, the nation line-up) to images, one turns the selected tank slowly.
+// The turntable only runs while its screen is open. =====
+const Preview = {
+  rs: null, rl: null, cache: new Map(), spinS: null,
+  scene() {
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x3b4a58, 1.7));
+    const sun = new THREE.DirectionalLight(0xfff2dc, 2.4); sun.position.set(6, 12, 9); sc.add(sun);
+    const back = new THREE.DirectionalLight(0xbfd4ff, 0.7); back.position.set(-8, 5, -6); sc.add(back); return sc;
+  },
+  renderer(still) { const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: !!still }); r.setClearColor(0x000000, 0); r.outputColorSpace = THREE.SRGBColorSpace; return r; },
+  tank(key, col) {
+    const o = App.r.buildTankMesh({ d: TANKS[key], x: 0, y: 0 }, col), g = o.g; g.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.set(TANKS[key].len * 0.62, TANKS[key].wid * 0.75, 1); sh.position.y = 0.02; g.add(sh);
+    o.tg.rotation.y = 0.18; return g;
+  },
+  // a side-on three-quarter view that fits the group, nose to the right
+  frame(cam, g, w, h, tight) {
+    const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), r = Math.max(s.x, s.z * 1.3, s.y * 2) * (tight || 0.62);
+    cam.aspect = w / h; const d = r / Math.tan(cam.fov * Math.PI / 360) / Math.min(1, cam.aspect) * 1.05; cam.position.set(c.x + d * 0.42, c.y + d * 0.34, c.z + d * 0.84); cam.lookAt(c.x, c.y - s.y * 0.08, c.z); cam.updateProjectionMatrix();
+  },
+  still(id, w, h, build, tight) {
+    if (this.cache.has(id)) return this.cache.get(id);
+    if (!this.rs) this.rs = this.renderer(true); const dpr = Math.min(window.devicePixelRatio || 1, 2), r = this.rs; r.setPixelRatio(dpr); r.setSize(w, h, false);
+    const sc = this.scene(), g = build(); sc.add(g); const cam = new THREE.PerspectiveCamera(30, w / h, 0.5, 400); this.frame(cam, g, w, h, tight); r.render(sc, cam);
+    const url = r.domElement.toDataURL('image/png'); this.cache.set(id, url); this.dispose(g); return url;
+  },
+  dispose(g) { const shared = new Set(App.r.mats.values()); g.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (m.material && !shared.has(m.material)) m.material.dispose(); } }); },
+  tankImg(key, col, w, h) { return this.still('t:' + key + ':' + col + ':' + w + 'x' + h, w, h, () => this.tank(key, col), 0.4); },
+  // the five tanks of a nation side by side, heavies at the back
+  lineupImg(nation, col, w, h) {
+    const N = NATIONS[nation], ks = [N.h7, N.m7, N.h6, N.m6, N.l];
+    return this.still('l:' + nation + ':' + col + ':' + w + 'x' + h, w, h, () => { const g = new THREE.Group(); ks.forEach((k, i) => { const t = this.tank(k, col); t.position.set((i - 2) * -2.4, 0, (i - 2) * 3.3); g.add(t); }); return g; }, 0.36);
+  },
+  // the turntable: the selected tank turns slowly in el (a div). Call again to change tank or color; stopSpin() when leaving
+  spin(el, key, col) {
+    if (!this.rl) { this.rl = this.renderer(false); this.rl.domElement.className = 'pv-spin'; }
+    const r = this.rl, w = el.clientWidth || 320, h = el.clientHeight || 190, dpr = Math.min(window.devicePixelRatio || 1, 2); r.setPixelRatio(dpr); r.setSize(w, h, false);
+    if (r.domElement.parentNode !== el) el.appendChild(r.domElement);
+    const prev = this.spinS; if (prev && prev.g) this.dispose(prev.g);
+    const sc = this.scene(), g = this.tank(key, col), cam = new THREE.PerspectiveCamera(30, w / h, 0.5, 400); sc.add(g); this.frame(cam, g, w, h, 0.56);
+    const S = this.spinS = { el: el, sc: sc, g: g, cam: cam, a: prev && prev.el === el ? prev.a : -0.5, last: performance.now(), raf: 0 }; if (prev) cancelAnimationFrame(prev.raf);
+    const step = now => { if (this.spinS !== S) return; if (!el.isConnected || el.offsetParent === null) { this.spinS = null; return; }
+      const dt = Math.min(0.05, (now - S.last) / 1000); S.last = now; S.a += dt * 0.55; g.rotation.y = Math.sin(S.a) * 0.9 - 0.35; r.render(sc, cam); S.raf = requestAnimationFrame(step); };
+    S.raf = requestAnimationFrame(step);
+  },
+  stopSpin() { if (this.spinS) { cancelAnimationFrame(this.spinS.raf); this.spinS = null; } },
 };
 
 // ==== 10_main.js ====
@@ -3019,15 +3156,16 @@ const App = {
   buildMenu() {
     const $ = id => document.getElementById(id);
     document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => this.show(b.dataset.go); });
-    $('m-play').onclick = () => { this.paintPlayNow(); this.show('playnow'); };
+    $('m-play').onclick = () => { this.pn.page = 1; this.show('playnow'); this.paintPlayNow(); };
     $('m-set').onclick = () => this.show('settings'); $('m-help').onclick = () => this.show('help');
     CampUI.init(); $('m-camp').onclick = () => CampUI.openNew(); $('m-cont').onclick = () => CampUI.resume();
-    // ---- play now: nation -> tank -> difficulty ----
-    const pn = this.pn = { nation: localStorage.getItem('tk_nation') || 'USA', tank: localStorage.getItem('tk_tank') || '', diff: clamp(+(localStorage.getItem('tk_diff') || 1) | 0, 0, 3) };
-    if (!NATIONS[pn.nation]) pn.nation = 'USA';
+    // ---- play now (v38 wizard, Logan): page 1 color + tank (3D), page 2 difficulty ----
+    const pn = this.pn = { nation: localStorage.getItem('tk_nation') || 'USA', tank: localStorage.getItem('tk_tank') || '', diff: clamp(+(localStorage.getItem('tk_diff') || 1) | 0, 0, 3), color: localStorage.getItem('tk_color') || 'blue', page: 1 };
+    if (!NATIONS[pn.nation]) pn.nation = 'USA'; if (!CAMP.colors.some(c => c.key === pn.color)) pn.color = 'blue';
     const note = () => { const d = DIFFS[pn.diff]; $('pn-diffnote').textContent = d.note; };
     this.pnSlider = mkSlider($('pn-diff'), { min: 0, max: 3, value: pn.diff, labels: DIFFS.map(d => d.name), onChange: v => { pn.diff = v; localStorage.setItem('tk_diff', v); note(); } }); note();
-    $('pn-start').onclick = () => this.startQuick();
+    $('pn-start').onclick = () => { if (pn.page === 1) { pn.page = 2; this.paintPlayNow(); } else this.startQuick(); };
+    $('pn-back').onclick = () => { if (pn.page > 1) { pn.page--; this.paintPlayNow(); } else { Preview.stopSpin(); this.show('menu'); } };
     // ---- settings ----
     const sw = $('swap'), db = $('dbg'), dm = $('dmode');
     const MODES = { point: 'Point & go', tank: 'Tank stick', tap: 'Tap to move' }, ORDER = ['point', 'tank', 'tap'];
@@ -3054,14 +3192,25 @@ const App = {
     $('pick-go').onclick = () => { if (!this.pre || this.pre.phase !== 'pick') return; $('pick').classList.add('hidden'); this.pre = { phase: 'count', t: 3, total: 3, z0: this.pre.z0 }; };
   },
   paintPlayNow() {
-    const $ = id => document.getElementById(id), pn = this.pn, N = NATIONS[pn.nation];
+    const $ = id => document.getElementById(id), pn = this.pn, N = NATIONS[pn.nation], col = this.colOf(pn.color);
     if (!N.tanks.includes(pn.tank)) pn.tank = N.m6;
+    $('pn-p1').classList.toggle('hidden', pn.page !== 1); $('pn-p2').classList.toggle('hidden', pn.page !== 2);
+    $('pn-h').textContent = pn.page === 1 ? 'Your tank' : 'Difficulty'; $('pn-stepn').textContent = pn.page + ' / 2'; $('pn-start').textContent = pn.page === 1 ? 'NEXT' : 'START BATTLE';
+    if (pn.page !== 1) { Preview.stopSpin(); return; }
+    const cs = $('pn-colors'); cs.innerHTML = '';
+    for (const c of CAMP.colors) { const b = document.createElement('button'); b.id = 'pc-' + c.key; b.className = 'sw' + (c.key === pn.color ? ' on' : ''); b.style.background = c.col; b.title = c.name; b.onclick = () => { pn.color = c.key; localStorage.setItem('tk_color', c.key); this.paintPlayNow(); }; cs.appendChild(b); }
     const seg = $('pn-nations'); seg.innerHTML = '';
     for (const n of Object.keys(NATIONS)) { const b = document.createElement('button'); b.textContent = n.toUpperCase(); b.id = 'nat-' + n; if (n === pn.nation) b.className = 'on'; b.onclick = () => { pn.nation = n; localStorage.setItem('tk_nation', n); this.paintPlayNow(); }; seg.appendChild(b); }
+    const d = TANKS[pn.tank]; $('pn-name').innerHTML = '<small>' + (d.cls === 'light' ? 'Light tank' : 'Tier ' + d.tier + ' ' + d.cls) + '</small>' + d.name; $('pn-rate').innerHTML = rateBars(d);
+    try { Preview.spin($('pn-spin'), pn.tank, col); } catch (e) { console.warn('preview', e); }
     const el = $('pn-cards'); el.innerHTML = '';
-    for (const k of N.tanks) { const c = document.createElement('button'); c.className = 'card' + (k === pn.tank ? ' on' : ''); c.id = 'card-' + k; c.innerHTML = tankCardHTML(k); c.onclick = () => { pn.tank = k; localStorage.setItem('tk_tank', k); this.paintPlayNow(); }; el.appendChild(c); }
+    for (const k of N.tanks) { const t = TANKS[k], c = document.createElement('button'); c.className = 'tcard' + (k === pn.tank ? ' on' : ''); c.id = 'card-' + k; let img = ''; try { img = Preview.tankImg(k, col, 150, 84); } catch (e) { }
+      c.innerHTML = (img ? '<img alt="" src="' + img + '">' : '') + '<b>' + t.name + '</b><small>' + (t.cls === 'light' ? 'Light' : 'T' + t.tier + ' ' + t.cls) + '</small>'; c.onclick = () => { pn.tank = k; localStorage.setItem('tk_tank', k); this.paintPlayNow(); }; el.appendChild(c); }
   },
-  startQuick() { const pn = this.pn; this.battle = { kind: 'quick' }; this.launch({ playerTank: pn.tank, vets: DIFFS[pn.diff].vets }, { countdown: 3 }); },
+  colOf(key) { return (CAMP.colors.find(c => c.key === key) || CAMP.colors[4]).col; },
+  // the enemy team wears the color furthest from yours
+  oppOf(key) { return { red: 'blue', orange: 'blue', yellow: 'purple', green: 'red', blue: 'red', purple: 'yellow' }[key] || 'red'; },
+  startQuick() { const pn = this.pn; Preview.stopSpin(); this.battle = { kind: 'quick' }; this.launch({ playerTank: pn.tank, vets: DIFFS[pn.diff].vets, colors: { a: this.colOf(pn.color), b: this.colOf(this.oppOf(pn.color)) } }, { countdown: 3 }); },
   // debug / tests: ?tank=e8 starts straight away with the old 2/2/2 bot mix (add &cd=1 for the countdown)
   start(key) { this.battle = { kind: 'debug', key: key }; this.lastKey = key; this.launch({ playerTank: key }, { countdown: this.params.has('cd') ? 3 : 0 }); },
   replay() { const b = this.battle; if (!b || b.kind === 'quick') this.startQuick(); else if (b.kind === 'debug') this.start(b.key); },
