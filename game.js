@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v42';
+const VERSION = 'v43';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -100,7 +100,7 @@ const TANKS = {
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
   tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
-  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1,"tur":0.9,"hand":1.2},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
+  t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1,"tur":0.9,"hand":1.1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
   mt25: {"key":"mt25","name":"MT-25","nation":"USSR","cls":"light","tier":6,"hp":800,"len":5.6,"wid":2.8,"hullH":1.5,"hull":{"front":{"t":45,"s":50},"side":{"t":40,"s":0},"rear":{"t":40,"s":30}},"turret":{"front":{"t":45,"s":20},"side":{"t":40,"s":15},"rear":{"t":40,"s":10},"off":0.3,"len":2.3,"wid":2.2},"speed":67,"reverse":23,"hullTrav":48,"turTrav":48,"vr":370,"camoStill":0.282,"camoMove":0.282,"accel":5.5,"pw":64.5,"disp":{"move":0.14,"hullRot":0.14,"tur":0.1},"gun":{"name":"76 mm S-54M","cal":76,"pen":125,"minPen":115,"dmg":115,"reload":4.5,"aim":2.3,"disp":0.42,"shellV":816,"firePen":0.423,"barrel":3.5},"bal":{"pen":1,"reload":1},"model":{"hull":"t34","tur":"round"},"note":"Fastest tank in the game. 125 pen is enough for any heavy's rear."},
   vk2801: {"key":"vk2801","name":"VK 28.01","nation":"Germany","cls":"light","tier":6,"hp":780,"len":5.3,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":50,"s":35},"side":{"t":30,"s":0},"rear":{"t":30,"s":15}},"turret":{"front":{"t":50,"s":15},"side":{"t":30,"s":20},"rear":{"t":30,"s":10},"off":0,"len":2.3,"wid":2.2},"speed":64,"reverse":22,"hullTrav":58,"turTrav":44,"vr":380,"camoStill":0.25,"camoMove":0.25,"accel":5.54,"pw":65.3,"disp":{"move":0.14,"hullRot":0.14,"tur":0.12},"gun":{"name":"7,5 cm Kw.K. 40 L/48","cal":75,"pen":132,"minPen":110,"dmg":110,"reload":4,"aim":1.9,"disp":0.38,"shellV":790,"firePen":0.375,"barrel":3.7},"bal":{"pen":1,"reload":1},"model":{"hull":"pz4","tur":"box"},"note":"Agile hunter with an accurate 75 mm. Flank, shoot the rear, leave."},
 };
@@ -124,7 +124,7 @@ for (const k of TANK_KEYS) {
   g.pen = Math.round(g.pen * b.pen * (m.pen || 1)); g.minPen = Math.round(g.minPen * b.pen * (m.pen || 1)); g.reload = +(g.reload * m.reload * b.reload).toFixed(2);
   g.disp = +(g.disp * (m.disp || 1) * (b.disp || 1)).toFixed(2);
   // v42 bal.hand (Logan): gun handling worse than the WoT values by this factor - aim time, base dispersion, and the accuracy lost while
-  // driving, hull-turning and turret-turning. T37 1.2 (20% worse). Replaces v41's T37-only move bloom (0.161).
+  // driving, hull-turning and turret-turning. T37 1.1 (v43: 10% worse; v42 had 20%, which made it the weakest light). Replaces v41's T37-only move bloom (0.161).
   if (b.hand) { g.aim = +(g.aim * b.hand).toFixed(2); g.disp = +(g.disp * b.hand).toFixed(3); t.disp = Object.assign({}, t.disp, { move: +(t.disp.move * b.hand).toFixed(3), hullRot: +(t.disp.hullRot * b.hand).toFixed(3), tur: +(t.disp.tur * b.hand).toFixed(3) }); }   // v26: class + per-tank accuracy (bal.disp < 1 = more accurate)
   t.armor = { front: blendPlate(t.hull.front, t.turret.front), side: blendPlate(t.hull.side, t.turret.side), rear: blendPlate(t.hull.rear, t.turret.rear) };
 }
@@ -1160,7 +1160,11 @@ class Brain {
     if (L.phase === 'route' || L.phase === 'scout') {
       let shots = 0; for (const n of g.noise) if (Math.hypot(n.x - t.x, n.y - t.y) > 3) shots++;
       const kn = L.tgt && L.tgt.known[t.team], jump = kn && Math.hypot(kn.x - t.x, kn.y - t.y) < 30;
-      if (shots >= 2 || now > 35 || jump || (!TKF.oldGoals && g.alive(t.team) <= 4 && (now > 10 || kn))) L.phase = 'hunt';   // v34: in a small battle the light goes looking straight away
+      // v43 experiment (Logan: lights shouldn't yolo), OFF by default - TK_FLAGS.patientLight turns it on: with a lot of tanks on the field,
+      // stay out on the flank spotting until the fight thins out. Identical 6v6, light vs medium in the same slot (test/lightduel.mjs class,
+      // 2,400 battles each): original 39.9%, all three rules 36.1%, shoot-and-scoot only 38.9%, lone-target only 39.8% - none helped
+      const eA = g.alive(1 - t.team), big = TKF.patientLight && !TKF.noBigOpen && eA >= 5, lone = jump && this.lightLone(L.tgt) && (!big || L.tgt.hp / L.tgt.maxHp < 0.7 || L.tgt.d.cls === 'heavy');
+      if (big ? (now > 55 || eA <= 3 || eA < g.alive(t.team) || lone) : (shots >= 2 || now > 35 || jump || (!TKF.oldGoals && g.alive(t.team) <= 4 && (now > 10 || kn)))) L.phase = 'hunt';   // v34: in a small battle the light goes looking straight away
       else if (L.phase === 'route') { while (L.ri < L.route.length && Math.hypot(L.route[L.ri].x - t.x, L.route[L.ri].y - t.y) < 7) L.ri++; if (L.ri < L.route.length) { this.lightGo(L.route[L.ri]); return; } L.phase = 'scout'; L.si = 0; }
       if (L.phase === 'scout') { const n = L.route.length, P = [L.route[n - 1], L.route[Math.max(0, n - 2)]], q = P[L.si % 2]; if (Math.hypot(q.x - t.x, q.y - t.y) < 7) L.si++; this.lightGo(P[L.si % 2]); return; }
     }
@@ -1186,8 +1190,10 @@ class Brain {
     let danger = 0;
     for (const o of g.tanks) { if (o === e || !o.alive || o.team === t.team) continue; const k = o.known[t.team]; if (!k || now - k.t > 6) continue; const vo = g.visibleTo(t.team, o), ox = vo ? o.x : k.x, oy = vo ? o.y : k.y;
       if (Math.hypot(ox - t.x, oy - t.y) > 50 || !g.losClear(ox, oy, t.x, t.y)) continue; if (o.d.gun.reload * CFG.reloadScale - (now - o.lastFire) < 0.8) danger++; }
-    const safe = (eLeft > 1.2 || gunOff > 50 * DEG) && !danger;
-    if (safe || now < L.feintUntil) { L.stalkSince = null; if (!L.att) { L.att = true; L.spotAt = 0; } }
+    // v43: shoot and scoot - while our own gun reloads, pull back out of sight (unless we're circling a heavy that can't track us)
+    const scoot = TKF.patientLight && !TKF.noScoot && t.reload > 0.6 && g.alive(1 - t.team) >= 3 && !(L.circle && L.circle.e === e && !danger);
+    const safe = (eLeft > 1.2 || gunOff > 50 * DEG) && !danger && !scoot;
+    if (safe || (now < L.feintUntil && !scoot)) { L.stalkSince = null; if (!L.att) { L.att = true; L.spotAt = 0; } }
     else { if (L.att) { L.att = false; L.spotAt = 0; L.circle = null; } if (L.stalkSince == null) L.stalkSince = now; if (now - L.stalkSince > 5 && !danger) { L.feintUntil = now + 2.5; L.stalkSince = null; this.lightFeints = (this.lightFeints || 0) + 1; } }
     const att = L.att;
     // attacking, close, with a clear line: CIRCLE it (tight on heavies - their turret + hull can't keep up), shooting whenever loaded
@@ -1225,6 +1231,7 @@ class Brain {
     for (const e of g.tanks) {
       if (!e.alive || e.team === t.team) continue; const kn = e.known[t.team]; if (!kn || now - kn.t > 8) continue;
       if (hpF < 0.5 && e.hp / e.maxHp > 0.35) continue;   // hurt: only finish off badly damaged enemies
+      if (TKF.patientLight && !TKF.noLone && g.alive(e.team) >= 4 && e.hp / e.maxHp > 0.3 && !this.lightLone(e, 1)) continue;   // v43: a crowded field - only go for enemies with at most one friend nearby
       const vis = g.visibleTo(t.team, e), x = vis ? e.x : kn.x, y = vis ? e.y : kn.y, d = Math.hypot(x - t.x, y - t.y);
       let near = 0; for (const o of g.tanks) if (o !== e && o.alive && o.team === e.team) { const k2 = o.known[t.team]; if (k2 && now - k2.t < 10 && Math.hypot(k2.x - x, k2.y - y) < 30) near++; }
       const onUs = vis && Math.abs(angNorm(e.tur - Math.atan2(t.y - e.y, t.x - e.x))) < 20 * DEG, busy = now - e.lastFire < 4 && !onUs;
@@ -1234,6 +1241,9 @@ class Brain {
     }
     return best;
   }
+  // v43: no more than 'allow' other known enemies within 30 m of e
+  lightLone(e, allow) { const g = this.g, t = this.t, now = g.time, k = e && e.known[t.team]; if (!k) return false; let n = 0;
+    for (const o of g.tanks) if (o !== e && o.alive && o.team === e.team) { const k2 = o.known[t.team]; if (k2 && now - k2.t < 10 && Math.hypot(k2.x - k.x, k2.y - k.y) < 30) n++; } return n <= (allow || 0); }
   lightGo(q, force) {
     const g = this.g, t = this.t, L = this.L, now = g.time; L.goal = q;
     L.direct = now > L.noDirect && g.nav.lineFree(t.x, t.y, q.x, q.y);
@@ -2114,7 +2124,7 @@ class Input {
     for (const st of [this.aim, this.drive]) if (st.active && st.id === e.pointerId) {
       e.preventDefault(); st.x = e.clientX; st.y = e.clientY;
       const dx = st.x - st.ox, dy = st.y - st.oy, d = Math.hypot(dx, dy); if (d > 12) st.moved = true;
-      const R = 70; if (d > R) { st.ox = st.x - dx / d * R; st.oy = st.y - dy / d * R; }   // stick base follows the thumb
+      // v43 (Logan): the stick base stays exactly where the thumb first landed - it no longer follows a thumb that goes past the ring
     }
   }
   up(e, cancel) {
@@ -2833,21 +2843,42 @@ const CampUI = {
   bars(mine, theirs, note) { const m = Math.max(mine, theirs, 1); return '<div class="bars"><div><i>You</i><b style="width:' + (mine / m * 100).toFixed(0) + '%;background:' + this.S.factions[0].col + '"></b></div><div><i>Them</i><b style="width:' + (theirs / m * 100).toFixed(0) + '%;background:' + (this.foeCol || '#c2402f') + '"></b></div><small>' + note + '</small></div>'; },
   // shared slider sheet. o = { title, info, slots, fort (yours), atk (attack prices), min1 (needs a bought tank), enemyS(), enemyNote, okText,
   // cancelText, onOk(F), onCancel(), altText + onAlt(F) (auto-resolve) }. Odds include your crews' difficulty (CAMP.diffMul).
+  // v43 (Logan): ONE slider = how much you spend. It buys the best force for that money: tier 1 tanks until every slot is filled, then
+  // upgrades them to tier 2 one at a time (so there is never a lone tier 2). The force is built in front of you as you slide - light,
+  // medium and heavy rows with the same 3D side views as the tank pickers.
+  forceSteps(S, o) {
+    const me = S.factions[0], cf = X => o.atk ? Campaign.atkCost(S, 0, X) : Campaign.cost(S, 0, X), st = [{ n6: 0, n7: 0 }];
+    for (let n = 1; n <= o.slots; n++) st.push({ n6: n, n7: 0 }); for (let u = 1; u <= o.slots; u++) st.push({ n6: o.slots - u, n7: u });
+    st.forEach(F => { F.cost = cf(F); }); let lim = 0; st.forEach((F, i) => { if (F.cost <= me.cash) lim = i; }); return { st: st, lim: lim };
+  },
+  forceRows(nation, F, fort) {
+    const N = NATIONS[nation], R = { light: [{ k: N.l, tier: 0 }], medium: [], heavy: [] };
+    for (let i = 0; i < F.n7; i++) (i < Math.ceil(F.n7 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7, tier: 2 });
+    for (let i = 0; i < F.n6; i++) (i < Math.ceil(F.n6 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(F.n6 / 2) ? N.h6 : N.m6, tier: 1 });
+    for (let i = 0; i < (fort || 0); i++) R.heavy.push({ k: N.h6, tier: 1, wall: true }); return R;
+  },
   forceSheet(o) {
-    // v39 (Logan): just the sliders with their price per tank and the total (the odds stay on the AUTO button)
-    const S = this.S, el = this.$('c-sheet'), me = S.factions[0], F = { n6: 0, n7: 0 }, dm = CAMP.diffMul[S.diff], cf = X => o.atk ? Campaign.atkCost(S, 0, X) : Campaign.cost(S, 0, X), sur = o.atk ? Campaign.surcharge(S) : 0;
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + o.title + '</div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
-      '<div class="sh-l">Tier 1 tanks <small>' + this.sup(CAMP.cost[6] + sur) + ' each</small></div><div id="sh-6"></div><div class="sh-l">Tier 2 tanks <small>' + this.sup(CAMP.cost[7] + sur) + ' each</small></div><div id="sh-7"></div>' +
-      '<div class="sh-c" id="sh-cost"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
+    const S = this.S, el = this.$('c-sheet'), me = S.factions[0], dm = CAMP.diffMul[S.diff], FS = this.forceSteps(S, o), st = FS.st, col = me.col;
+    let cap = { medium: 0, heavy: 0 }; for (const F of st) { const R = this.forceRows(me.nation, F, o.fort); cap.medium = Math.max(cap.medium, R.medium.length); cap.heavy = Math.max(cap.heavy, R.heavy.length); }
+    const img = k => { try { return Preview.still('slot:' + k + ':' + col, 132, 74, () => Preview.tank(k, col), 0.3); } catch (e) { return ''; } }; for (const k of NATIONS[me.nation].tanks) img(k);   // warm the cache: sliding stays snappy
+    el.innerHTML = '<div class="sh fsh"><div class="sh-t">' + o.title + '</div><div class="fs-spend"><b id="fs-cost"></b><span id="fs-left"></span></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + ' a tank' + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
+      '<div id="fs-rows"></div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
     el.classList.remove('hidden');
-    const fits = (a, c) => a + c <= o.slots && cf({ n6: a, n7: c }) <= me.cash, lim = k => () => { let n = 0; while (n < o.slots && (k === 6 ? fits(n + 1, F.n7) : fits(F.n6, n + 1))) n++; return n; };
+    const rowsEl = this.$('fs-rows'), names = { light: 'Light tanks', medium: 'Medium tanks', heavy: 'Heavy tanks' }, prev = {};
+    rowsEl.innerHTML = ['light', 'medium', 'heavy'].filter(r => r === 'light' || cap[r]).map(r => '<div class="fs-row"><div class="fs-lab">' + names[r] + '</div><div class="fs-slots" id="fs-' + r + '">' + Array.from({ length: r === 'light' ? 1 : cap[r] }, (_, i) => '<div class="fs-slot" data-i="' + i + '"></div>').join('') + '</div></div>').join('');
+    let F = st[o.min1 ? Math.min(1, FS.lim) : 0];
+    const paintRows = () => { const R = this.forceRows(me.nation, F, o.fort);
+      for (const r of ['light', 'medium', 'heavy']) { const box = this.$('fs-' + r); if (!box) continue; box.querySelectorAll('.fs-slot').forEach((s, i) => { const t = R[r][i], id = t ? t.k + ':' + t.tier + (t.wall ? 'w' : '') : '';
+        if ((prev[r + i] || '') === id) return; prev[r + i] = id;
+        s.innerHTML = t ? '<img alt="" src="' + img(t.k) + '"><i class="fs-t' + t.tier + '">' + (t.wall ? 'WALLS' : t.tier ? 'TIER ' + t.tier : 'FREE') + '</i>' : ''; s.classList.toggle('on', !!t); if (t) { s.classList.remove('drop'); void s.offsetWidth; s.classList.add('drop'); } }); } };
     const upd = () => {
-      const cost = cf(F), none = o.min1 && F.n6 + F.n7 === 0; this.$('sh-cost').innerHTML = 'Total ' + this.sup(cost);
-      const ok = this.$('sh-ok'); ok.innerHTML = none ? 'PICK A TANK' : o.okText + ' ' + this.sup(cost); ok.disabled = none; ok.style.opacity = none ? 0.5 : 1;
-      if (o.altText) this.$('sh-alt').innerHTML = o.altText + ' ' + Math.round(100 * Campaign.win(Campaign.strength(F, o.fort || 0) * dm, o.enemyS())) + '%'; s6.paint(); s7.paint();
+      const none = o.min1 && F.n6 + F.n7 === 0; this.$('fs-cost').innerHTML = 'Spend ' + this.sup(F.cost); this.$('fs-left').innerHTML = 'of ' + this.sup(me.cash) + ' \u00b7 leaves ' + this.sup(me.cash - F.cost);
+      const ok = this.$('sh-ok'); ok.innerHTML = none ? 'ADD A TANK' : o.okText + ' ' + this.sup(F.cost); ok.disabled = none; ok.style.opacity = none ? 0.5 : 1;
+      if (o.altText) this.$('sh-alt').innerHTML = o.altText + ' ' + Math.round(100 * Campaign.win(Campaign.strength(F, o.fort || 0) * dm, o.enemyS())) + '%'; paintRows();
     };
-    const s6 = mkSlider(this.$('sh-6'), { min: 0, max: o.slots, value: 0, limit: lim(6), onChange: v => { F.n6 = v; upd(); } }), s7 = mkSlider(this.$('sh-7'), { min: 0, max: o.slots, value: 0, limit: lim(7), onChange: v => { F.n7 = v; upd(); } });
-    this.sheetF = F; this.sheetSet = (a, c) => { F.n6 = a; F.n7 = c; s6.value = a; s7.value = c; upd(); };
+    const sl = mkSlider(this.$('fs-sl'), { min: 0, max: st.length - 1, value: st.indexOf(F), labels: st.map(() => ''), limit: () => FS.lim, onChange: v => { F = st[v]; upd(); } }); this.$('fs-sl').classList.add('noticks');
+    Object.defineProperty(this, 'sheetF', { configurable: true, get: () => ({ n6: F.n6, n7: F.n7 }), set: () => { } });   // tests read the current force
+    this.sheetSet = (a, c) => { const i = st.findIndex(X => X.n6 === a && X.n7 === c); if (i >= 0 && i <= FS.lim) { sl.set(i); F = st[i]; upd(); } };
     if (o.cancelText) this.$('sh-no').onclick = () => o.onCancel(); this.$('sh-ok').onclick = () => { if (o.min1 && F.n6 + F.n7 === 0) return; o.onOk({ n6: F.n6, n7: F.n7 }); };
     if (o.altText) this.$('sh-alt').onclick = () => o.onAlt({ n6: F.n6, n7: F.n7 });
     upd();
@@ -2902,7 +2933,9 @@ const CampUI = {
     const S = this.S, t = S.terr[B.tid], cap0 = t.cap === 0 && t.owner === 0;
     const foeN = B.foe >= 0 ? S.factions[B.foe].nation : t.gar ? t.gar.nation : S.factions[0].nation;
     App.battle = { kind: 'campaign', enemyText: 'Enemy: ' + Campaign.countText(B.theirs, B.kind === 'attack' ? B.fort : 0), endNote: g => { const k = Campaign.kind(S, t), y = Campaign.yours(S, t); return B.kind === 'attack' ? (g.result === 'win' ? 'You took ' + k + '.' : g.result === 'draw' ? 'Time ran out: the defenders hold.' : 'The attack failed.') : (g.result === 'loss' ? (cap0 ? 'Your capital has fallen.' : 'You lost ' + y + '.') : (g.result === 'draw' ? 'Time ran out: you hold ' : 'You hold ') + y + '.'); } };
-    App.launch({ teams: { a: B.a, b: B.b, player: 0 }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
+    // v43 (Logan): you start in your strongest tank (tier 2 before tier 1, heavy before medium before light); you can still switch
+    const pw = q => { const d = TANKS[q.key]; return (d.tier >= 7 ? 20 : d.cls === 'light' ? 0 : 10) + (d.cls === 'heavy' ? 2 : d.cls === 'medium' ? 1 : 0) + d.hp / 1e4; }; let pi = 0; B.a.forEach((q, i) => { if (pw(q) > pw(B.a[pi])) pi = i; });
+    App.launch({ teams: { a: B.a, b: B.b, player: pi }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
   },
   // the replay event for the battle in S.pending (worked out before the result changes the owners)
   battleEv(B) { const S = this.S; return B.kind === 'attack' ? { k: 'atk', by: 0, tid: B.tid, src: this.srcFor(S.terr[B.tid], 0), from: B.foe } : { k: 'atk', by: B.foe, tid: B.tid, src: B.src, from: 0 }; },
@@ -3153,6 +3186,29 @@ const Preview = {
     S.raf = requestAnimationFrame(step);
   },
   stopSpin() { if (this.spinS) { cancelAnimationFrame(this.spinS.raf); this.spinS = null; } },
+  // v43 home-screen icon (rendered once by test/cdp.mjs icon, saved as PNGs): a chunky toy tank - big turret, short hull - on a sunny
+  // background. The tank is the game's own model, squashed into chibi proportions.
+  icon(size, key, col, bg, turA) {
+    const S = size, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+    const gr = c.createRadialGradient(S * 0.5, S * 0.4, S * 0.05, S * 0.5, S * 0.5, S * 0.78); gr.addColorStop(0, bg[0]); gr.addColorStop(0.55, bg[1]); gr.addColorStop(1, bg[2]); c.fillStyle = gr; c.fillRect(0, 0, S, S);
+    c.save(); c.globalAlpha = 0.17; c.fillStyle = '#ffffff'; for (let i = 0; i < 12; i++) { const q = i / 12 * Math.PI * 2 + 0.13; c.beginPath(); c.moveTo(S * 0.5, S * 0.47); c.arc(S * 0.5, S * 0.47, S, q, q + Math.PI / 24); c.closePath(); c.fill(); } c.restore();   // sun rays
+    // render the tank big on its own canvas, then crop it to its pixels and fit it into the icon
+    const RS = S * 2, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setClearColor(0, 0); r.outputColorSpace = THREE.SRGBColorSpace; r.setPixelRatio(1); r.setSize(RS, RS, false);
+    const sc = this.scene(), o = App.r.buildTankMesh({ d: TANKS[key], x: 0, y: 0 }, col), g = o.g;
+    g.scale.set(0.78, 1.12, 1.0); o.tg.scale.set(1.34, 1.3, 1.34); o.tg.rotation.y = turA == null ? 0.85 : turA; sc.add(g); g.updateMatrixWorld(true);
+    const cam = new THREE.PerspectiveCamera(26, 1, 0.5, 400), b = new THREE.Box3().setFromObject(g), ctr = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), d = Math.max(sz.x, sz.z) * 3;
+    cam.position.set(ctr.x + d * 0.55, ctr.y + d * 0.45, ctr.z + d * 0.7); cam.lookAt(ctr); cam.updateProjectionMatrix(); r.render(sc, cam);
+    const tmp = document.createElement('canvas'); tmp.width = tmp.height = RS; const tc = tmp.getContext('2d'); tc.drawImage(r.domElement, 0, 0); const px = tc.getImageData(0, 0, RS, RS).data;
+    let x0 = RS, y0 = RS, x1 = 0, y1 = 0; for (let y = 0; y < RS; y++) for (let x = 0; x < RS; x++) if (px[(y * RS + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(S * 0.8 / w, S * 0.7 / h), dw = w * k, dh = h * k, dx = (S - dw) / 2, dy = S * 0.5 - dh * 0.46;
+    c.fillStyle = 'rgba(40,20,0,0.28)'; c.beginPath(); c.ellipse(S * 0.5, dy + dh * 0.93, dw * 0.46, S * 0.06, 0, 0, 7); c.fill();
+    c.drawImage(tmp, x0, y0, w, h, dx, dy, dw, dh);
+    // a white star on the side of the turret that faces us
+    const tb = new THREE.Box3().setFromObject(o.tg), v = new THREE.Vector3((tb.min.x + tb.max.x) / 2, tb.min.y + (tb.max.y - tb.min.y) * 0.42, tb.max.z).project(cam);
+    const sx = dx + (((v.x + 1) / 2 * RS) - x0) * k, sy = dy + (((1 - v.y) / 2 * RS) - y0) * k; r.dispose();
+    c.fillStyle = '#ffffff'; c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = S / 200; c.beginPath(); for (let i = 0; i < 10; i++) { const q = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? 0.4 : 1) * S * 0.045; c.lineTo(sx + Math.cos(q) * rr, sy + Math.sin(q) * rr); } c.closePath(); c.fill(); c.stroke();
+    return cv.toDataURL('image/png');
+  },
 };
 
 // ==== 10_main.js ====
@@ -3432,5 +3488,5 @@ const App = {
 function showErr(err) { const el = document.getElementById('err'); el.style.display = 'block'; el.textContent = 'ERROR (screenshot this): ' + (err && (err.stack || err.message) || err); }
 window.addEventListener('error', e => showErr(e.error || e.message));
 window.addEventListener('unhandledrejection', e => showErr(e.reason));
-window.App = App;
+window.App = App; window.Preview = Preview;
 try { App.init(); } catch (err) { showErr(err); }

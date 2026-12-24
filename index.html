@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Tanks">
-<meta name="theme-color" content="#2b3324"><title>Tank Arena</title><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b3324"><title>Tank Arena</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" type="image/png" href="icons/icon-192.png">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2b3324;font-family:system-ui,-apple-system,sans-serif;color:#eee;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
@@ -106,6 +106,14 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 6px}.tcard{background:#2f3826;border:2px solid #45523a;border-radius:12px;padding:2px 3px 6px;color:#eee;font:inherit;text-align:center;min-width:0}
 .tcard.on{border-color:#ffd23f;background:#465438;box-shadow:0 0 0 2px rgba(255,210,63,.25)}.tcard img{width:100%;height:62px;object-fit:contain;display:block}.tcard b{display:block;font:800 12px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tcard small{font:700 10px system-ui;color:#b8c2a8}
 #pn-rate .rate{margin:2px 0 0}
+/* v43 one-slider force sheet */
+.fs-spend{display:flex;align-items:baseline;gap:10px;margin:2px 0 6px}.fs-spend b{font:900 26px system-ui;color:#fff}.fs-spend span{font:700 13px system-ui;color:#a9c0cf}
+.fs-row{display:flex;align-items:center;gap:8px;margin:4px 0}.fs-lab{width:62px;font:800 10.5px system-ui;letter-spacing:.4px;text-transform:uppercase;color:#cfe1ec;line-height:1.15}
+.fs-slots{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.fs-slot{position:relative;height:50px;border-radius:9px;border:1.5px dashed rgba(207,225,236,.22);background:rgba(255,255,255,.03)}
+.fs-slot.on{border:1.5px solid rgba(207,225,236,.35);background:radial-gradient(ellipse at 50% 80%,rgba(120,150,90,.35),rgba(20,30,20,.2) 70%)}.fs-slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.fs-slot i{position:absolute;left:3px;top:2px;font:900 8px system-ui;font-style:normal;letter-spacing:.4px;color:#1b2430;background:#cfe1ec;border-radius:4px;padding:0 3px}.fs-slot i.fs-t2{background:#ffd23f}.fs-slot i.fs-t0{background:#9fdc8a}
+.fs-slot.drop img{animation:fsdrop .2s cubic-bezier(.3,1.5,.6,1)}@keyframes fsdrop{0%{transform:translateY(-26px) scale(.8);opacity:0}100%{transform:none;opacity:1}}
+.fs-price{font:700 11.5px system-ui;color:#a9c0cf;margin:-4px 0 4px}.sl.noticks .sl-ticks{display:none}#fs-sl{margin:8px 2px 4px}
 #c-sheet{touch-action:pan-y}.sh{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;max-height:calc(100% - 6px);padding-bottom:0!important}
 .sh .rowb{position:sticky;bottom:0;z-index:2;background:#0e1c28;margin:8px -14px 0;padding:8px 14px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -8px 12px -8px rgba(0,0,0,.6)}
 #dice-tray{position:relative;height:168px;margin:6px 0 4px;border-radius:14px;background:radial-gradient(circle at 50% 40%,#2f6b43,#1d4a2d);box-shadow:inset 0 0 0 4px #5a3b22,inset 0 6px 18px rgba(0,0,0,.45);overflow:hidden;touch-action:none}
@@ -146,5 +154,5 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v42"></script>
+<script type="module" src="game.js?v=v43"></script>
 </body></html>
