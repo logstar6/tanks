@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v45';
+const VERSION = 'v46';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -180,9 +180,13 @@ function resolveHit(gun, pen, plate, cosH, rng) {
 function losArmor(plate) { return Math.round(plate.t / Math.cos(plate.s * DEG)); }
 
 // ==== 03_map.js ====
-// ===== map v3: 135 x 180 m, mirrored about y = 90 =====
+// ===== v46 maps: buildMap(kind) - 'farm' (the original), 'castle', 'river'. All 135 x 180 m, mirrored about y = 90, so both teams
+// get the same ground. Each map carries its bot goals (scout / overwatch / flank / aggressive / wait points, south-team coordinates).
+const MAP_KINDS = ['farm', 'castle', 'river'], MAP_NAMES = { farm: 'Farmland', castle: 'Castle', river: 'Riverside' };
+function buildMap(kind) { return kind === 'castle' ? buildCastle() : kind === 'river' ? buildRiver() : buildFarm(); }
+// ===== map v3 (farmland): 135 x 180 m, mirrored about y = 90 =====
 // West = town, middle = road corridor, east = farm. Laid out directly at this size (streets >= 10 m).
-function buildMap() {
+function buildFarm() {
   const W = CFG.W, H = CFG.H, rng = mulberry32(20261221);
   const S = { solids: [], walls: [], crush: [], bushes: [], zones: [] };
   const B = (x0, y0, x1, y1, o) => Object.assign({ x0: x0, y0: y0, x1: x1, y1: y1 }, o || {});
@@ -299,7 +303,138 @@ function buildMap() {
   const sp = [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9], [62, 9], [41, 9], [84, 9]];   // v32: 7th spawn for 6 tanks + a light; v33: two more for fort tanks
   M.spawns[0] = sp.map(p => [p[0], p[1]]);
   M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
+  M.kind = 'farm'; M.water = []; M.bridges = [];
   return M;
+}
+// ---- shared builder kit for the v46 maps (same objects as the farm map, plus castle walls, towers and water) ----
+function mapKit(S, rng) {
+  const B = (x0, y0, x1, y1, o) => Object.assign({ x0: x0, y0: y0, x1: x1, y1: y1 }, o || {});
+  const K = { B: B, rng: rng };
+  K.bush = (x, y, r) => S.bushes.push({ x: x, y: y, r: r || (2.2 + rng() * 0.5) });
+  K.clump = (x, y, r) => K.bush(x, y, r || 3.7);
+  K.hedge = (x0, y0, x1, y1, n, r) => { for (let i = 0; i < n; i++) { const k = n === 1 ? 0.5 : i / (n - 1); K.bush(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, r || 1.9); } };
+  K.tree = (x, y) => S.crush.push({ k: 'tree', x: x, y: y, r: 1.0 });
+  K.hay = (x, y) => S.crush.push({ k: 'hay', x: x, y: y, r: 1.2 });
+  K.fence = (x0, y0, x1, y1) => S.crush.push(B(x0, y0, x1, y1, { k: 'fence', x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2 }));
+  K.grove = (cx, cy, rad, n) => { const pts = []; for (let i = 0; i < 200 && pts.length < n; i++) { const a = rng() * 6.283, r = rad * Math.sqrt(rng()), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (pts.every(p => Math.hypot(p[0] - x, p[1] - y) > 3.4)) pts.push([x, y]); } for (const p of pts) K.tree(p[0], p[1]); };
+  K.bld = (x0, y0, x1, y1, ht, col, roof, rcol) => S.solids.push(B(x0, y0, x1, y1, { k: 'building', ht: ht, col: col, roof: roof, rcol: rcol }));
+  K.rock = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'rock', ht: 2.2 + rng() * 1.2 }));
+  K.stone = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'stone', ht: 1.7 }));
+  for (const [k, ht] of [['logs', 1.5], ['sandbags', 1.3], ['truck', 2.8], ['tractor', 2.4], ['cart', 2.6], ['well', 1.3]]) K[k] = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: k, ht: ht }));
+  K.wreck = (x0, y0, x1, y1) => S.solids.push(B(x0, y0, x1, y1, { k: 'wreck', ht: 2.2, rot: (rng() - 0.5) * 1.2 }));
+  K.shed = (x0, y0, x1, y1) => S.walls.push(B(x0, y0, x1, y1, { k: 'shed', hp: 300, maxHp: 300, ht: 3.2, alive: true }));
+  K.zone = (x0, y0, x1, y1, k) => S.zones.push(B(x0, y0, x1, y1, { k: k }));
+  K.water = (x0, y0, x1, y1) => S.water.push(B(x0, y0, x1, y1, { k: 'water' }));
+  K.bridge = (x0, y0, x1, y1) => S.bridges.push(B(x0, y0, x1, y1, { k: 'bridge' }));
+  return K;
+}
+// mirror the south half (S) onto the north, add the pieces that sit on the centre line once (C), set spawns and ids
+function finishMap(S, C, sp, kind, goals, pois) {
+  const W = CFG.W, H = CFG.H, M = { kind: kind, goals: goals, pois: pois, W: W, H: H, solids: [], walls: [], crush: [], bushes: [], zones: [], water: [], bridges: [], spawns: [[], []] };
+  const mb = o => Object.assign({}, o, { y0: H - o.y1, y1: H - o.y0, y: o.y !== undefined ? H - o.y : undefined });
+  for (const k of ['solids', 'walls', 'crush', 'zones', 'water', 'bridges']) for (const o of S[k]) { M[k].push(Object.assign({}, o)); M[k].push(mb(o)); }
+  for (const b of S.bushes) { M.bushes.push(b); if (Math.abs(b.y - H / 2) > 0.5) M.bushes.push({ x: b.x, y: H - b.y, r: b.r }); }
+  for (const o of M.crush) { o.crushed = false; if (o.k !== 'fence') { delete o.x0; delete o.y0; delete o.x1; delete o.y1; } }
+  for (const k in C) for (const o of C[k]) M[k].push(o);
+  M.walls.forEach((w, i) => { w.id = i; }); M.crush.forEach((c, i) => { c.id = i; });
+  M.spawns[0] = sp.map(p => [p[0], p[1]]); M.spawns[1] = sp.map(p => [p[0], H - p[1]]);
+  return M;
+}
+// ===== v46 CASTLE (for walled territories and capitals): a curtain wall runs across the centre of the west two-thirds with a
+// gatehouse and two breaches; inside, the castle's outbuildings line the streets. The east third is open tournament ground with
+// a road, a jousting stand and a ruined chapel on the centre line. =====
+function buildCastle() {
+  const S = { solids: [], walls: [], crush: [], bushes: [], zones: [], water: [], bridges: [] }, K = mapKit(S, mulberry32(20261224)), B = K.B;
+  const GREY = ['#b9b2a6', '#a9a397', '#c4bcae'], ROOF = ['#5d5d6a', '#6d4c41', '#7a4a33'];
+  // ground: cobbled castle grounds west, the road and the meadow east
+  K.zone(2, 24, 88, 86, 'court'); K.zone(38, 24, 60, 86, 'street'); K.zone(92, 0, 102, 90, 'road'); K.zone(104, 24, 134, 62, 'meadow');
+  // SPAWN PASTURES: a wood on each flank with a bush on its edge, a rocky knoll, the old gate wall
+  K.grove(8, 13, 5.5, 6); K.clump(15.5, 19.5); K.grove(120, 12, 5.5, 6); K.clump(112, 16.5);
+  K.rock(40, 13, 44, 16.5); K.rock(44, 11, 48, 14.5); K.rock(46, 15, 49, 18.5);
+  K.stone(64, 17.5, 74, 18.7);
+  // CASTLE GROUNDS: four building columns, streets >= 12 m lined up with the breaches and the gate
+  K.bld(3, 28, 14, 40, 6, GREY[0], 'pyr', ROOF[0]);   // barracks
+  K.bld(3, 50, 13, 62, 5.5, '#a8795a', 'pyr', ROOF[1]);   // stables
+  K.bld(26, 28, 38, 39, 8, GREY[1], 'flat', '#8d8577');   // granary
+  K.bld(26, 50, 34, 61, 6, GREY[2], 'pyr', ROOF[2]); K.logs(34.5, 55, 38.5, 56.6);   // smithy + woodpile
+  K.bld(60, 28, 70, 40, 9, GREY[0], 'pyr', ROOF[0]);   // great hall
+  K.bld(61, 50, 69, 60, 6.5, GREY[1], 'flat', '#8d8577');   // guardhouse
+  K.well(47.5, 58.5, 50.5, 61.5); K.cart(52, 67, 56.6, 69.4); K.stone(40, 46, 44, 47.2);   // main street: well, cart, low wall stub
+  K.cart(17.5, 66, 22.1, 68.4); K.tree(21, 56);   // breach lane: a parked cart and a tree so the gap isn't a straight shooting gallery
+  // gardens (bushes near half-way): hedges in the east lane, a small orchard
+  K.hedge(73, 50, 73, 62, 5, 2.0); K.grove(79, 66, 3.6, 3); K.hedge(17, 44, 24, 44, 4, 1.9);
+  // THE BAILEY behind the wall: rubble beside each breach (hard cover), a thicket to watch through it, sandbags in the gateway
+  K.rock(8.5, 79.5, 12.5, 83.5); K.rock(25.5, 79.5, 29, 83.5); K.clump(8.5, 74.5);
+  K.rock(66, 79.5, 69.5, 83.5); K.rock(82.5, 79.5, 86, 83.5); K.clump(64.5, 74.5);
+  K.sandbags(41, 80, 45, 81.4); K.sandbags(53, 80, 57, 81.4);
+  // EAST: the tournament ground - a jousting stand to break the field, field walls with gaps, hay, a cottage and two outposts
+  K.bld(110, 40, 127, 44, 3.6, '#a8743e', 'flat', '#7a5530');   // jousting stand
+  for (const x of [107, 114, 121, 128]) K.hay(x, 34); for (const x of [110, 117, 124, 131]) K.hay(x, 54);
+  K.stone(104, 58, 112, 59.2); K.stone(122, 58, 132, 59.2);
+  K.bld(124, 64, 133, 71, 5, '#d9c3a0', 'pyr', '#8b3a2e');   // cottage
+  K.rock(96, 63, 99.5, 66.5); K.rock(98.5, 65.5, 101, 69); K.clump(99, 72);   // road outpost
+  K.rock(116, 74, 119.5, 77.5); K.clump(114, 79.5);   // field outpost by the chapel
+  for (const y of [28, 36, 44]) K.tree(90.5, y);
+  // CENTRE LINE (placed once): the curtain wall with its gaps, towers, the gatehouse, the chapel ruin, rubble on the road
+  const W0 = 88.25, W1 = 91.75, cw = (x0, x1) => B(x0, W0, x1, W1, { k: 'castlewall', ht: 4.6 }), tw = (x0, y0, x1, y1) => B(x0, y0, x1, y1, { k: 'tower', ht: 7.5 });
+  const C = { solids: [cw(0, 13), cw(25, 37), cw(61, 70), cw(82, 87), tw(28, 87, 34, 93), tw(37, 86, 43, 94), tw(55, 86, 61, 94), tw(86, 86.5, 92, 93.5),
+    B(107, 84, 121, 96, { k: 'building', ht: 7, col: '#b9b2a6', roof: 'pyr', rcol: '#5d5d6a' }), B(97, 88, 100.5, 92, { k: 'rock', ht: 2.6 })] };
+  const goals = {
+    scout: { spots: [[8.5, 74.5], [64.5, 74.5], [99, 72], [114, 79.5]] },
+    overwatch: { spots: [[11, 77], [27, 77], [68, 77], [84, 77], [43, 78], [55, 78], [96, 61], [118, 72], [118, 46], [36, 44], [64, 46], [107, 56], [128, 56]] },
+    flank: { routes: [[[6, 30], [8, 44], [8, 66], [19, 82], [19, 100]], [[128, 30], [129, 50], [130, 74], [128, 102]]] },
+    aggressive: { routes: [[[49, 30], [49, 62], [49, 84]], [[76, 30], [77, 60], [76, 82]], [[19, 30], [20, 60], [19, 82]], [[97, 30], [97, 60], [104, 84]], [[118, 30], [128, 52], [126, 82]]] },
+    wait: { spots: [[15.5, 19.5], [112, 16.5], [45, 22], [30, 21], [86, 21]] } };
+  return finishMap(S, C, [[14, 9], [30, 9], [52, 9], [72, 9], [96, 9], [120, 9], [62, 9], [36, 9], [84, 9]], 'castle', goals,
+    [{ name: 'Gatehouse', x: 49, y: 90 }, { name: 'Chapel', x: 114, y: 90 }, { name: 'West breach', x: 19, y: 90 }, { name: 'East breach', x: 76, y: 90 }]);
+}
+// ===== v46 RIVERSIDE (for territories by a lake): two rivers run end to end and split the field into three lanes - wooded hills
+// west, a mill village in the middle, meadows and an orchard east. Wide bridges near each base and at the centre. Shells fly over
+// the water but tanks can only cross at the bridges; reeds on the banks break the long looks across. =====
+function buildRiver() {
+  const S = { solids: [], walls: [], crush: [], bushes: [], zones: [], water: [], bridges: [] }, K = mapKit(S, mulberry32(20261225)), B = K.B;
+  // the rivers (south half; the centre bridges are gaps at y 84-96) - a jog half-way so they don't run dead straight
+  // v46b: the rivers rise just past the spawn pastures (the backfields join over land) and are crossed by wide bridges at the
+  // half-way jog and at the centre - lanes stay apart in the middle without cutting the teams off
+  K.water(38, 22, 47, 48); K.water(40, 62, 49, 83);
+  K.water(88, 22, 97, 48); K.water(86, 62, 95, 83);
+  K.bridge(36, 48, 51, 62); K.bridge(84, 48, 99, 62);
+  // ground: village streets in the middle lane, meadow east
+  K.zone(52, 56, 82, 90, 'street'); K.zone(98, 24, 134, 62, 'meadow'); K.zone(52, 24, 84, 44, 'yard');
+  // SPAWN PASTURES
+  K.grove(8, 13, 5.5, 6); K.clump(16, 19.5); K.grove(121, 12, 5.5, 6); K.clump(113, 16.5);
+  K.rock(58, 13, 62, 16.5); K.rock(62, 11, 66, 14.5); K.rock(64, 15, 67, 18.5);   // knoll in the middle lane
+  // WEST LANE - wooded hills: two woods, a rocky hill outpost with a thicket, a log pile, reeds on the bank
+  K.grove(12, 44, 6, 7); K.grove(28, 54, 4.5, 4); K.logs(24, 36, 28.8, 37.6);
+  K.rock(15, 63, 18.5, 66.5); K.rock(17.5, 65.5, 20, 69); K.clump(17.5, 72);
+  K.hedge(35, 30, 35, 42, 4, 1.8); K.rock(27, 79, 30.5, 82.5); K.clump(31, 75.5);
+  // MIDDLE LANE - the mill village: farmhouse and barn, a shed, two outposts, houses round the square, reeds on both banks
+  K.bld(54, 30, 64, 40, 7, '#d9c3a0', 'pyr', '#8b3a2e'); K.bld(72, 31, 82, 40, 6, '#a8432f', 'pyr', '#5a3a2a'); K.shed(66, 46, 71, 52);
+  K.rock(55, 62, 58.5, 65.5); K.rock(57.5, 64.5, 60, 68); K.clump(57, 71);
+  K.rock(77, 62, 80.5, 65.5); K.rock(79.5, 64.5, 82, 68); K.clump(79.5, 71);
+  K.bld(53, 75, 60, 82, 6, '#c98f6b', 'pyr', '#6d4c41'); K.bld(76, 75, 83, 82, 6.5, '#e0d6c0', 'pyr', '#9c5b3b');
+  K.hedge(51, 30, 51, 40, 3, 1.8); K.hedge(84, 30, 84, 40, 3, 1.8);
+  // EAST LANE - meadows: an orchard, field walls with gaps, hay, a shed, an outpost, reeds on the bank
+  for (const x of [104, 111, 118, 125]) { K.tree(x, 42); K.tree(x + 3.5, 48); }
+  K.stone(100, 58, 110, 59.2); K.stone(120, 58, 130, 59.2); for (const x of [104, 116, 128]) K.hay(x, 54);
+  K.shed(106, 68, 111, 74); K.rock(122, 63, 125.5, 66.5); K.rock(124.5, 65.5, 127, 69); K.clump(124.5, 72);
+  K.hedge(100, 30, 100, 40, 3, 1.8); K.rock(106, 79, 109.5, 82.5); K.clump(105, 75.5);
+  // BANKS + EDGES: trees on both banks break the long looks down the rivers, a rock on each outer bank, cover along the map edges
+  for (const y of [14, 66, 78]) { K.tree(35.5, y); K.tree(50.5, y + 3); K.tree(84.5, y + 3); K.tree(99.5, y); }
+  K.rock(32, 69, 35.5, 72.5); K.rock(99.5, 69, 103, 72.5); K.tree(35.5, 30); K.tree(50.5, 42); K.tree(84.5, 30); K.tree(99.5, 42);
+  K.hedge(4, 36, 4, 46, 3, 1.9); K.hedge(131, 36, 131, 46, 3, 1.9);
+  K.rock(2.5, 53, 6, 56.5); K.tree(5, 30); K.tree(4.5, 80); K.rock(129, 53, 132.5, 56.5); K.tree(130, 30); K.tree(130.5, 80);
+  // CENTRE LINE (placed once): the two centre bridges, the watermill, a boulder in each outer lane
+  const C = { bridges: [B(37, 83, 52, 97, { k: 'bridge' }), B(83, 83, 98, 97, { k: 'bridge' })],
+    solids: [B(61, 85, 74, 95, { k: 'building', ht: 8, col: '#cfb08a', roof: 'pyr', rcol: '#6d4c41', mill: 1 }), B(15, 87, 20, 93, { k: 'rock', ht: 3 }), B(117, 87, 122, 93, { k: 'rock', ht: 3 })] };
+  const goals = {
+    scout: { spots: [[17.5, 72], [57, 71], [79.5, 71], [124.5, 72], [35, 36], [100, 35]] },
+    overwatch: { spots: [[17, 60], [29, 77], [56, 44], [80, 44], [57, 59], [80, 59], [68, 54], [107, 56], [124, 60], [108, 77], [57, 85], [80, 85]] },
+    flank: { routes: [[[6, 30], [6, 62], [6, 80], [12, 104]], [[129, 30], [130, 60], [130, 80], [124, 104]]] },
+    aggressive: { routes: [[[24, 30], [23, 60], [22, 84]], [[58, 30], [56, 58], [56, 84]], [[78, 30], [80, 58], [80, 84]], [[112, 30], [112, 60], [113, 84]], [[66, 30], [67, 60], [68, 80]]] },
+    wait: { spots: [[16, 19.5], [113, 16.5], [64, 22], [30, 22], [104, 22]] } };
+  return finishMap(S, C, [[14, 9], [28, 9], [54, 9], [72, 9], [104, 9], [120, 9], [80, 9], [22, 9], [112, 9]], 'river', goals,
+    [{ name: 'Watermill', x: 68, y: 90 }, { name: 'West bridge', x: 44, y: 90 }, { name: 'East bridge', x: 90, y: 90 }]);
 }
 // simple bucket grid for point-ish objects
 function makeBuckets(items, cell, W, H) {
@@ -316,7 +451,9 @@ class NavGrid {
     this.m = map; this.c = cell || 2; this.nx = Math.ceil(map.W / this.c); this.ny = Math.ceil(map.H / this.c); this.n = this.nx * this.ny;
     this.block = new Uint8Array(this.n); this.g = new Float32Array(this.n); this.came = new Int32Array(this.n);
     this.stamp = new Int32Array(this.n); this.closed = new Int32Array(this.n); this.gen = 0; this.clear = 2.2;
-    this.heap = new Int32Array(this.n * 4); this.hf = new Float32Array(this.n * 4);
+    // v46: room for every push (up to 8 per expanded cell) - with n*4 the queue filled up on long detours (river bridges) and the
+    // search gave up with 'no path', leaving the tank standing
+    this.heap = new Int32Array(this.n * 9); this.hf = new Float32Array(this.n * 9);
     this.rebuild(null);
   }
   rebuild(region) {
@@ -325,6 +462,7 @@ class NavGrid {
     for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
       const x = (ix + 0.5) * c, y = (iy + 0.5) * c; let b = (x < cl || y < cl || x > m.W - cl || y > m.H - cl) ? 1 : 0;
       if (!b) for (const s of m.solids) { if (x < s.x0 - cl || x > s.x1 + cl || y < s.y0 - cl || y > s.y1 + cl) continue; if (boxDist(s, x, y) < cl) { b = 1; break; } }
+      if (!b && m.water) for (const s of m.water) { if (x < s.x0 - cl || x > s.x1 + cl || y < s.y0 - cl || y > s.y1 + cl) continue; if (boxDist(s, x, y) < cl) { b = 1; break; } }   // v46: rivers
       if (!b && this.wrecks) for (const k of this.wrecks) { if (x < k.x0 - cl || x > k.x1 + cl || y < k.y0 - cl || y > k.y1 + cl) continue; if (boxDist(k, x, y) < cl * 0.6) { b = 1; break; } }   // v20: wrecks block driving (looser margin: AABB of a rotated hull)
       if (!b) for (const w of m.walls) { if (!w.alive) continue; if (x < w.x0 - cl || x > w.x1 + cl || y < w.y0 - cl || y > w.y1 + cl) continue; if (boxDist(w, x, y) < cl) { b = 1; break; } }
       this.block[iy * this.nx + ix] = b;
@@ -382,7 +520,7 @@ class Game {
     opt = opt || {};
     this.seed = opt.seed || ((Math.random() * 1e9) | 0); this.colors = opt.colors || null;   // v38: { a: your team's color, b: theirs }
     this.rng = mulberry32(this.seed);
-    this.map = buildMap();
+    this.map = buildMap(opt.map || 'farm');   // v46: 'farm' | 'castle' | 'river'
     this.nav = new NavGrid(this.map, 2);
     this.bushB = makeBuckets(this.map.bushes, 16, this.map.W, this.map.H);
     this.crushB = makeBuckets(this.map.crush, 16, this.map.W, this.map.H);
@@ -561,7 +699,7 @@ class Game {
       for (const b of m.solids) { const tt = segAabb(s.x, s.y, x1, y1, b); if (tt >= 0 && tt < best) { best = tt; hit = { k: 'solid', o: b }; } }
       for (const w of m.walls) { if (!w.alive) continue; const tt = segAabb(s.x, s.y, x1, y1, w); if (tt >= 0 && tt < best) { best = tt; hit = { k: 'wall', o: w }; } }
       for (const t of this.tanks) {
-        if (t === s.owner || (t.alive && t.team === s.owner.team)) continue;
+        if (t === s.owner || (t.alive && t.team === s.owner.team) || t.sunk) continue;
         if (Math.abs(t.x - s.x) > step + 6 || Math.abs(t.y - s.y) > step + 6) continue;
         const r = segObb(s.x, s.y, x1, y1, t.x, t.y, t.h, t.d.len / 2, t.d.wid / 2);
         if (r && r.t < best) { best = r.t; hit = { k: t.alive ? 'tank' : 'wreck', o: t, r: r }; }
@@ -607,7 +745,7 @@ class Game {
     for (const b of this.map.solids) { const tt = segAabb(tp.x, tp.y, x1, y1, b); if (tt >= 0 && tt < best) { best = tt; tank = null; } }
     for (const w of this.map.walls) { if (!w.alive) continue; const tt = segAabb(tp.x, tp.y, x1, y1, w); if (tt >= 0 && tt < best) { best = tt; tank = null; } }
     for (const e of this.tanks) {
-      if (e === t || (e.alive && e.team === t.team)) continue; if (e.alive && !this.visibleTo(viewTeam, e)) continue;
+      if (e === t || (e.alive && e.team === t.team) || e.sunk) continue; if (e.alive && !this.visibleTo(viewTeam, e)) continue;
       const r = segObb(tp.x, tp.y, x1, y1, e.x, e.y, e.h, e.d.len / 2, e.d.wid / 2);
       if (r && r.t < best) { best = r.t; tank = e.alive ? e : null; rr = r; }
     }
@@ -638,9 +776,12 @@ class Game {
     return best;
   }
   // v20: does a wreck (full hull outline) stand on the line from (x0,y0) to (x1,y1)?
-  wreckBlocks(x0, y0, x1, y1, a, b) { for (const o of this.tanks) { if (o.alive || o === a || o === b) continue; if (segObb(x0, y0, x1, y1, o.x, o.y, o.h, o.d.len / 2, o.d.wid / 2)) return true; } return false; }
+  wreckBlocks(x0, y0, x1, y1, a, b) { for (const o of this.tanks) { if (o.alive || o === a || o === b || o.sunk) continue; if (segObb(x0, y0, x1, y1, o.x, o.y, o.h, o.d.len / 2, o.d.wid / 2)) return true; } return false; }
   kill(t, by) {
-    if (!TKF_SIM.oldWreck) { const c = Math.abs(Math.cos(t.h)), sn = Math.abs(Math.sin(t.h)), ex = (t.d.len * c + t.d.wid * sn) / 2 * 0.9, ey = (t.d.len * sn + t.d.wid * c) / 2 * 0.9, k = { x0: t.x - ex, y0: t.y - ey, x1: t.x + ex, y1: t.y + ey }; (this.nav.wrecks = this.nav.wrecks || []).push(k); this.nav.rebuild(k); }   // v20
+    // v46: a tank knocked out on a bridge slides off into the river - a wreck must never plug a crossing (that left river battles
+    // with the two sides unable to reach each other)
+    if (!TKF_SIM.noSink && this.map.bridges.some(b => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1)) t.sunk = true;
+    else if (!TKF_SIM.oldWreck) { const c = Math.abs(Math.cos(t.h)), sn = Math.abs(Math.sin(t.h)), ex = (t.d.len * c + t.d.wid * sn) / 2 * 0.9, ey = (t.d.len * sn + t.d.wid * c) / 2 * 0.9, k = { x0: t.x - ex, y0: t.y - ey, x1: t.x + ex, y1: t.y + ey }; (this.nav.wrecks = this.nav.wrecks || []).push(k); this.nav.rebuild(k); }   // v20
     t.alive = false; t.hp = 0; t.v = 0; t.deathTime = this.time; t.killedBy = by; if (by) by.stats.kills++;
     if (t.brain && t.brain.claim != null) this.claims.delete(t.brain.claim);
     this.events.push({ k: 'kill', t: t, by: by, x: t.x, y: t.y });
@@ -744,12 +885,13 @@ class Game {
             t.x += px; t.y += py; q.x += px; q.y += py;
           };
           for (const b of m.solids) push(b);
+          for (const b of m.water) push(b);   // v46: rivers stop tanks (shells and sight pass over them)
           for (const w of m.walls) if (w.alive) push(w);
           const bx = clamp(q.x, q.r, m.W - q.r) - q.x, by = clamp(q.y, q.r, m.H - q.r) - q.y; t.x += bx; t.y += by;
         }
       }
       for (let i = 0; i < tanks.length; i++) for (let j = i + 1; j < tanks.length; j++) {
-        const a = tanks[i], b = tanks[j]; if (!a.alive && !b.alive) continue;
+        const a = tanks[i], b = tanks[j]; if ((!a.alive && !b.alive) || a.sunk || b.sunk) continue;
         if (Math.abs(a.x - b.x) > 8 || Math.abs(a.y - b.y) > 8) continue;
         const ca = this.circles(a), cb = this.circles(b);
         for (const p of ca) for (const q of cb) {
@@ -835,6 +977,8 @@ class Brain {
     for (const b of g.map.bushes) if (g.rng() < 0.5) sp.push({ x: b.x, y: b.y });                       // foliage where tanks hide
     for (const c of g.map.crush) if (c.k === 'tree' && g.rng() < 0.25) sp.push({ x: c.x, y: c.y });
     this.search = shuffle(sp, g.rng);
+    // v46: each map brings its own goal points (spots / routes); cover and hold times come from GOALS
+    this.G = g.map.goals ? Object.fromEntries(Object.keys(GOALS).map(k => [k, Object.assign({}, GOALS[k], g.map.goals[k] || {})])) : GOALS;
   }
   pt(p) { return { x: p[0], y: this.t.team === 0 ? p[1] : this.g.map.H - p[1] }; }
   back() { return this.t.team === 0 ? -1 : 1; }  // y direction toward own spawn
@@ -869,7 +1013,7 @@ class Brain {
     if (hpF < 0.5) { w.aggressive *= 0.3; w.flank *= 0.5; w.overwatch *= 1.6; }
     const opts = [];
     for (const k in w) {
-      const G = GOALS[k]; if (!(w[k] > 0)) continue;
+      const G = this.G[k]; if (!(w[k] > 0)) continue;
       if (G.spots) G.spots.forEach((q, i) => { if (NG && (q[1] < 55 || q[1] < fy - 10)) return; const P = this.pt(q); if (!taken(P)) opts.push({ k: k, i: i, p: P, w: w[k] / G.spots.length }); });
       else G.routes.forEach((R, i) => { if (NG && R[R.length - 1][1] < fy - 10) return; const P = this.pt(R[R.length - 1]); if (!routeTaken(k, i) && !taken(P)) opts.push({ k: k, i: i, p: P, w: w[k] / G.routes.length, route: R.filter(q => !NG || q[1] > fy - 4) }); });
     }
@@ -877,11 +1021,11 @@ class Brain {
     let o = null;
     if (opts.length) { let tot = 0; for (const q of opts) tot += q.w; let x = r() * tot; for (const q of opts) { x -= q.w; if (x <= 0) { o = q; break; } } o = o || opts[opts.length - 1]; }
     else if (NG) { const q = this.nextProbe(); o = { k: 'aggressive', i: -1, p: q, route: null }; this.pushes = (this.pushes || 0) + 1; }   // everything left is behind us: push on into their half
-    else { const R = GOALS.aggressive.routes, i = (r() * R.length) | 0; o = { k: 'aggressive', i: i, p: this.pt(R[i][R[i].length - 1]), route: R[i] }; }
+    else { const R = this.G.aggressive.routes, i = (r() * R.length) | 0; o = { k: 'aggressive', i: i, p: this.pt(R[i][R[i].length - 1]), route: R[i] }; }
     const pts = [];
     if (o.route) for (const q of o.route.slice(0, -1)) { const P = this.pt([q[0] + (r() - 0.5) * 5, q[1] + (r() - 0.5) * 5]), F = this.freeNear(P.x, P.y); if (F) pts.push(F); }
-    const H = GOALS[o.k].hold;
-    this.obj = { type: o.k, ri: o.i, pts: pts, i: 0, spot: o.p, cover: GOALS[o.k].cover, hold: H[0] + r() * (H[1] - H[0]), arrived: false, departAt: now < 5 ? now + r() * (NG ? 2 : 6) : now, expire: now + 75, g: null };
+    const H = this.G[o.k].hold;
+    this.obj = { type: o.k, ri: o.i, pts: pts, i: 0, spot: o.p, cover: this.G[o.k].cover, hold: H[0] + r() * (H[1] - H[0]), arrived: false, departAt: now < 5 ? now + r() * (NG ? 2 : 6) : now, expire: now + 75, g: null };
     t.goalType = o.k;   // for tests / debug
   }
   // v34: where to look when nobody knows where the enemy is - the enemy's own likely positions (their forward bushes and cover
@@ -889,7 +1033,7 @@ class Brain {
   nextProbe() {
     const g = this.g, t = this.t, H = g.map.H;
     if (!this.probe) { const pts = [], add = q => pts.push({ x: q[0], y: t.team === 0 ? H - q[1] : q[1], d: q[1] });
-      for (const k of ['scout', 'overwatch']) for (const q of GOALS[k].spots) add(q); for (const R of GOALS.aggressive.routes.concat(GOALS.flank.routes)) for (const q of R) add(q); for (const x of [14, 40, 66, 96, 120]) add([x, 14]);
+      for (const k of ['scout', 'overwatch']) for (const q of this.G[k].spots) add(q); for (const R of this.G.aggressive.routes.concat(this.G.flank.routes)) for (const q of R) add(q); for (const x of [14, 40, 66, 96, 120]) add([x, 14]);
       this.probe = pts.map(q => ({ x: q.x, y: q.y, s: -q.d + Math.abs(q.x - t.x) * 0.5 + g.rng() * 25 })).sort((a, b) => a.s - b.s); this.probeI = 0; }
     const P = this.probe; let s = P[this.probeI % P.length];
     for (let k = 0; k < P.length && (Math.hypot(s.x - t.x, s.y - t.y) < 8 || this.crowd(s.x, s.y, 12) > 0); k++) { this.probeI++; s = P[this.probeI % P.length]; }
@@ -1144,7 +1288,7 @@ class Brain {
       let w = 0, east = 0;
       for (const o of g.tanks) { if (o === t || o.team !== t.team || !o.brain || !o.brain.obj) continue; const O = o.brain.obj, p = O.pts && O.pts.length ? O.pts[O.pts.length - 1] : O.spot; if (p) { if (p.x < g.map.W / 2) w++; else east++; } }
       const side = w === east ? (g.rng() < 0.5 ? 0 : 1) : w > east ? 1 : 0;
-      L.route = GOALS.flank.routes[side].filter(p => p[1] < 85).map(p => this.pt(p));   // our half of the edge route only - don't dive in alone
+      L.route = this.G.flank.routes[side].filter(p => p[1] < 85).map(p => this.pt(p));   // our half of the edge route only - don't dive in alone
       t.ctrl.revIn = 999; t.ctrl.revOut = 999;   // never back up (only to get unstuck) - turn round at speed
     }
     this.mode = 'light'; this.releaseClaim(); this.obj = null;
@@ -1498,18 +1642,26 @@ class Renderer {
     const X = x => (x + MX) * P, Y = y => (m.H + MY - y) * P;
     // scenery beyond the boundary (ground): town continues west, fields east, road runs on north/south
     const zr = (x0, y0, x1, y1, col) => { c.fillStyle = col; c.fillRect(X(x0), Y(y1), (x1 - x0) * P, (y1 - y0) * P); };
-    zr(-MX, 0, 2, m.H, '#a7a294'); zr(-30, -MY, -22, m.H + MY, '#c4bda9');
-    for (let y = -MY; y < m.H + MY; y += 26) { zr(m.W + 4, y, m.W + MX, y + 20, ['#d9c066', '#8f6d48', '#77a24b'][((y + MY) / 26 | 0) % 3]); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = y + 1; yy < y + 20; yy += 2) c.fillRect(X(m.W + 4), Y(yy), (MX - 4) * P, 3); }
-    zr(60, -MY, 72, 0, '#c2a372'); zr(60, m.H, 72, m.H + MY, '#c2a372');
-    const FILL = { city: '#a7a294', street: '#c4bda9', road: '#c2a372', wheat: '#d9c066', plowed: '#8f6d48', crops: '#77a24b', yard: '#ad9670' };
+    const kind = m.kind || 'farm';
+    if (kind === 'farm') {
+      zr(-MX, 0, 2, m.H, '#a7a294'); zr(-30, -MY, -22, m.H + MY, '#c4bda9');
+      for (let y = -MY; y < m.H + MY; y += 26) { zr(m.W + 4, y, m.W + MX, y + 20, ['#d9c066', '#8f6d48', '#77a24b'][((y + MY) / 26 | 0) % 3]); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let yy = y + 1; yy < y + 20; yy += 2) c.fillRect(X(m.W + 4), Y(yy), (MX - 4) * P, 3); }
+      zr(60, -MY, 72, 0, '#c2a372'); zr(60, m.H, 72, m.H + MY, '#c2a372');
+    } else if (kind === 'castle') { zr(92, -MY, 102, 0, '#c2a372'); zr(92, m.H, 102, m.H + MY, '#c2a372'); }
+    const FILL = { city: '#a7a294', street: '#c4bda9', road: '#c2a372', wheat: '#d9c066', plowed: '#8f6d48', crops: '#77a24b', yard: '#ad9670', court: '#b3a78c', meadow: '#9cbf68' };
     for (const z of m.zones) {
       const x = X(z.x0), y = Y(z.y1), w = (z.x1 - z.x0) * P, h = (z.y1 - z.y0) * P;
       c.fillStyle = FILL[z.k] || '#888'; c.fillRect(x, y, w, h);
+      if (z.k === 'court') { c.fillStyle = 'rgba(60,50,35,0.10)'; for (let gy = y; gy < y + h; gy += 6) for (let gx = x + ((gy / 6) % 2) * 6; gx < x + w; gx += 12) c.fillRect(gx, gy, 10, 1.5); }
+      if (z.k === 'meadow') { c.fillStyle = 'rgba(255,240,140,0.35)'; for (let i = 0; i < w * h / 260; i++) c.fillRect(x + rng() * w, y + rng() * h, 2, 2); }
       if (z.k === 'city') { c.fillStyle = 'rgba(0,0,0,0.05)'; for (let gx = x; gx < x + w; gx += 8) c.fillRect(gx, y, 1, h); for (let gy = y; gy < y + h; gy += 8) c.fillRect(x, gy, w, 1); }
       if (z.k === 'wheat' || z.k === 'plowed' || z.k === 'crops') { c.fillStyle = z.k === 'wheat' ? 'rgba(150,120,40,0.28)' : z.k === 'plowed' ? 'rgba(60,40,20,0.32)' : 'rgba(40,80,30,0.32)'; for (let gy = y + 2; gy < y + h; gy += 8) c.fillRect(x, gy, w, 3); }
       if (z.k === 'road') { c.fillStyle = 'rgba(120,90,50,0.35)'; c.fillRect(x + w * 0.22, y, 7, h); c.fillRect(x + w * 0.72, y, 7, h); }
       const n = (w * h) / 500; c.fillStyle = 'rgba(0,0,0,0.07)'; for (let i = 0; i < n; i++) c.fillRect(x + rng() * w, y + rng() * h, 2 + rng() * 3, 2 + rng() * 3);
     }
+    // v46 rivers: muddy banks, then the water with a few ripple lines
+    for (const w of m.water) zr(w.x0 - 1.4, w.y0 - (w.y0 < 0.5 ? 0 : 1.4), w.x1 + 1.4, w.y1 + (w.y1 > m.H - 0.5 ? 0 : 1.4), '#9c8c6a');
+    for (const w of m.water) { zr(w.x0, w.y0, w.x1, w.y1, '#3f7fae'); c.fillStyle = 'rgba(255,255,255,0.10)'; for (let i = 0; i < (w.y1 - w.y0) / 3; i++) c.fillRect(X(w.x0 + 1 + rng() * (w.x1 - w.x0 - 3)), Y(w.y0 + rng() * (w.y1 - w.y0)), 2 * P, 0.25 * P); }
     // red painted boundary line
     c.strokeStyle = '#d0342c'; c.lineWidth = 1.1 * P; c.strokeRect(X(0) - 0.55 * P, Y(m.H) - 0.55 * P, m.W * P + 1.1 * P, m.H * P + 1.1 * P);
     c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 0.25 * P; c.strokeRect(X(0) - 1.35 * P, Y(m.H) - 1.35 * P, m.W * P + 2.7 * P, m.H * P + 2.7 * P);
@@ -1523,14 +1675,15 @@ class Renderer {
   // decorative scenery outside the red line (not part of the game world)
   buildOutside(MX, MY) {
     const m = this.game.map, s = this.scene, rng = mulberry32(4242), inside = (x, y, pad) => x > -pad && x < m.W + pad && y > -pad && y < m.H + pad;
-    const trees = [];
-    for (let i = 0; i < 900 && trees.length < 170; i++) { const x = -MX + rng() * (m.W + 2 * MX), y = -MY + rng() * (m.H + 2 * MY); if (inside(x, y, 4)) continue; if ((x > 58 && x < 74) || (x > -32 && x < -20)) continue; if (x < 2 && y > 0 && y < m.H && rng() < 0.6) continue; trees.push([x, y, 0.8 + rng() * 0.5]); }
+    const trees = [], kind = m.kind || 'farm', gaps = kind === 'farm' ? [[58, 74], [-32, -20]] : kind === 'castle' ? [[90, 104]] : [];
+    for (let i = 0; i < 900 && trees.length < 170; i++) { const x = -MX + rng() * (m.W + 2 * MX), y = -MY + rng() * (m.H + 2 * MY); if (inside(x, y, 4)) continue; if (gaps.some(([a, b]) => x > a && x < b)) continue; if (kind === 'farm' && x < 2 && y > 0 && y < m.H && rng() < 0.6) continue; trees.push([x, y, 0.8 + rng() * 0.5]); }
     const trunkG = new THREE.CylinderGeometry(0.22, 0.3, 3, 6), crownG = new THREE.IcosahedronGeometry(2.1, 0), dmy = new THREE.Object3D();
     const ti = new THREE.InstancedMesh(trunkG, this.mat(0x6b4a2f), trees.length), ci = new THREE.InstancedMesh(crownG, this.mat(0x3f7a35, { flatShading: true }), trees.length);
     trees.forEach((t, i) => { dmy.position.set(t[0], 1.5 * t[2], -t[1]); dmy.scale.setScalar(t[2]); dmy.rotation.set(0, t[0] * 3, 0); dmy.updateMatrix(); ti.setMatrixAt(i, dmy.matrix); dmy.position.y = 4.3 * t[2]; dmy.scale.set(t[2], t[2] * 1.2, t[2]); dmy.updateMatrix(); ci.setMatrixAt(i, dmy.matrix); });
     ti.castShadow = ci.castShadow = true; s.add(ti, ci);
     const box = new THREE.BoxGeometry(1, 1, 1), roofG = new THREE.ConeGeometry(1, 1, 4); roofG.rotateY(Math.PI / 4);
     const BC = ['#d9c3a0', '#c98f6b', '#b9b2a6', '#e0d6c0'], RC = ['#8b3a2e', '#6d4c41', '#5d5d6a'];
+    if (kind !== 'farm') return;   // the town and the hay fields outside the line belong to the farm map
     for (let y = -MY + 6; y < m.H + MY - 10; y += 16 + rng() * 6) for (const x0 of [-44, -17]) {
       const w = 9 + rng() * 4, h = 9 + rng() * 5, ht = 5 + rng() * 5, cx = x0 + w / 2 + rng() * 2, cy = y + h / 2;
       if (x0 === -17 && cy > -2 && cy < m.H + 2) continue;
@@ -1582,12 +1735,26 @@ class Renderer {
         s.add(g);
       } else if (b.k === 'sandbags' || b.k === 'truck' || b.k === 'tractor' || b.k === 'cart' || b.k === 'well') {
         s.add(this.propMesh(b, w, h, cx, cy, box, sh));
+      } else if (b.k === 'castlewall' || b.k === 'tower') {
+        // v46 castle: stone wall / tower with a darker plinth and crenellations along the top
+        const tower = b.k === 'tower', mesh = sh(new THREE.Mesh(box, this.mat(tower ? 0x8e887e : 0x9d978b))); mesh.scale.set(w, b.ht, h); mesh.position.set(cx, b.ht / 2, -cy); s.add(mesh);
+        const base = sh(new THREE.Mesh(box, this.mat(0x7a756c))); base.scale.set(w + 0.4, 0.8, h + 0.4); base.position.set(cx, 0.4, -cy); s.add(base);
+        const mm = this.mat(tower ? 0x7f796f : 0x8a8478), edges = tower ? [[w, 0, h / 2 - 0.35], [w, 0, -(h / 2 - 0.35)], [h, 1, w / 2 - 0.35], [h, 1, -(w / 2 - 0.35)]] : w >= h ? [[w, 0, h / 2 - 0.3], [w, 0, -(h / 2 - 0.3)]] : [[h, 1, w / 2 - 0.3], [h, 1, -(w / 2 - 0.3)]];
+        for (const [L, ax, off] of edges) { const n = Math.max(2, Math.round(L / 1.6)); for (let i = 0; i < n; i++) { const t = -L / 2 + (i + 0.5) * L / n, q = sh(new THREE.Mesh(box, mm)); q.scale.set(ax ? 0.6 : L / n * 0.55, 0.85, ax ? L / n * 0.55 : 0.6); q.position.set(cx + (ax ? off : t), b.ht + 0.42, -(cy + (ax ? t : off))); s.add(q); } }
+        if (tower) { const pole = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3, 5), this.mat(0x3a3530))); pole.position.set(cx, b.ht + 1.5, -cy); s.add(pole); const fl = new THREE.Mesh(box, this.mat(0xc23b30)); fl.scale.set(1.3, 0.8, 0.05); fl.position.set(cx + 0.65, b.ht + 2.5, -cy); s.add(fl); }
       } else if (b.k === 'fountain') {
         const mesh = sh(new THREE.Mesh(box, this.mat(0xb7b2a6))); mesh.scale.set(w, 1.0, h); mesh.position.set(cx, 0.5, -cy); s.add(mesh);
         const wat = new THREE.Mesh(box, this.mat(0x5fa3c9)); wat.scale.set(w - 0.6, 0.1, h - 0.3); wat.position.set(cx, 1.02, -cy); s.add(wat);
         // v9: statue on a plinth at the centre of the (mirrored) fountain - only drawn once, by the north half
         if (Math.abs(b.y0 - m.H / 2) < 0.01) { const pl = sh(new THREE.Mesh(box, this.mat(0x9d978a))); pl.scale.set(1.8, 2.4, 1.8); pl.position.set(cx, 1.2, -m.H / 2); s.add(pl); const fig = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 7), this.mat(0x6f7f73, { flatShading: true }))); fig.position.set(cx, 3.5, -m.H / 2); s.add(fig); const hd = sh(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), this.mat(0x6f7f73, { flatShading: true }))); hd.position.set(cx, 4.85, -m.H / 2); s.add(hd); }
       }
+    }
+    // v46: the water surface over the rivers, and wooden bridges (deck, planks, rails) - bridges are only scenery; the gap in the water is the crossing
+    if (m.water.length) { const wm = new THREE.MeshPhongMaterial({ color: 0x3f86b8, specular: 0x557799, shininess: 70, transparent: true, opacity: 0.82 }); for (const w of m.water) { const q = new THREE.Mesh(this.topG || (this.topG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), wm); q.scale.set(w.x1 - w.x0, 1, w.y1 - w.y0); q.position.set((w.x0 + w.x1) / 2, 0.06, -(w.y0 + w.y1) / 2); q.receiveShadow = true; s.add(q); } }
+    for (const br of m.bridges) {
+      const w = br.x1 - br.x0, h = br.y1 - br.y0, cx = (br.x0 + br.x1) / 2, cy = (br.y0 + br.y1) / 2, deck = sh(new THREE.Mesh(box, this.mat(0x8a6a44))); deck.scale.set(w, 0.4, h - 0.6); deck.position.set(cx, 0.2, -cy); s.add(deck);
+      for (let x = br.x0 + 0.9; x < br.x1 - 0.5; x += 1.4) { const pl = new THREE.Mesh(box, this.mat(0x6e5234)); pl.scale.set(0.12, 0.42, h - 0.7); pl.position.set(x, 0.21, -cy); s.add(pl); }
+      for (const yy of [br.y0 + 0.35, br.y1 - 0.35]) { const rl = sh(new THREE.Mesh(box, this.mat(0x6b5034))); rl.scale.set(w, 0.22, 0.25); rl.position.set(cx, 1.05, -yy); s.add(rl); for (let x = br.x0 + 0.3; x <= br.x1 - 0.2; x += 2.4) { const po = sh(new THREE.Mesh(box, this.mat(0x5a4229))); po.scale.set(0.3, 1.1, 0.3); po.position.set(x, 0.55, -yy); s.add(po); } }
     }
     // wooden sheds - hard cover, can't be shot through or destroyed (v8: crate stacks removed)
     for (const w of m.walls) {
@@ -1813,6 +1980,8 @@ class Renderer {
     for (const t of g.tanks) {
       const o = this.tankObjs[t.id], vis = g.visibleTo(viewTeam, t);
       o.g.visible = vis; o.g.position.set(t.x, 0, -t.y); o.g.rotation.y = t.h; o.tg.rotation.y = t.tur - t.h;
+      // v46: a wreck on a bridge tips off the side and sinks into the river (it stops blocking the bridge straight away)
+      if (t.sunk) { const k = Math.min(1, (g.time - t.deathTime) / 2.5), side = Math.sign(t.y - (Math.round(t.y / 90) * 90 || 90)) || 1; o.g.position.y = -3.2 * k * k; o.g.rotation.z = 0.6 * k * side; if (k >= 1) o.g.visible = false; }
       if (o.recoil > 0) o.recoil = Math.max(0, o.recoil - dt * 1.6); o.barrel.position.x = o.bx0 - o.recoil * 0.7;
       if (t.alive && vis) { o.dist += Math.hypot(t.x - o.lx, t.y - o.ly); if (o.dist > 1.1) { o.dist = 0; this.addMarks(t); } }
       o.lx = t.x; o.ly = t.y;
@@ -1965,7 +2134,7 @@ class Hud {
     // v32 start: 3-2-1 then GO
     if (opt.pre && opt.pre.phase === 'count') { const tt = Math.max(0, opt.pre.t), n = Math.max(1, Math.ceil(tt)), fr = tt - Math.floor(tt) || (tt > 0 ? 1 : 0), k = fr * fr;
       c.fillStyle = 'rgba(10,12,8,' + (0.25 * clamp(tt / opt.pre.total, 0, 1)) + ')'; c.fillRect(0, 0, W, H);
-      this.text(c, 'GET READY', W / 2, H * 0.27, '#ffd23f', '900 20px system-ui,sans-serif'); c.globalAlpha = clamp(0.35 + fr * 1.4, 0, 1); this.text(c, String(n), W / 2, H * 0.27 + 110 + 20 * k, '#ffffff', '900 ' + Math.round(120 + 70 * k) + 'px system-ui,sans-serif'); c.globalAlpha = 1; }
+      this.text(c, 'GET READY', W / 2, H * 0.27, '#ffd23f', '900 20px system-ui,sans-serif'); this.text(c, (MAP_NAMES[g.map.kind] || '').toUpperCase(), W / 2, H * 0.27 + 24, '#ffffff', '800 13px system-ui,sans-serif'); c.globalAlpha = clamp(0.35 + fr * 1.4, 0, 1); this.text(c, String(n), W / 2, H * 0.27 + 110 + 20 * k, '#ffffff', '900 ' + Math.round(120 + 70 * k) + 'px system-ui,sans-serif'); c.globalAlpha = 1; }
     if (opt.go > 0) { const k = clamp(opt.go, 0, 1), a = 1 - k; c.strokeStyle = 'rgba(255,210,63,' + k + ')'; c.lineWidth = 6; c.beginPath(); c.arc(W / 2, H * 0.36, 60 + a * 220, 0, 7); c.stroke(); c.globalAlpha = Math.min(1, k * 2); this.text(c, 'GO!', W / 2, H * 0.36 + 34, '#ffd23f', '900 ' + Math.round(96 + 40 * a) + 'px system-ui,sans-serif'); c.globalAlpha = 1; }
     if (!inp.touched && g.time < 14 && me.alive && !(opt.pre && opt.pre.phase === 'pick')) {
       const y = H - this.safeBot - 150, f = '700 12px system-ui,sans-serif', f2 = '600 12px system-ui,sans-serif';
@@ -2010,8 +2179,10 @@ class Hud {
     if (!this.mini || this.mini.w !== mw) {
       const cv = document.createElement('canvas'), k = 2; cv.width = mw * k; cv.height = mh * k; const q = cv.getContext('2d'); q.scale(k * sx, k * sx);
       q.fillStyle = '#7d9a5a'; q.fillRect(0, 0, m.W, m.H);
-      const F = { city: '#9d988a', street: '#b6af9c', road: '#b39468', wheat: '#c9b25e', plowed: '#86684a', crops: '#6f9548', yard: '#a08b68' };
+      const F = { city: '#9d988a', street: '#b6af9c', road: '#b39468', wheat: '#c9b25e', plowed: '#86684a', crops: '#6f9548', yard: '#a08b68', court: '#a89c82', meadow: '#8fb562' };
       for (const z of m.zones) { q.fillStyle = F[z.k] || '#888'; q.fillRect(z.x0, m.H - z.y1, z.x1 - z.x0, z.y1 - z.y0); }
+      q.fillStyle = '#3f7fae'; for (const w of m.water) q.fillRect(w.x0, m.H - w.y1, w.x1 - w.x0, w.y1 - w.y0);   // v46 rivers + bridges
+      q.fillStyle = '#8a6a44'; for (const b of m.bridges) q.fillRect(b.x0, m.H - b.y1, b.x1 - b.x0, b.y1 - b.y0);
       q.fillStyle = '#3f5a32'; for (const b of m.bushes) { q.beginPath(); q.arc(b.x, m.H - b.y, b.r, 0, 7); q.fill(); }
       q.fillStyle = '#4a4640'; for (const b of m.solids) q.fillRect(b.x0, m.H - b.y1, b.x1 - b.x0, b.y1 - b.y0);
       this.mini = { w: mw, cv: cv };
@@ -2268,7 +2439,7 @@ const Campaign = {
     if (!sink(M.lakes, false) || !sink(M.coast, true) || !okLand()) return null;
     const id = pts.map(() => -1); let k = 0; for (let i = 0; i < n; i++) if (land[i]) id[i] = k++;
     const T = []; for (let i = 0; i < n; i++) if (land[i]) { const P = cells[i]; let cx = 0, cy = 0, A = 0; for (let e = 0; e < P.length; e++) { const p = P[e], q = P[(e + 1) % P.length], w = p[0] * q[1] - q[0] * p[1]; A += w; cx += (p[0] + q[0]) * w; cy += (p[1] + q[1]) * w; }
-      T.push({ id: id[i], x: +(cx / (3 * A)).toFixed(2), y: +(cy / (3 * A)).toFixed(2), poly: P.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), adj: adj[i].filter(j => land[j]).map(j => id[j]), owner: -1, cap: -1, special: null, fort: 0, gar: null, name: '' }); }
+      T.push({ id: id[i], x: +(cx / (3 * A)).toFixed(2), y: +(cy / (3 * A)).toFixed(2), poly: P.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), adj: adj[i].filter(j => land[j]).map(j => id[j]), owner: -1, cap: -1, special: null, fort: 0, gar: null, name: '', lake: adj[i].some(j => !land[j] && !edge[j]) }); }   // lake: borders an inland lake (v46: river battles)
     const water = []; for (let i = 0; i < n; i++) if (!land[i]) water.push(cells[i].map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]));
     const hop = this.hops(T), N = T.length;
     // features go on the empty map: fortresses on the choke points (the territories most routes pass through), depots spread far
@@ -2500,6 +2671,9 @@ const Campaign = {
   },
   nextSeat(S) { S.turn++; if (S.turn >= S.order.length) { S.turn = 0; S.day++; } },
   endTurn(S) { this.nextSeat(S); this.beginTurn(S); },
+  // v46 (Logan): where a battle is fought - walled territories and capitals on the castle map, territories by an inland lake on the
+  // river map, everything else on the farmland
+  battleMap(S, t) { return t.fort > 0 || this.liveCap(S, t) ? 'castle' : t.lake ? 'river' : 'farm'; },
   liveCap(S, t) { return t.cap >= 0 && t.owner === t.cap && S.factions[t.cap].alive; },
   // v38 (Logan): territories have no names on screen - say what a place is instead
   kind(S, t) { if (this.liveCap(S, t)) return t.cap === 0 ? 'your capital' : 'the ' + S.factions[t.cap].name + ' capital'; return t.cap >= 0 ? 'a captured capital' : { depot: 'a supply depot', fort: 'a fortress', factory: 'a tank factory' }[t.special] || 'a territory'; },
@@ -2986,7 +3160,7 @@ const CampUI = {
     App.battle = { kind: 'campaign', enemyText: 'Enemy: ' + Campaign.countText(B.theirs, B.kind === 'attack' ? B.fort : 0), endNote: g => { const k = Campaign.kind(S, t), y = Campaign.yours(S, t); return B.kind === 'attack' ? (g.result === 'win' ? 'You took ' + k + '.' : g.result === 'draw' ? 'Time ran out: the defenders hold.' : 'The attack failed.') : (g.result === 'loss' ? (cap0 ? 'Your capital has fallen.' : 'You lost ' + y + '.') : (g.result === 'draw' ? 'Time ran out: you hold ' : 'You hold ') + y + '.'); } };
     // v43 (Logan): you start in your strongest tank (tier 2 before tier 1, heavy before medium before light); you can still switch
     const pw = q => { const d = TANKS[q.key]; return (d.tier >= 7 ? 20 : d.cls === 'light' ? 0 : 10) + (d.cls === 'heavy' ? 2 : d.cls === 'medium' ? 1 : 0) + d.hp / 1e4; }; let pi = 0; B.a.forEach((q, i) => { if (pw(q) > pw(B.a[pi])) pi = i; });
-    App.launch({ teams: { a: B.a, b: B.b, player: pi }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
+    App.launch({ map: Campaign.battleMap(S, t), teams: { a: B.a, b: B.b, player: pi }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
   },
   // the replay event for the battle in S.pending (worked out before the result changes the owners)
   battleEv(B) { const S = this.S; return B.kind === 'attack' ? { k: 'atk', by: 0, tid: B.tid, src: this.srcFor(S.terr[B.tid], 0), from: B.foe } : { k: 'atk', by: B.foe, tid: B.tid, src: B.src, from: 0 }; },
@@ -3442,13 +3616,14 @@ const App = {
   colOf(key) { return (CAMP.colors.find(c => c.key === key) || CAMP.colors[4]).col; },
   // the enemy team wears the color furthest from yours
   oppOf(key) { return { red: 'blue', orange: 'blue', yellow: 'purple', green: 'red', blue: 'red', purple: 'yellow' }[key] || 'red'; },
-  startQuick() { const pn = this.pn; Preview.stopSpin(); this.battle = { kind: 'quick' }; this.launch({ playerTank: pn.tank, vets: DIFFS[pn.diff].vets, colors: { a: this.colOf(pn.color), b: this.colOf(this.oppOf(pn.color)) } }, { countdown: 3 }); },
+  startQuick() { const pn = this.pn; Preview.stopSpin(); this.battle = { kind: 'quick' }; this.launch({ map: MAP_KINDS[(Math.random() * MAP_KINDS.length) | 0], playerTank: pn.tank, vets: DIFFS[pn.diff].vets, colors: { a: this.colOf(pn.color), b: this.colOf(this.oppOf(pn.color)) } }, { countdown: 3 }); },
   // debug / tests: ?tank=e8 starts straight away with the old 2/2/2 bot mix (add &cd=1 for the countdown)
   start(key) { this.battle = { kind: 'debug', key: key }; this.lastKey = key; this.launch({ playerTank: key }, { countdown: this.params.has('cd') ? 3 : 0 }); },
   replay() { const b = this.battle; if (!b || b.kind === 'quick') this.startQuick(); else if (b.kind === 'debug') this.start(b.key); },
   // o.countdown = seconds of 3-2-1 before the start; o.pick = first choose which of your tanks to drive (arrows + GO)
   launch(gopt, o) {
     o = o || {}; const seed = this.params.get('seed') ? +this.params.get('seed') : undefined;
+    if (this.params.get('map')) gopt = Object.assign({}, gopt, { map: this.params.get('map') });   // tests: ?map=castle
     this.game = new Game(Object.assign({ autoplay: this.params.has('auto'), seed: seed }, gopt));
     this.r.setGame(this.game); this.hud.setGame(this.game); this.inp.reset();
     const ff = +this.params.get('ff') || 0; for (let i = 0; i < ff * 30 && !this.game.over; i++) this.game.update(1 / 30); this.game.events.length = 0; // test: fast-forward
@@ -3461,7 +3636,7 @@ const App = {
     if (o.pick) { document.getElementById('pick').classList.remove('hidden'); this.paintPick(); }
   },
   pickStep(d) { const g = this.game; if (!g || !this.pre || this.pre.phase !== 'pick') return; const L = g.tanks.filter(t => t.team === g.playerTeam), i = L.indexOf(g.player); g.setPlayer(L[(i + d + L.length) % L.length]); this.r.recolorTanks(); this.paintPick(); },
-  paintPick() { const g = this.game, L = g.tanks.filter(t => t.team === g.playerTeam); document.getElementById('pick-info').innerHTML = '<div class="pk-h">Choose your tank \u00b7 ' + (L.indexOf(g.player) + 1) + ' of ' + L.length + '</div>' + tankCardHTML(g.player.key) + (this.autoCannonNote(g.player.key) ? '<div class="pk-auto">' + this.autoCannonNote(g.player.key) + '</div>' : '') + (this.battle && this.battle.enemyText ? '<div class="pk-e">' + this.battle.enemyText + '</div>' : ''); },
+  paintPick() { const g = this.game, L = g.tanks.filter(t => t.team === g.playerTeam); document.getElementById('pick-info').innerHTML = '<div class="pk-map">' + MAP_NAMES[g.map.kind] + '</div><div class="pk-h">Choose your tank \u00b7 ' + (L.indexOf(g.player) + 1) + ' of ' + L.length + '</div>' + tankCardHTML(g.player.key) + (this.autoCannonNote(g.player.key) ? '<div class="pk-auto">' + this.autoCannonNote(g.player.key) + '</div>' : '') + (this.battle && this.battle.enemyText ? '<div class="pk-e">' + this.battle.enemyText + '</div>' : ''); },
   // leave the battle: back to the menu (play now) or report the result to the campaign (a forfeit is a loss)
   leaveBattle(forfeit) {
     const b = this.battle, g = this.game; this.game = null; this.pre = null; document.getElementById('pick').classList.add('hidden');
