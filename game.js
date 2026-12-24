@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v44';
+const VERSION = 'v45';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -66,8 +66,8 @@ const CFG = {
   aimScale: 0.6,           // aim-time multiplier (arcade)
   dispScale: 2.5,          // angular dispersion multiplier (map is compressed, tanks are not)
   dispMoveScale: 0.5,      // movement bloom multiplier
-  lightGrip: 6,            // v44: lights' sideways grip in m/s2 (0 = unlimited); see moveTank. Human-like 13 m circler vs the last heavy
-                           // (test/circle2.mjs): heavy wins 18% unlimited, 26% at 8, 33% at 7, 44% at 6; lights vs mediums 39.2 -> 37.9%
+  lightGrip: 0,            // lights' sideways grip in m/s2 (0 = unlimited); see moveTank. v44 had 6 (heavy beat a 13 m circler 44% instead
+                           // of 18%); v45 (Logan): back to 0 - lights must not slow in turns
   shellSpeedScale: 0.106,  // v4: 2x faster than v3   // shell velocity multiplier (visible tracers)
   shellRange: 75,
   proxSpot: 10,            // always spotted inside this range
@@ -113,7 +113,7 @@ const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601
 // (pen and reload each within +/-10%; trav = extra traverse cut for over-armored tanks). armor = one plate per face: 75% hull + 25% turret by line-of-sight thickness,
 // keeping the hull's slope (so angling/ricochet behaves like the hull).
 const CLASS_MODS = { medium: { reload: 0.9, speed: 1.1, disp: 1, tur: 1.375 }, heavy: { reload: 1.1, speed: 0.7, disp: 1.33, tur: 1.375 },   // v34: mediums and heavies turn their turrets 25% faster (Logan); v39: +10% more (1.25 -> 1.375)
-  light: { reload: 0.52, speed: 1.575 / 1.1, disp: 1, tur: 1.5, pen: 0.8, top: 0.9 } };   // v39 (Logan): lights -20% penetration, -10% top speed (forward; not acceleration or traverse)   // v30 lights: speed/accel/hull traverse 1.575x WoT (with MOBILITY; v29 1.75x -10%), turret traverse 1.5x, reload 0.52 x reloadScale (1/1.3) = WoT x 0.4   // v26: heavies' guns 33% less accurate (dispersion)
+  light: { reload: 0.52, speed: 1.575 / 1.1, disp: 1, tur: 1.65, pen: 0.8, top: 0.9 } };   // v45: light turret traverse +10% (1.5 -> 1.65)   // v39 (Logan): lights -20% penetration, -10% top speed (forward; not acceleration or traverse)   // v30 lights: speed/accel/hull traverse 1.575x WoT (with MOBILITY; v29 1.75x -10%), turret traverse 1.5x, reload 0.52 x reloadScale (1/1.3) = WoT x 0.4   // v26: heavies' guns 33% less accurate (dispersion)
 const MOBILITY = 1.1;   // v21: every tank +10% speed, reverse, acceleration and hull traverse (on top of the class change)
 const TANK_ALIAS = { t34: 't3485', sherman: 'e8', pz4: 'pz4s', mt: 'mt25', vk28: 'vk2801' };   // old URLs / tests
 function blendPlate(h, tu) { const c = Math.cos(h.s * DEG), los = 0.75 * h.t / c + 0.25 * tu.t / Math.cos(tu.s * DEG); return { t: +(los * c).toFixed(1), s: h.s }; }
@@ -2200,6 +2200,8 @@ const CAMP = {
   // v44 re-fit after every force came from the slider ladder: Blitz [2,0,0] -> 35/33/31 (2,000; [1,0,0] dropped to 24/40/35);
   // Offensive none -> 27/32/28/26 (1,500); Total War [0,1,1,2,2] -> 24/26/18/19/20 (800)
   hall: { blitz: [2, 0, 0], offensive: [0, 0, 0, 0], total: [0, 1, 1, 2, 2] },
+  hallDays: {},     // v45 experiments: capital bonus only through this day (mode -> day); none = for good
+  startBonus: {},   // v45 experiments: one-time starting supplies by place (mode -> list)
   // auto-resolve and the odds shown: your side's strength multiplier per difficulty. Measured in 960 mirrored bot battles (test/diffbattle.mjs):
   // your side won 72 / 53 / 33 / 27% -> 1.11 / 1.02 / 0.93 / 0.90 (+-0.012); Normal is taken as 1
   diffMul: [1.11, 1, 0.93, 0.9],
@@ -2298,7 +2300,7 @@ const Campaign = {
     if (M.regions) {   // a map that cannot be split into fair regions (rare: ~1 in 300) is swapped for the next one
       for (let k = 0; k < 40 && !S.regions; k++) { try { S.regions = this.makeRegions(S, n, mulberry32((S.seed ^ 0x5bd1e995) >>> 0)); } catch (e) { S.seed = (seed + 7919 * (k + 1)) >>> 0; const m2 = this.genMap(S.seed, M); S.terr = m2.terr; S.water = m2.water; } }
       if (!S.regions) throw new Error('campaign: no region split');
-      S.draft = { kind: 'region', seq: order.slice().reverse(), i: 0, per: 1 }; return S; }
+      S.draft = { kind: 'region', seq: CAMP.ab.regFwd ? order.slice() : order.slice().reverse(), i: 0, per: 1 }; return S; }
     // snake draft in dice order, reversed every round; the first round is the capitals
     for (let k = 0; k < per; k++) seq.push(...(k % 2 ? order.slice().reverse() : order));
     S.draft = { seq: seq, i: 0, per: per }; return S;
@@ -2484,7 +2486,7 @@ const Campaign = {
   startPlay(S) {
     const ro = S.regions ? S.rolls.draft : this.rollOrder(S, S.factions.map(f => f.id)); S.order = ro.order; S.rolls.play = ro; if (S.regions) S.seen.play = true;   // v40: one roll in region modes
     const HL = CAMP.hall[S.mode] || CAMP.hall[S.order.length] || []; S.order.forEach((id, k) => { const cap = S.terr.find(t => t.cap === id); if (cap) { cap.hallInc = HL[k] | 0; cap.hall = 1 + cap.hallInc; } });
-    S.order.forEach((id, k) => { const f = S.factions[id], c0 = f.cash; f.bonus = k * CAMP.seatBonus; f.cash = Math.min(CAMP.cap, f.cash + f.bonus + this.income(S, id)); f.day1 = Math.max(0, f.cash - c0 - f.bonus); });   // day1: shown as day 1's collection
+    const SB = CAMP.startBonus[S.mode] || []; S.order.forEach((id, k) => { const f = S.factions[id], c0 = f.cash; f.bonus = k * CAMP.seatBonus + (SB[k] | 0); f.cash = Math.min(CAMP.cap, f.cash + f.bonus + this.income(S, id)); f.day1 = Math.max(0, f.cash - c0 - f.bonus); });   // day1: shown as day 1's collection
     S.day = 1; S.turn = 0; S.ev = []; this.beginTurn(S);
   },
   mover(S) { return S.order ? S.order[S.turn] : -1; },
@@ -2492,6 +2494,7 @@ const Campaign = {
   beginTurn(S) {
     for (let g = 0; g < 12 && !S.factions[S.order[S.turn]].alive; g++) this.nextSeat(S);
     const f = S.factions[S.order[S.turn]]; S.atkN = 0; S.ex = []; S.fortified = false; S.tst = 0; f.paid = 0;
+    const hd = CAMP.hallDays[S.mode]; if (hd && S.day > hd) for (const t of S.terr) if (t.hallInc) { t.hallInc = 0; t.hall = 1; }
     if (S.day > 1) { const inc = this.income(S, f.id), c0 = f.cash; f.cash = Math.min(CAMP.cap, f.cash + inc); f.paid = f.cash - c0; } else if (f.day1) { f.paid = f.day1; f.day1 = 0; }
     S.phase = f.player ? 'player' : 'enemy';
   },
@@ -2908,8 +2911,8 @@ const CampUI = {
     const S = this.S, el = this.$('c-sheet'), me = S.factions[0], dm = CAMP.diffMul[S.diff], FS = this.forceSteps(S, o), st = FS.st, col = me.col;
     let cap = { medium: 0, heavy: 0 }; for (const F of st) { const R = this.forceRows(me.nation, F, o.fort); cap.medium = Math.max(cap.medium, R.medium.length); cap.heavy = Math.max(cap.heavy, R.heavy.length); }
     const img = k => { try { return Preview.still('slot:' + k + ':' + col, 132, 74, () => Preview.tank(k, col), 0.3); } catch (e) { return ''; } }; for (const k of NATIONS[me.nation].tanks) img(k);   // warm the cache: sliding stays snappy
-    el.innerHTML = '<div class="sh fsh"><div class="sh-t">' + o.title + '</div><div class="fs-spend"><b id="fs-cost"></b><span id="fs-left"></span></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + ' a tank' + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
-      '<div id="fs-rows"></div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
+    el.innerHTML = '<div class="sh fsh"><div class="sh-t">' + o.title + '</div><div class="fs-spend"><b id="fs-cost"></b></div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
+      '<div id="fs-rows"></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + ' a tank' + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
     el.classList.remove('hidden');
     const rowsEl = this.$('fs-rows'), names = { light: 'Light tanks', medium: 'Medium tanks', heavy: 'Heavy tanks' }, prev = {};
     rowsEl.innerHTML = ['light', 'medium', 'heavy'].filter(r => r === 'light' || cap[r]).map(r => '<div class="fs-row"><div class="fs-lab">' + names[r] + '</div><div class="fs-slots" id="fs-' + r + '">' + Array.from({ length: r === 'light' ? 1 : cap[r] }, (_, i) => '<div class="fs-slot" data-i="' + i + '"></div>').join('') + '</div></div>').join('');
@@ -2919,7 +2922,7 @@ const CampUI = {
         if ((prev[r + i] || '') === id) return; prev[r + i] = id;
         s.innerHTML = t ? '<img alt="" src="' + img(t.k) + '"><i class="fs-t' + t.tier + '">' + (t.wall ? 'WALLS' : t.tier ? 'TIER ' + t.tier : 'FREE') + '</i>' : ''; s.classList.toggle('on', !!t); if (t) { s.classList.remove('drop'); void s.offsetWidth; s.classList.add('drop'); } }); } };
     const upd = () => {
-      const none = o.min1 && F.n6 + F.n7 === 0; this.$('fs-cost').innerHTML = 'Spend ' + this.sup(F.cost); this.$('fs-left').innerHTML = 'of ' + this.sup(me.cash);
+      const none = o.min1 && F.n6 + F.n7 === 0; this.$('fs-cost').innerHTML = 'Spend ' + this.sup(F.cost);
       const ok = this.$('sh-ok'); ok.innerHTML = none ? 'ADD A TANK' : o.okText + ' ' + this.sup(F.cost); ok.disabled = none; ok.style.opacity = none ? 0.5 : 1;
       if (o.altText) this.$('sh-alt').innerHTML = o.altText + ' ' + Math.round(100 * Campaign.win(Campaign.strength(F, o.fort || 0) * dm, o.enemyS())) + '%'; paintRows();
     };
@@ -3033,7 +3036,7 @@ const CampScene = {
   },
   add(g, geo, col, x, y, z, o) { const m = new THREE.Mesh(geo, typeof col === 'number' || typeof col === 'string' ? this.mat(col) : col); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; if (o && o.ry) m.rotation.y = o.ry; if (o && o.rx) m.rotation.x = o.rx; if (o && o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); g.add(m); return m; },
   build(S) {
-    this.dispose(); this.S = S; this.M = new Map(); const sc = this.scene = new THREE.Scene(), W2 = CAMP.W / 2, H2 = CAMP.H / 2;
+    this.dispose(); this.S = S; this.M = new Map(); this.selKey = null; this.selRib = []; this.selM = null; this.capM = null; this.arrowM = null; this.arrowO = null; this.crownK = null; const sc = this.scene = new THREE.Scene(), W2 = CAMP.W / 2, H2 = CAMP.H / 2;
     sc.background = new THREE.Color(0x0e1c28); sc.fog = new THREE.Fog(0x0e1c28, 300, 620);
     const hemi = this.hemi = new THREE.HemisphereLight(0xfff6e0, 0x35506a, 1.75); sc.add(hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d0, 2.3); sun.position.set(-70, 130, 60); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -3056,7 +3059,11 @@ const CampScene = {
       T.inr = inr; this.props(T, S); this.walls(T); this.numDecal(T);
       // attack marker (ring on the ground + arrow above) and selection ring
       const ring = new THREE.Mesh(new THREE.TorusGeometry(Math.min(3.0, inr * 0.42), 0.2, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; P.add(ring);
-      const arrow = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xff5040 })); arrow.scale.set(0.9, 1.8, 0.9); arrow.rotation.x = Math.PI; arrow.position.y = 5.4; P.add(arrow);
+      // v45: a big attack arrow (head + shaft, dark outline) that bobs; a gold crown floats over capitals
+      const arrow = new THREE.Group(), am = this.arrowM = this.arrowM || new THREE.MeshBasicMaterial({ color: 0xff3b2b }), om = this.arrowO = this.arrowO || new THREE.MeshBasicMaterial({ color: 0x2a0503, side: THREE.BackSide });
+      for (const [g2, m2, k] of [[cone, am, 1], [cone, om, 1.14], [cyl, am, 1], [cyl, om, 1.22]]) { const q = new THREE.Mesh(g2, m2); if (g2 === cone) { q.scale.set(1.5 * k, 2.2 * k, 1.5 * k); q.rotation.x = Math.PI; } else { q.scale.set(0.55 * k, 2.1 + (k > 1 ? 0.25 : 0), 0.55 * k); q.position.y = 2.1; } arrow.add(q); }
+      arrow.position.y = 6.4; P.add(arrow);
+      if (T.castle) { const cr = this.crown(); cr.position.set(0, 8.4, -1); cr.visible = false; P.add(cr); T.crown = cr; }
       T.ring = ring; T.arrow = arrow; sc.add(G); this.tiles[t.id] = T;
     }
     this.built = false; this.sync(S, -1); this.built = true; this.setSky(this.sky); for (const T of this.tiles) this.wallSet(T);
@@ -3139,9 +3146,13 @@ const CampScene = {
       // v41: an unclaimed region's castle already shows what it will pay
       const nv = Campaign.terrIncome(t) + (regCap(t) && t.cap < 0 ? 2 : 0); if (T.numV !== nv) { T.num.material.map = this.numTex(nv); T.num.material.needsUpdate = true; T.numV = nv; }
       if (T.hallCaps) T.hallCaps.forEach((m, i) => { m.visible = t.cap >= 0 && i < (t.hall || 1) - 1; });
-      const showCastle = t.cap >= 0 || regCap(t); if (T.castle) T.castle.visible = showCastle; if (T.trees) T.trees.visible = !showCastle; if (T.rubble) T.rubble.visible = !!t.razed;
+      // v45 fix: must be a real boolean - three.js only hides objects whose visible is exactly false, so a null here (no draft
+      // running) drew a castle on every castle-capable tile since v40, and capitals stopped standing out
+      const showCastle = !!(t.cap >= 0 || regCap(t)); if (T.castle) T.castle.visible = showCastle;
+      if (T.crown) { T.crown.visible = showCastle; if (showCastle && !T.capB) { T.capB = this.ribbon(T, null, 0.6, 1.9, this.capBorderM()); T.G.add(T.capB); } if (T.capB) T.capB.visible = showCastle; } if (T.trees) T.trees.visible = !showCastle; if (T.rubble) T.rubble.visible = !!t.razed;
       const can = !o.quiet && !S.draft && Campaign.canAttack(S, t), isSel = t.id === sel || (selReg != null && t.reg === selReg), sug = t.id === o.suggest; T.arrow.visible = can && !isSel; T.ring.visible = can || isSel || sug;
       T.ring.material.color.set(isSel ? 0xffd23f : sug ? 0x8dff9a : 0xffffff); T.top.emissive.set(isSel ? 0x2a2400 : 0x000000); T.lift = isSel ? 1.6 : 0; }
+    this.setSel(sel < 0 ? [] : selReg != null ? this.tiles.filter(T => T.t.reg === selReg).map(T => T.t.id) : [sel]);
     // supply roads: a tree of links from every capital through its team's connected land
     for (const m of this.roadM || []) m.parent.remove(m); this.roadM = []; const mat = this.mat(0xefe4bd);
     for (const f of S.factions) { const cap = S.terr.find(t => t.cap === f.id); if (!cap || own(cap) !== f.id) continue; const seen = new Set([cap.id]), q = [cap.id];
@@ -3154,6 +3165,44 @@ const CampScene = {
     const mx = (com[0][0] + com[1][0]) / 2, my = (com[0][1] + com[1][1]) / 2;
     for (const t of [A, B]) { const T = this.tiles[t.id], dx = mx - t.x, dy = my - t.y, L = Math.hypot(dx, dy) - 0.7; if (L <= 0.5) continue; const ux = dx / (L + 0.7), uy = dy / (L + 0.7);
       const m = new THREE.Mesh(this.geo.box, mat); m.scale.set(L, 0.12, 1.15); m.position.set(t.x + ux * L / 2 - CAMP.W / 2, T.h + 0.07, t.y + uy * L / 2 - CAMP.H / 2); m.rotation.y = -Math.atan2(uy, ux); m.receiveShadow = true; T.G.add(m); this.roadM.push(m); }
+  },
+  // v45: a flat ribbon just inside a tile's edge, on its top face. set = the tiles selected together (a region): edges shared with
+  // another tile of the set are skipped, so a region gets one border round its outside
+  ribbon(T, set, i0, i1, mat) {
+    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, Pn = t.poly, n = Pn.length, pos = [], uv = [], idx = [], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06, y = T.h + 0.16;
+    for (let i = 0; i < n; i++) { const a = Pn[i], b = Pn[(i + 1) % n];
+      if (set && set.some(o => o !== t && o.poly.some(p => near(p, a)) && o.poly.some(p => near(p, b)))) continue;
+      let ex = b[0] - a[0], ey = b[1] - a[1]; const L = Math.hypot(ex, ey) || 1; ex /= L; ey /= L; let nx = -ey, ny = ex; if (nx * (t.x - a[0]) + ny * (t.y - a[1]) < 0) { nx = -nx; ny = -ny; }
+      const k0 = pos.length / 3; for (const [p, k] of [[a, i0], [b, i0], [b, i1], [a, i1]]) pos.push(p[0] + nx * k - W2, y, p[1] + ny * k - H2);
+      uv.push(0, 0, L / 2.4, 0, L / 2.4, 1, 0, 1); idx.push(k0, k0 + 1, k0 + 2, k0, k0 + 2, k0 + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, mat); m.renderOrder = 3; return m;
+  },
+  // a royal crown: open gold band with five points tipped with pearls, a red cushion inside, gems round the band, and a gold halo
+  crown() {
+    const C = this.crownK = this.crownK || { band: new THREE.CylinderGeometry(1, 1, 1, 18, 1, true), cush: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), pearl: new THREE.SphereGeometry(1, 8, 6), halo: new THREE.TorusGeometry(1, 0.07, 6, 36),
+      gold: new THREE.MeshLambertMaterial({ color: 0xffc533, emissive: 0x5a3a00, side: THREE.DoubleSide }), red: new THREE.MeshLambertMaterial({ color: 0xc81e32, emissive: 0x2a0006 }), white: new THREE.MeshLambertMaterial({ color: 0xfffbea, emissive: 0x333022 }),
+      haloM: new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.75 }) };
+    const g = new THREE.Group(), add = (geo, m, sx, sy, sz, x, y, z) => { const q = new THREE.Mesh(geo, m); q.scale.set(sx, sy, sz); q.position.set(x, y, z); g.add(q); return q; };
+    add(C.band, C.gold, 1.25, 0.75, 1.25, 0, 0, 0); add(C.cush, C.red, 1.12, 0.9, 1.12, 0, -0.2, 0);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a); add(this.geo.cone, C.gold, 0.36, 1.05, 0.36, c * 1.17, 0.88, s2 * 1.17); add(C.pearl, C.white, 0.2, 0.2, 0.2, c * 1.17, 1.48, s2 * 1.17);
+      add(this.geo.box, this.mat(i % 2 ? 0xe2384a : 0x3b7be8), 0.26, 0.26, 0.12, Math.cos(a + 0.63) * 1.27, 0, Math.sin(a + 0.63) * 1.27).rotation.y = -(a + 0.63) + Math.PI / 2; }
+    add(C.pearl, C.white, 0.26, 0.26, 0.26, 0, 0.82, 0); const h = add(C.halo, C.haloM, 2.0, 2.0, 2.0, 0, -0.95, 0); h.rotation.x = Math.PI / 2; g.userData.halo = h;
+    g.scale.setScalar(1.25); return g;
+  },
+  capBorderM() { return this.capM = this.capM || new THREE.MeshBasicMaterial({ color: 0xffc533, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }); },
+  // marching gold chevrons: a small canvas texture scrolled along the ribbons each frame
+  selBorderM() {
+    if (this.selM) return this.selM; const cv = document.createElement('canvas'); cv.width = 64; cv.height = 16; const c = cv.getContext('2d');
+    c.fillStyle = '#ffcf33'; c.fillRect(0, 0, 64, 16); c.fillStyle = '#fff6c4'; for (const x of [0, 32]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 12, 0); c.lineTo(x + 22, 8); c.lineTo(x + 12, 16); c.lineTo(x, 16); c.lineTo(x + 10, 8); c.closePath(); c.fill(); }
+    const tex = this.selTex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+    return this.selM = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  },
+  setSel(ids) {
+    const key = ids.join(','); if (key === this.selKey) return; this.selKey = key;
+    for (const m of this.selRib || []) { m.parent.remove(m); m.geometry.dispose(); } this.selRib = [];
+    const set = ids.map(id => this.tiles[id].t); for (const id of ids) { const T = this.tiles[id], m = this.ribbon(T, set, 0.55, 1.85, this.selBorderM()); T.G.add(m); this.selRib.push(m); }
+    this.dirty = true;
   },
   pop(id) { const T = this.tiles[id]; if (T) { T.bump = 0.45; this.dirty = true; } },
   // place the camera so the board fills the free rectangle (CSS px) between the top and bottom panels
@@ -3182,6 +3231,11 @@ const CampScene = {
     for (const T of this.tiles) if (T.wallH !== T.wallTo || T.wallV) { T.wallV += ((T.wallTo - T.wallH) * 170 - T.wallV * 11) * dtt; T.wallH += T.wallV * dtt; if (Math.abs(T.wallTo - T.wallH) < 0.004 && Math.abs(T.wallV) < 0.02) { T.wallH = T.wallTo; T.wallV = 0; } this.wallSet(T); mv = true; }
     for (const T of this.tiles) { let ex = 0; if (T.bump > 0) { T.bump -= dt || 0.016; ex = T.bump > 0 ? Math.sin(Math.PI * (1 - T.bump / 0.45)) * 2.6 : 0; mv = true; }
       T.base = T.base == null ? 0.6 : T.base; const y = 0.6 + T.lift, d = y - T.base; if (Math.abs(d) > 0.01) { T.base += d * Math.min(1, (dt || 0.016) * 14); mv = true; } else T.base = y; T.G.position.y = T.base + ex; }
+    // v45 ambient motion: attack arrows bob, crowns turn, the selection border marches and pulses - redrawn ~30 times a second
+    const now = performance.now() / 1000; let amb = false;
+    for (const T of this.tiles) { if (T.arrow.visible) { T.arrow.position.y = (T.crown && T.crown.visible ? 12.4 : 6.4) + Math.sin(now * 3.4 + T.t.id * 0.9) * 0.55; amb = true; } if (T.crown && T.crown.visible) { T.crown.rotation.y = now * 0.8; T.crown.position.y = 8.4 + Math.sin(now * 1.7 + T.t.id) * 0.22; const hl = T.crown.userData.halo; if (hl) hl.scale.setScalar(2.0 + Math.sin(now * 2.6) * 0.15); amb = true; } }
+    if (this.selRib && this.selRib.length) { this.selTex.offset.x = -(now * 0.9 % 1); this.selM.opacity = 0.72 + 0.28 * Math.sin(now * 5.5); amb = true; }
+    this.ambT = (this.ambT || 0) + (dt || 0.016); if (amb && this.ambT >= (localStorage.getItem('tk_saver') === '1' ? 1 / 15 : 1 / 30)) { this.ambT = 0; mv = true; }
     if (!mv && !this.dirty) return false; this.dirty = false; gl.render(this.scene, this.cam); return true;
   },
 };
@@ -3384,7 +3438,7 @@ const App = {
       c.innerHTML = (img ? '<img alt="" src="' + img + '">' : '') + '<b>' + t.name + '</b><small>' + (t.cls === 'light' ? 'Light' : 'Tier ' + tierNo(t.tier) + ' ' + t.cls) + '</small>' + (this.autoCannonNote(k) ? '<em class="autoc">AUTO CANNON</em>' : ''); c.onclick = () => { pn.tank = k; localStorage.setItem('tk_tank', k); this.paintPlayNow(); }; el.appendChild(c); }
   },
   // v44: with 'one thumb, fire on release' a light tank fires by itself - say so wherever you pick a tank
-  autoCannonNote(key) { return this.inp.mode === 'one2' && TANKS[key].cls === 'light' ? 'Auto cannon: with your controls (one thumb, fire on release) this light fires by itself' : ''; },
+  autoCannonNote(key) { return this.inp.mode === 'one2' && TANKS[key].cls === 'light' ? 'Light tanks have auto cannons and with your control selection will fire automatically.' : ''; },
   colOf(key) { return (CAMP.colors.find(c => c.key === key) || CAMP.colors[4]).col; },
   // the enemy team wears the color furthest from yours
   oppOf(key) { return { red: 'blue', orange: 'blue', yellow: 'purple', green: 'red', blue: 'red', purple: 'yellow' }[key] || 'red'; },
