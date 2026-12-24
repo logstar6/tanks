@@ -26,7 +26,23 @@ h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 #ver{color:#8a947c;font-size:11px;margin-top:10px}
 .sec{font-size:13px;font-weight:800;color:#d8e6c0;margin-top:14px}
 
-.home{background:radial-gradient(120% 70% at 50% 0%,#4a5a36 0%,#232a1b 60%,#161a11 100%)}
+.home{background:radial-gradient(120% 60% at 50% 0%,#4f6238 0%,#262e1c 55%,#141810 100%)}
+/* v47 home screen */
+.hero{position:relative;height:360px;margin:-4px -14px 10px;overflow:hidden;border-bottom:2px solid rgba(255,210,63,.25)}
+.hero-spin{position:absolute;left:0;right:0;bottom:26px;height:270px!important;z-index:1}
+.hero-glow{position:absolute;left:50%;bottom:-40px;width:420px;height:170px;margin-left:-210px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,224,140,.32),rgba(255,210,63,.08) 60%,transparent);z-index:0}
+.home .hero::before{content:'';position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 100%,rgba(255,240,190,.05) 0 6deg,transparent 6deg 14deg);z-index:0}
+.brand{position:relative;z-index:2;display:flex;align-items:center;gap:12px;margin:22px 4px 0 18px}.emb{width:64px;height:64px;border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 0 2px rgba(255,210,63,.6)}
+.home .logo{margin:0;font-size:44px;line-height:.9;letter-spacing:2px}.home .logo span{display:block;color:#ffd23f;font-size:31px;letter-spacing:7px;text-shadow:0 2px 0 #3a2a05,0 6px 14px rgba(0,0,0,.5)}
+.home .tag{margin:6px 0 0;font-size:11px;letter-spacing:2.5px;color:#cfd8bd}
+.hero-maps{position:absolute;z-index:2;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:6px}.hero-maps span{font:800 10px system-ui;letter-spacing:1.2px;text-transform:uppercase;color:#f1ecd6;background:rgba(10,14,8,.62);border:1px solid rgba(255,210,63,.35);border-radius:20px;padding:3px 9px}
+.mcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:16px;padding:14px 14px 14px 12px;margin:0 0 11px;color:#fff;font:inherit;box-shadow:0 5px 0 rgba(0,0,0,.35),0 8px 18px rgba(0,0,0,.3)}
+.mcard .mi{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.16)}.mcard .mi svg{width:26px;height:26px}
+.mcard span{flex:1;min-width:0}.mcard b{display:block;font:900 20px system-ui;letter-spacing:1px}.mcard small{display:block;font:600 12.5px system-ui;opacity:.85;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mcard em{font:900 30px system-ui;font-style:normal;opacity:.7;margin-right:2px}
+.mcard.play{background:linear-gradient(135deg,#e0603a,#b3431f)}.mcard.camp{background:linear-gradient(135deg,#4486b8,#2a5c86)}.mcard.cont{background:linear-gradient(135deg,#6c8048,#4a5a32)}
+.mcard:active,.mtile:active{transform:translateY(2px)}
+.mrow{display:flex;gap:10px;margin-top:2px}.mtile{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:#2c3522;border:1.5px solid #45523a;border-radius:13px;color:#e6edd6;font:800 14px system-ui;padding:12px 8px}.mtile .mi{width:20px;height:20px;color:#ffd23f}.mtile .mi svg{width:20px;height:20px}
+#menu #ver{margin-top:14px;text-align:center}
 .logo{font:900 54px/0.92 system-ui,-apple-system,sans-serif;letter-spacing:3px;margin:34px 0 6px;color:#f1ecd6;text-shadow:0 3px 0 #1a1f13,0 6px 18px rgba(0,0,0,.6)}
 .tag{color:#ffd23f;font:700 13px system-ui;letter-spacing:2px;text-transform:uppercase;margin-bottom:28px}
 h2{margin:0;font-size:22px;letter-spacing:.5px}
@@ -131,11 +147,14 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 </style></head><body>
 <div id="safe"></div>
 <canvas id="c3d"></canvas><canvas id="hud"></canvas>
-<div id="menu" class="ov scroll home"><div class="logo">TANK<br>ARENA</div><div class="tag">Armor. Angles. Ambush.</div>
-<button class="big" id="m-play">PLAY NOW<small>One battle against bots</small></button>
-<button class="big alt hidden" id="m-cont">CONTINUE CAMPAIGN<small id="m-cont-s"></small></button>
-<button class="big" id="m-camp">CAMPAIGN<small>Conquer the map, one battle at a time</small></button>
-<div class="rowb"><button class="btn" id="m-set">Settings</button><button class="btn" id="m-help">How to play</button></div>
+<div id="menu" class="ov scroll home">
+<div class="hero"><div class="pv-box hero-spin" id="m-spin"></div><div class="hero-glow"></div>
+<div class="brand"><img class="emb" src="icons/icon-192.png" alt=""><div><div class="logo">TANK<span>ARENA</span></div><div class="tag">Armor &middot; Angles &middot; Ambush</div></div></div>
+<div class="hero-maps"><span>Farmland</span><span>Castle</span><span>Riverside</span></div></div>
+<button class="mcard play" id="m-play"><i class="mi"><svg viewBox='0 0 24 24'><path d='M7 4l13 8-13 8z' fill='currentColor'/></svg></i><span><b>PLAY NOW</b><small>One battle against bots</small></span><em>&rsaquo;</em></button>
+<button class="mcard cont hidden" id="m-cont"><i class="mi"><svg viewBox='0 0 24 24'><path d='M4 5h3v14H4zM10 4l11 8-11 8z' fill='currentColor'/></svg></i><span><b>CONTINUE CAMPAIGN</b><small id="m-cont-s"></small></span><em>&rsaquo;</em></button>
+<button class="mcard camp" id="m-camp"><i class="mi"><svg viewBox='0 0 24 24'><path d='M3 21V9l3 2V6h3v3l3-3 3 3V6h3v5l3-2v12z' fill='currentColor'/></svg></i><span><b>CAMPAIGN</b><small>Conquer the map, one battle at a time</small></span><em>&rsaquo;</em></button>
+<div class="mrow"><button class="mtile" id="m-set"><i class="mi"><svg viewBox='0 0 24 24'><path d='M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.6 2.1l-1.8-.4a7 7 0 00-.8-1.9l1-1.6-1.6-1.6-1.6 1a7 7 0 00-1.9-.8l-.4-1.8h-2.2l-.4 1.8a7 7 0 00-1.9.8l-1.6-1-1.6 1.6 1 1.6a7 7 0 00-.8 1.9l-1.8.4v2.2l1.8.4c.2.7.4 1.3.8 1.9l-1 1.6 1.6 1.6 1.6-1c.6.4 1.2.6 1.9.8l.4 1.8h2.2l.4-1.8c.7-.2 1.3-.4 1.9-.8l1.6 1 1.6-1.6-1-1.6c.4-.6.6-1.2.8-1.9l1.8-.4z' fill='currentColor'/></svg></i>Settings</button><button class="mtile" id="m-help"><i class="mi"><svg viewBox='0 0 24 24'><path d='M12 2a10 10 0 100 20 10 10 0 000-20zm1 16h-2v-2h2zm2.1-7.8l-.9.9c-.7.7-1.2 1.3-1.2 2.9h-2v-.5c0-1.1.5-2.1 1.2-2.9l1.2-1.3a1.9 1.9 0 10-3.3-1.3H8a4 4 0 118 0c0 .9-.4 1.6-.9 2.2z' fill='currentColor'/></svg></i>How to play</button></div>
 <div id="ver"></div></div>
 <div id="playnow" class="ov scroll hidden"><div class="top"><button class="back" id="pn-back">&lsaquo; Back</button><h2 id="pn-h">Your tank</h2><span class="stepn" id="pn-stepn"></span></div>
 <div class="wz" id="pn-p1"><div class="sec">Color</div><div id="pn-colors" class="sws"></div><div id="pn-nations" class="seg" style="margin-top:10px"></div>
@@ -160,5 +179,5 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v46"></script>
+<script type="module" src="game.js?v=v47"></script>
 </body></html>

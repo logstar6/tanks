@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v46';
+const VERSION = 'v47';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2396,7 +2396,7 @@ const CAMP = {
     schemer: { name: 'Schemer', aggr: 0.6, act: 0.9, res: 0.15, caution: 0.9, cut: 1.3, text: 'Goes for supply lines, and for whoever has just emptied their stores.' },
   },
   // v34: teams are colours (Logan); each colour is dealt a nation's tanks for that campaign, you pick your own colour and nation
-  colors: [{ key: 'red', name: 'Red', col: '#d9483e' }, { key: 'orange', name: 'Orange', col: '#ec8a2c' }, { key: 'yellow', name: 'Yellow', col: '#e8c93a' }, { key: 'green', name: 'Green', col: '#5fae49' }, { key: 'blue', name: 'Blue', col: '#3f8fe0' }, { key: 'purple', name: 'Purple', col: '#9c6ade' }],
+  colors: [{ key: 'red', name: 'Red', col: '#d9483e' }, { key: 'orange', name: 'Orange', col: '#ec8a2c' }, { key: 'green', name: 'Green', col: '#5fae49' }, { key: 'blue', name: 'Blue', col: '#3f8fe0' }, { key: 'purple', name: 'Purple', col: '#9c6ade' }],
   adj: { USA: 'American', USSR: 'Soviet', Germany: 'German' },
   neutralCol: '#a9a391',
   names: ['Ardennes', 'Kursk', 'Normandy', 'Tobruk', 'Kharkov', 'Caen', 'Bastogne', 'Smolensk', 'Minsk', 'Lorraine', 'Alsace', 'Saar', 'Ruhr', 'Danzig', 'Silesia', 'Odessa', 'Narvik', 'Anzio', 'Cassino', 'Arnhem', 'Falaise',
@@ -3210,7 +3210,7 @@ const CampScene = {
   },
   add(g, geo, col, x, y, z, o) { const m = new THREE.Mesh(geo, typeof col === 'number' || typeof col === 'string' ? this.mat(col) : col); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; if (o && o.ry) m.rotation.y = o.ry; if (o && o.rx) m.rotation.x = o.rx; if (o && o.s) m.scale.set(o.s[0], o.s[1], o.s[2]); g.add(m); return m; },
   build(S) {
-    this.dispose(); this.S = S; this.M = new Map(); this.selKey = null; this.selRib = []; this.selM = null; this.capM = null; this.arrowM = null; this.arrowO = null; this.crownK = null; const sc = this.scene = new THREE.Scene(), W2 = CAMP.W / 2, H2 = CAMP.H / 2;
+    this.dispose(); this.S = S; this.M = new Map(); this.selKey = null; this.selRib = []; this.regRib = null; this.selM = null; this.capM = null; this.arrowM = null; this.arrowO = null; this.crownK = null; const sc = this.scene = new THREE.Scene(), W2 = CAMP.W / 2, H2 = CAMP.H / 2;
     sc.background = new THREE.Color(0x0e1c28); sc.fog = new THREE.Fog(0x0e1c28, 300, 620);
     const hemi = this.hemi = new THREE.HemisphereLight(0xfff6e0, 0x35506a, 1.75); sc.add(hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d0, 2.3); sun.position.set(-70, 130, 60); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -3313,7 +3313,7 @@ const CampScene = {
     const sup = S.factions.map(f => Campaign.supplied(S, f.id, alt)), grey = new THREE.Color(0x77776f);
     // v40 region draft: free regions in muted tints, their capital castles already standing, the selected region lifted as a whole
     const regD = S.draft && S.draft.kind === 'region', REG = ['#c2b38e', '#9fb58e', '#bf9e8e', '#97a9bb', '#b3a3c4', '#a9b39f'], selReg = regD && sel >= 0 ? S.terr[sel].reg : null, regCap = t => regD && S.regions && S.regions[t.reg] && S.regions[t.reg].cap === t.id;
-    for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? (regD && t.reg != null ? REG[t.reg % REG.length] : CAMP.neutralCol) : S.factions[ow].col); T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
+    for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? CAMP.neutralCol : S.factions[ow].col);   // v47: unclaimed land is plain tan (region tints looked like a rival's color) T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
       if (T.cut) col.lerp(grey, 0.6);   // cut off from its capital: washed out, no road
       T.top.color.copy(col); T.side.color.copy(col).multiplyScalar(0.55); for (const m of T.flags) m.color.copy(col).multiplyScalar(ow < 0 ? 0.8 : 1.0);
       const wh = this.wallHeight(t.fort); if (T.wallTo !== wh) { if (T.wallTo == null || !this.built) { T.wallH = wh; T.wallV = 0; } T.wallTo = wh; this.anim = true; }
@@ -3326,6 +3326,10 @@ const CampScene = {
       if (T.crown) { T.crown.visible = showCastle; if (showCastle && !T.capB) { T.capB = this.ribbon(T, null, 0.6, 1.9, this.capBorderM()); T.G.add(T.capB); } if (T.capB) T.capB.visible = showCastle; } if (T.trees) T.trees.visible = !showCastle; if (T.rubble) T.rubble.visible = !!t.razed;
       const can = !o.quiet && !S.draft && Campaign.canAttack(S, t), isSel = t.id === sel || (selReg != null && t.reg === selReg), sug = t.id === o.suggest; T.arrow.visible = can && !isSel; T.ring.visible = can || isSel || sug;
       T.ring.material.color.set(isSel ? 0xffd23f : sug ? 0x8dff9a : 0xffffff); T.top.emissive.set(isSel ? 0x2a2400 : 0x000000); T.lift = isSel ? 1.6 : 0; }
+    // v47: during the region draft a thin dark line outlines every region (the land itself stays plain tan)
+    if (regD && !this.regRib) { this.regRib = []; const mat = new THREE.MeshBasicMaterial({ color: 0x3e3322, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      for (const g of S.regions) { const set = g.terr.map(id => S.terr[id]); for (const id of g.terr) { const m = this.ribbon(this.tiles[id], set, 0.2, 0.75, mat); this.tiles[id].G.add(m); this.regRib.push(m); } } }
+    if (this.regRib) for (const m of this.regRib) m.visible = !!regD;
     this.setSel(sel < 0 ? [] : selReg != null ? this.tiles.filter(T => T.t.reg === selReg).map(T => T.t.id) : [sel]);
     // supply roads: a tree of links from every capital through its team's connected land
     for (const m of this.roadM || []) m.parent.remove(m); this.roadM = []; const mat = this.mat(0xefe4bd);
@@ -3514,6 +3518,7 @@ function mkSlider(el, o) {
 const App = {
   init() {
     this.params = new URLSearchParams(location.search);
+    if (!localStorage.getItem('tk_v47drive')) { localStorage.setItem('tk_drive', 'point'); localStorage.setItem('tk_v47drive', '1'); }   // v47 (Logan): everyone starts on Point & go once
     this.debug = this.params.has('debug') ? this.params.get('debug') !== '0' : localStorage.getItem('tk_debug') === '1';
     this.r = new Renderer(document.getElementById('c3d')); this.hud = new Hud(document.getElementById('hud')); this.inp = new Input(document.getElementById('hud'));
     this.inp.onPause = () => this.setPaused(true);
@@ -3528,7 +3533,7 @@ const App = {
     this.buildMenu();
     const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tankKey(tank || 'e8')); else this.show('menu');
     this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
-    this.checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkVersion(); });
+    this.checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkVersion(); }); this.registerSW();
     if (this.params.has('selftest')) setTimeout(() => this.selfTest(), 200);
   },
   // synthetic-touch test: right stick drives north, left stick aims east, release fires
@@ -3545,6 +3550,8 @@ const App = {
       setTimeout(() => { P('pointerup', 2, W * 0.75, H * 0.8 - 60); r.shotsFired = me.stats.shots - s0; r.gameTime = +g.time.toFixed(1); out.textContent = 'SELFTEST ' + JSON.stringify(r); }, 300);
     }, 50);
   },
+  // v47: offline play - a service worker keeps the last good copy of the game (network first, so online you always get the newest)
+  registerSW() { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { }); },
   // Safari/home-screen caching: ask the server which version is live; reload onto it (only when not mid-match)
   checkVersion() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
@@ -3554,7 +3561,9 @@ const App = {
   },
   applyUpdate() { const v = this.updateTo; if (!v) return; const key = 'tk_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(v)); },
   measureSafe() { const d = document.getElementById('safe'); const cs = getComputedStyle(d); this.hud.safeTop = parseFloat(cs.paddingTop) || 0; this.hud.safeBot = parseFloat(cs.paddingBottom) || 0; this.inp.pauseRect.y = 4 + this.hud.safeTop; },
-  show(id) { document.querySelectorAll('.ov').forEach(e => e.classList.toggle('hidden', e.id !== id)); this.screen = id; if (id !== 'none') document.getElementById('pick').classList.add('hidden'); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); if (id === 'menu') this.paintHome(); },
+  show(id) { document.querySelectorAll('.ov').forEach(e => e.classList.toggle('hidden', e.id !== id)); this.screen = id; if (id === 'menu') setTimeout(() => this.menuSpin(), 30); if (id !== 'none') document.getElementById('pick').classList.add('hidden'); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); if (id === 'menu') this.paintHome(); },
+  // v47 home screen: a tank from the roster turns slowly on the hero stage, in your team color
+  menuSpin() { const el = document.getElementById('m-spin'); if (!el || el.offsetParent === null) return; const pool = TANK_KEYS.filter(k => TANKS[k].cls !== 'light'); this.heroKey = pool[(Math.random() * pool.length) | 0]; try { Preview.spin(el, this.heroKey, this.colOf(localStorage.getItem('tk_color') || 'blue')); } catch (e) { } },
   paintHome() { const s = Campaign.load(), b = document.getElementById('m-cont'); b.classList.toggle('hidden', !s); if (s) document.getElementById('m-cont-s').textContent = Campaign.summary(s); },
   buildMenu() {
     const $ = id => document.getElementById(id);
@@ -3615,7 +3624,7 @@ const App = {
   autoCannonNote(key) { return this.inp.mode === 'one2' && TANKS[key].cls === 'light' ? 'Light tanks have auto cannons and with your control selection will fire automatically.' : ''; },
   colOf(key) { return (CAMP.colors.find(c => c.key === key) || CAMP.colors[4]).col; },
   // the enemy team wears the color furthest from yours
-  oppOf(key) { return { red: 'blue', orange: 'blue', yellow: 'purple', green: 'red', blue: 'red', purple: 'yellow' }[key] || 'red'; },
+  oppOf(key) { return { red: 'blue', orange: 'blue', green: 'red', blue: 'red', purple: 'orange' }[key] || 'red'; },   // v47: yellow removed (clashed with the gold 'your turn' highlight)
   startQuick() { const pn = this.pn; Preview.stopSpin(); this.battle = { kind: 'quick' }; this.launch({ map: MAP_KINDS[(Math.random() * MAP_KINDS.length) | 0], playerTank: pn.tank, vets: DIFFS[pn.diff].vets, colors: { a: this.colOf(pn.color), b: this.colOf(this.oppOf(pn.color)) } }, { countdown: 3 }); },
   // debug / tests: ?tank=e8 starts straight away with the old 2/2/2 bot mix (add &cd=1 for the countdown)
   start(key) { this.battle = { kind: 'debug', key: key }; this.lastKey = key; this.launch({ playerTank: key }, { countdown: this.params.has('cd') ? 3 : 0 }); },
