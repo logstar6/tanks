@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v47';
+const VERSION = 'v48';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -353,8 +353,8 @@ function buildCastle() {
   K.rock(40, 13, 44, 16.5); K.rock(44, 11, 48, 14.5); K.rock(46, 15, 49, 18.5);
   K.stone(64, 17.5, 74, 18.7);
   // CASTLE GROUNDS: four building columns, streets >= 12 m lined up with the breaches and the gate
-  K.bld(3, 28, 14, 40, 6, GREY[0], 'pyr', ROOF[0]);   // barracks
-  K.bld(3, 50, 13, 62, 5.5, '#a8795a', 'pyr', ROOF[1]);   // stables
+  K.bld(0, 28, 14, 40, 6, GREY[0], 'pyr', ROOF[0]);   // barracks (v48: flush with the map edge - no fake gap)
+  K.bld(0, 50, 13, 62, 5.5, '#a8795a', 'pyr', ROOF[1]);   // stables
   K.bld(26, 28, 38, 39, 8, GREY[1], 'flat', '#8d8577');   // granary
   K.bld(26, 50, 34, 61, 6, GREY[2], 'pyr', ROOF[2]); K.logs(34.5, 55, 38.5, 56.6);   // smithy + woodpile
   K.bld(60, 28, 70, 40, 9, GREY[0], 'pyr', ROOF[0]);   // great hall
@@ -364,14 +364,15 @@ function buildCastle() {
   // gardens (bushes near half-way): hedges in the east lane, a small orchard
   K.hedge(73, 50, 73, 62, 5, 2.0); K.grove(79, 66, 3.6, 3); K.hedge(17, 44, 24, 44, 4, 1.9);
   // THE BAILEY behind the wall: rubble beside each breach (hard cover), a thicket to watch through it, sandbags in the gateway
-  K.rock(8.5, 79.5, 12.5, 83.5); K.rock(25.5, 79.5, 29, 83.5); K.clump(8.5, 74.5);
-  K.rock(66, 79.5, 69.5, 83.5); K.rock(82.5, 79.5, 86, 83.5); K.clump(64.5, 74.5);
+  // v48: the rubble lies against the wall (no dead-end slot behind it)
+  K.rock(8.5, 84.6, 12.5, 88.3); K.rock(25.5, 84.6, 29, 88.3); K.clump(8.5, 76);
+  K.rock(66, 84.6, 69.5, 88.3); K.rock(82.5, 84.6, 86, 88.3); K.clump(64.5, 76);
   K.sandbags(41, 80, 45, 81.4); K.sandbags(53, 80, 57, 81.4);
   // EAST: the tournament ground - a jousting stand to break the field, field walls with gaps, hay, a cottage and two outposts
   K.bld(110, 40, 127, 44, 3.6, '#a8743e', 'flat', '#7a5530');   // jousting stand
   for (const x of [107, 114, 121, 128]) K.hay(x, 34); for (const x of [110, 117, 124, 131]) K.hay(x, 54);
-  K.stone(104, 58, 112, 59.2); K.stone(122, 58, 132, 59.2);
-  K.bld(124, 64, 133, 71, 5, '#d9c3a0', 'pyr', '#8b3a2e');   // cottage
+  K.stone(104, 58, 112, 59.2); K.stone(122, 58, 135, 59.2);   // v48: runs to the edge
+  K.bld(124, 64, 135, 71, 5, '#d9c3a0', 'pyr', '#8b3a2e');   // cottage (v48: flush with the edge)
   K.rock(96, 63, 99.5, 66.5); K.rock(98.5, 65.5, 101, 69); K.clump(99, 72);   // road outpost
   K.rock(116, 74, 119.5, 77.5); K.clump(114, 79.5);   // field outpost by the chapel
   for (const y of [28, 36, 44]) K.tree(90.5, y);
@@ -380,8 +381,8 @@ function buildCastle() {
   const C = { solids: [cw(0, 13), cw(25, 37), cw(61, 70), cw(82, 87), tw(28, 87, 34, 93), tw(37, 86, 43, 94), tw(55, 86, 61, 94), tw(86, 86.5, 92, 93.5),
     B(107, 84, 121, 96, { k: 'building', ht: 7, col: '#b9b2a6', roof: 'pyr', rcol: '#5d5d6a' }), B(97, 88, 100.5, 92, { k: 'rock', ht: 2.6 })] };
   const goals = {
-    scout: { spots: [[8.5, 74.5], [64.5, 74.5], [99, 72], [114, 79.5]] },
-    overwatch: { spots: [[11, 77], [27, 77], [68, 77], [84, 77], [43, 78], [55, 78], [96, 61], [118, 72], [118, 46], [36, 44], [64, 46], [107, 56], [128, 56]] },
+    scout: { spots: [[8.5, 76], [64.5, 76], [99, 72], [114, 79.5]] },
+    overwatch: { spots: [[11, 80], [27, 80], [68, 80], [84, 80], [43, 78], [55, 78], [96, 61], [118, 72], [118, 46], [36, 44], [64, 46], [107, 56], [128, 56]] },
     flank: { routes: [[[6, 30], [8, 44], [8, 66], [19, 82], [19, 100]], [[128, 30], [129, 50], [130, 74], [128, 102]]] },
     aggressive: { routes: [[[49, 30], [49, 62], [49, 84]], [[76, 30], [77, 60], [76, 82]], [[19, 30], [20, 60], [19, 82]], [[97, 30], [97, 60], [104, 84]], [[118, 30], [128, 52], [126, 82]]] },
     wait: { spots: [[15.5, 19.5], [112, 16.5], [45, 22], [30, 21], [86, 21]] } };
@@ -411,24 +412,24 @@ function buildRiver() {
   // MIDDLE LANE - the mill village: farmhouse and barn, a shed, two outposts, houses round the square, reeds on both banks
   K.bld(54, 30, 64, 40, 7, '#d9c3a0', 'pyr', '#8b3a2e'); K.bld(72, 31, 82, 40, 6, '#a8432f', 'pyr', '#5a3a2a'); K.shed(66, 46, 71, 52);
   K.rock(55, 62, 58.5, 65.5); K.rock(57.5, 64.5, 60, 68); K.clump(57, 71);
-  K.rock(77, 62, 80.5, 65.5); K.rock(79.5, 64.5, 82, 68); K.clump(79.5, 71);
-  K.bld(53, 75, 60, 82, 6, '#c98f6b', 'pyr', '#6d4c41'); K.bld(76, 75, 83, 82, 6.5, '#e0d6c0', 'pyr', '#9c5b3b');
+  K.rock(75, 62, 78.5, 65.5); K.rock(77.5, 64.5, 80, 68); K.clump(77.5, 71);
+  K.bld(55, 73, 61, 79, 6, '#c98f6b', 'pyr', '#6d4c41'); K.bld(74, 73, 80, 79, 6.5, '#e0d6c0', 'pyr', '#9c5b3b');   // v48: >= 6 m from the river and the mill
   K.hedge(51, 30, 51, 40, 3, 1.8); K.hedge(84, 30, 84, 40, 3, 1.8);
   // EAST LANE - meadows: an orchard, field walls with gaps, hay, a shed, an outpost, reeds on the bank
   for (const x of [104, 111, 118, 125]) { K.tree(x, 42); K.tree(x + 3.5, 48); }
-  K.stone(100, 58, 110, 59.2); K.stone(120, 58, 130, 59.2); for (const x of [104, 116, 128]) K.hay(x, 54);
-  K.shed(106, 68, 111, 74); K.rock(122, 63, 125.5, 66.5); K.rock(124.5, 65.5, 127, 69); K.clump(124.5, 72);
+  K.stone(100, 58, 110, 59.2); K.stone(120, 58, 135, 59.2); for (const x of [104, 116, 128]) K.hay(x, 54);   // v48: field wall runs to the edge
+  K.shed(106, 68, 111, 74); K.rock(122, 65, 125.5, 68.5); K.rock(124.5, 67.5, 127, 71); K.clump(124.5, 74);
   K.hedge(100, 30, 100, 40, 3, 1.8); K.rock(106, 79, 109.5, 82.5); K.clump(105, 75.5);
   // BANKS + EDGES: trees on both banks break the long looks down the rivers, a rock on each outer bank, cover along the map edges
   for (const y of [14, 66, 78]) { K.tree(35.5, y); K.tree(50.5, y + 3); K.tree(84.5, y + 3); K.tree(99.5, y); }
-  K.rock(32, 69, 35.5, 72.5); K.rock(99.5, 69, 103, 72.5); K.tree(35.5, 30); K.tree(50.5, 42); K.tree(84.5, 30); K.tree(99.5, 42);
+  K.tree(33.5, 70.5); K.tree(101.5, 70.5); K.tree(35.5, 30);   // v48: bank rocks replaced by trees (they left 3-4.5 m slots) K.tree(50.5, 42); K.tree(84.5, 30); K.tree(99.5, 42);
   K.hedge(4, 36, 4, 46, 3, 1.9); K.hedge(131, 36, 131, 46, 3, 1.9);
-  K.rock(2.5, 53, 6, 56.5); K.tree(5, 30); K.tree(4.5, 80); K.rock(129, 53, 132.5, 56.5); K.tree(130, 30); K.tree(130.5, 80);
+  K.tree(5, 30); K.tree(4.5, 80); K.tree(130, 30); K.tree(130.5, 80);   // v48: edge rocks removed (looked passable, weren't)
   // CENTRE LINE (placed once): the two centre bridges, the watermill, a boulder in each outer lane
   const C = { bridges: [B(37, 83, 52, 97, { k: 'bridge' }), B(83, 83, 98, 97, { k: 'bridge' })],
     solids: [B(61, 85, 74, 95, { k: 'building', ht: 8, col: '#cfb08a', roof: 'pyr', rcol: '#6d4c41', mill: 1 }), B(15, 87, 20, 93, { k: 'rock', ht: 3 }), B(117, 87, 122, 93, { k: 'rock', ht: 3 })] };
   const goals = {
-    scout: { spots: [[17.5, 72], [57, 71], [79.5, 71], [124.5, 72], [35, 36], [100, 35]] },
+    scout: { spots: [[17.5, 72], [57, 71], [77.5, 71], [124.5, 74], [35, 36], [100, 35]] },
     overwatch: { spots: [[17, 60], [29, 77], [56, 44], [80, 44], [57, 59], [80, 59], [68, 54], [107, 56], [124, 60], [108, 77], [57, 85], [80, 85]] },
     flank: { routes: [[[6, 30], [6, 62], [6, 80], [12, 104]], [[129, 30], [130, 60], [130, 80], [124, 104]]] },
     aggressive: { routes: [[[24, 30], [23, 60], [22, 84]], [[58, 30], [56, 58], [56, 84]], [[78, 30], [80, 58], [80, 84]], [[112, 30], [112, 60], [113, 84]], [[66, 30], [67, 60], [68, 80]]] },
@@ -959,6 +960,12 @@ const TIERS = [
   { name: 'Regular', react: [0.8, 1.2], reacq: [0.35, 0.55], skill: [0.7, 0.82], memory: 4, scoot: 0.8, seek: 0.5, aimAllow: 0.6, aimErr: 0.6 },
   { name: 'Veteran', react: [0.5, 0.7], snap: [0.25, 0.4], reacq: [0.15, 0.3], skill: [0.9, 1.0], memory: 12, scoot: 0.95, seek: 0.85, aimAllow: 0.9, aimErr: 0.2, antic: 1.0 },
 ];
+// v48 (Logan): no more 'regular' brain - the easier crews run the VETERAN brain (same tactics: memory, seeking shots, reload
+// anticipation, soft-spot aim) with a handicap: worse gunnery, slower reactions, and now and then a hesitation before the first
+// shot. Tuned so a handicapped crew is as strong as the old regular (test/hand.mjs). Requested tier 1 -> this; tier 4 = old regular (tests).
+// test/hand.mjs, identical 6v6 line-ups, 600 battles each, handicapped vs old regular: aimErr 0.6 -> 61.5%, these -> 49.6%, aimErr 1.0 -> 32.8%
+const HAND = Object.assign({ aimErr: 0.8, react: [0.9, 1.3], snap: [0.6, 0.8], reacq: [0.45, 0.65], hes: [0.5, 0.5, 1.1] }, (typeof globalThis !== 'undefined' && globalThis.TK_HAND) || {});
+TIERS[3] = Object.assign({}, TIERS[2], { name: 'Regular', hand: true }, HAND);
 // v16: seek = chance per reload that a bot parked with no shot goes looking for one; reacq = reaction when the target is
 // one it already knows about (just lost sight of it, or peeking out at it on purpose); aimAllow = how wide (m) the aim
 // circle may be at the target's distance before it fires, so close shots go out unaimed and far ones get ~1 s of aiming.
@@ -970,7 +977,8 @@ class Brain {
     this.stage = 2; this.mode = 'move'; this.path = null; this.pathI = 0; this.goal = null; this.holdUntil = 0; this.thinkT = g.rng() * 0.15;
     this.target = null; this.reactAt = 0; this.aimSince = 0; this.lastShot = -99; this.ex = 0; this.ey = 0; this.errT = -9;
     this.stuckT = 0; this.unstickUntil = 0; this.unstickAngle = 0; this.repathAt = 0; this.claim = null;
-    this.tier = TIERS[tier == null ? 1 : tier]; this.tierI = tier == null ? 1 : tier; t.tier = this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
+    const tq = tier == null ? 1 : tier, hcap = tq === 1 && !TKF.oldRegular;   // v48: regulars = handicapped veterans
+    this.tier = TIERS[hcap ? 3 : tq === 4 ? 1 : tq]; this.tierI = hcap ? 2 : tq === 4 ? 1 : tq; t.tier = hcap || tq === 4 ? 1 : this.tierI; this.skill = this.tier.skill[0] + g.rng() * (this.tier.skill[1] - this.tier.skill[0]); this.lastSeen = null; this.pursue = null; this.assist = null; this.angleOff = (25 + g.rng() * 20) * DEG; this.threat = null;
     this.aggr = 0.2 + g.rng() * 0.7; this.fails = 0; this.until = 0; this.peek = null; this.searchI = 0; this.spotCache = new Map();
     t.ctrl.revIn = 115; t.ctrl.revOut = 70; t.ctrl.turnRate = null; t.ctrl.drive = null; this.watch = this.enemySide(); this.watchT = 0;   // bots happily reverse to keep their front armour forward
     const sp = g.map.pois.map(p => ({ x: p.x, y: p.y }));
@@ -1019,13 +1027,16 @@ class Brain {
     }
     if (intel && prev === 'wait') for (const o of opts) o.w *= 1 + 3 * Math.exp(-Math.abs(o.p.x - intel.x) / 20);   // wait-and-see: commit toward the action
     let o = null;
-    if (opts.length) { let tot = 0; for (const q of opts) tot += q.w; let x = r() * tot; for (const q of opts) { x -= q.w; if (x <= 0) { o = q; break; } } o = o || opts[opts.length - 1]; }
+    // v48 (Logan: small battles start too slow): two or fewer tanks a side and nobody knows where the enemy is - go and look in their half
+    const small = !TKF.oldSmall && g.alive(t.team) <= 2 && g.alive(1 - t.team) <= 2;
+    if (small && !intel && now > 12) { o = { k: 'aggressive', i: -1, p: this.nextProbe(), route: null }; }
+    else if (opts.length) { let tot = 0; for (const q of opts) tot += q.w; let x = r() * tot; for (const q of opts) { x -= q.w; if (x <= 0) { o = q; break; } } o = o || opts[opts.length - 1]; }
     else if (NG) { const q = this.nextProbe(); o = { k: 'aggressive', i: -1, p: q, route: null }; this.pushes = (this.pushes || 0) + 1; }   // everything left is behind us: push on into their half
     else { const R = this.G.aggressive.routes, i = (r() * R.length) | 0; o = { k: 'aggressive', i: i, p: this.pt(R[i][R[i].length - 1]), route: R[i] }; }
     const pts = [];
     if (o.route) for (const q of o.route.slice(0, -1)) { const P = this.pt([q[0] + (r() - 0.5) * 5, q[1] + (r() - 0.5) * 5]), F = this.freeNear(P.x, P.y); if (F) pts.push(F); }
-    const H = this.G[o.k].hold;
-    this.obj = { type: o.k, ri: o.i, pts: pts, i: 0, spot: o.p, cover: this.G[o.k].cover, hold: H[0] + r() * (H[1] - H[0]), arrived: false, departAt: now < 5 ? now + r() * (NG ? 2 : 6) : now, expire: now + 75, g: null };
+    const H = this.G[o.k].hold, hk = small ? 0.4 : 1;   // v48: small battles hold spots for less time
+    this.obj = { type: o.k, ri: o.i, pts: pts, i: 0, spot: o.p, cover: this.G[o.k].cover, hold: (H[0] + r() * (H[1] - H[0])) * hk, arrived: false, departAt: now < 5 ? now + r() * (NG ? 2 : 6) : now, expire: now + 75, g: null };
     t.goalType = o.k;   // for tests / debug
   }
   // v34: where to look when nobody knows where the enemy is - the enemy's own likely positions (their forward bushes and cover
@@ -1130,6 +1141,7 @@ class Brain {
       const known = !TKF.noSeek && T.reacq && ((this.mode === 'peekshot' && this.pk && this.pk.e === best) || (this.lastSeen && this.lastSeen.e === best && now - this.lastSeen.t < T.memory));
       let rr = T.snap && onGun ? T.snap : T.react; if (known && T.reacq[1] < rr[1]) rr = T.reacq;
       this.reactAt = now + rr[0] + R * (rr[1] - rr[0]); this.aimSince = now; this.fails = 0;
+      if (T.hes && g.rng() < T.hes[0]) this.reactAt += T.hes[1] + g.rng() * (T.hes[2] - T.hes[1]);   // v48 handicap: a hesitation before the first shot
       if (T.snap && onGun) { this.snapUntil = this.reactAt + 1; this.ex = this.ey = 0; this.errT = now; }   // pre-aimed: take the shot straight away
     }
     // remember where enemies were last seen (veterans keep the gun on that spot = pre-aimed at the corner they ducked behind)
@@ -1570,6 +1582,13 @@ class Brain {
   control(dt) {
     const g = this.g, t = this.t, c = t.ctrl, now = g.time;
     c.fire = false; c.holdHeading = null; c.aimRate = 1; c.throttle = 0;
+    // v48 (Logan: bots reversing around near spawn doing nothing): only back up to a destination when an enemy is known nearby,
+    // the destination is a few metres away, or on purpose (retreat, scoot, unstick). Otherwise turn round and drive forward -
+    // before, 'move' drove long distances in reverse whenever the goal was > 115 deg off the nose (43% of 1v1 search time)
+    if (!this.L && !TKF.oldReverse) { let near = this.mode === 'retreat' || this.mode === 'scoot' || now < this.unstickUntil;
+      if (!near && this.goal && Math.hypot(this.goal.x - t.x, this.goal.y - t.y) < 14) near = true;
+      if (!near) for (const e of g.tanks) { if (!e.alive || e.team === t.team) continue; const k = e.known[t.team]; if (k && now - k.t < 12 && Math.hypot(k.x - t.x, k.y - t.y) < 70) { near = true; break; } }
+      if (near) { c.revIn = 115; c.revOut = 70; } else { c.revIn = 999; c.revOut = 999; } }   // 999/999: stop reversing at once and turn round
     if (now < this.unstickUntil) { c.moveAngle = this.unstickAngle; c.throttle = 1; c.aimAngle = this.idleAim(); return; }
     if (this.L && this.mode === 'light') { this.lightControl(dt, c); return; }
     if (this.mode === 'engage' && this.target && this.target.alive) {
@@ -2088,7 +2107,7 @@ class Hud {
       this.text(c, t.name + (opt.showTier && t.tier != null ? ' \u00b7 ' + ['Rookie', 'Regular', 'Veteran'][t.tier] : ''), p.x, p.y - 4, ally ? '#e2ffe6' : '#ffe0da', '600 10px system-ui,sans-serif');
       // v7: other targetable enemies get faint white brackets - tap one to switch to it
       if (this.lock && this.lock !== t && this.targets && this.targets.includes(t)) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1.5; const q = R.project(t.x, t.y, 1.2), s = 18; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 6); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 6, q.y + sy * s * 0.8); } c.stroke(); }
-      if (this.lock === t && !this.lockShot) this.text(c, 'NO SHOT', p.x, p.y - 17, '#c8c8c8', '800 10px system-ui,sans-serif');
+      // v48 (Logan): no 'NO SHOT' label over the target
       if (this.lock === t) { c.strokeStyle = this.lockShot ? '#ffd23f' : 'rgba(200,200,200,0.85)'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
     if (me.alive && opt.goal) { // destination + route
@@ -2370,19 +2389,20 @@ const CAMP = {
   // moving first AND picking last hurts); Offensive regions need none -> 34/27/31/30; Total War draft [0,1,1,2,2] -> 23/30/20/22/20
   // v44 re-fit after every force came from the slider ladder: Blitz [2,0,0] -> 35/33/31 (2,000; [1,0,0] dropped to 24/40/35);
   // Offensive none -> 27/32/28/26 (1,500); Total War [0,1,1,2,2] -> 24/26/18/19/20 (800)
-  hall: { blitz: [2, 0, 0], offensive: [0, 0, 0, 0], total: [0, 1, 1, 2, 2] },
+  // v48: with Blitz sea routes (38% of Blitz maps get one) the first place needs less: +2 -> 38/24/28, +1 -> 37/33/36, none -> 31/37/39
+  hall: { blitz: [1, 0, 0], offensive: [0, 0, 0, 0], total: [0, 1, 1, 2, 2] },
   hallDays: {},     // v45 experiments: capital bonus only through this day (mode -> day); none = for good
   startBonus: {},   // v45 experiments: one-time starting supplies by place (mode -> list)
   // auto-resolve and the odds shown: your side's strength multiplier per difficulty. Measured in 960 mirrored bot battles (test/diffbattle.mjs):
   // your side won 72 / 53 / 33 / 27% -> 1.11 / 1.02 / 0.93 / 0.90 (+-0.012); Normal is taken as 1
-  diffMul: [1.11, 1, 0.93, 0.9],
+  diffMul: [1.11, 1, 0.92, 0.875],   // v48 re-measured with handicapped-veteran crews: 72.9 / 55.8 / 31.3 / 22.5%
   ab: {},   // test switches (test/campsim.mjs AB=...): oldGoal, oldWant = v36 tank sizing
   // battle model from the same sims: strength = 1.45 (the free light + being there) + n6 + 1.44 n7; P(A wins) = logistic(9.25 ln(Sa / Sb))
   model: { base: 1.45, w6: 1, w7: 1.44, k: 9.25 },
   // v36: the map starts empty and is drafted. Depots / fortresses / factories are on it before the draft, fewer than there are teams.
   // est (v37) = battles to win, 10th-90th percentile, for an auto-player 15% better in battle (test/campsim.mjs, 600 campaigns a mode)
   modes: {
-    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, est: '2-7 battles',
+    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, est: '2-7 battles',
       blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals.' },
     offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, est: '4-11 battles',
       blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over.' },
@@ -2471,6 +2491,7 @@ const Campaign = {
     if (M.regions) {   // a map that cannot be split into fair regions (rare: ~1 in 300) is swapped for the next one
       for (let k = 0; k < 40 && !S.regions; k++) { try { S.regions = this.makeRegions(S, n, mulberry32((S.seed ^ 0x5bd1e995) >>> 0)); } catch (e) { S.seed = (seed + 7919 * (k + 1)) >>> 0; const m2 = this.genMap(S.seed, M); S.terr = m2.terr; S.water = m2.water; } }
       if (!S.regions) throw new Error('campaign: no region split');
+      S.sea = M.sea && !CAMP.ab.noSea ? this.addSeaLanes(S) : [];
       S.draft = { kind: 'region', seq: CAMP.ab.regFwd ? order.slice() : order.slice().reverse(), i: 0, per: 1 }; return S; }
     // snake draft in dice order, reversed every round; the first round is the capitals
     for (let k = 0; k < per; k++) seq.push(...(k % 2 ? order.slice().reverse() : order));
@@ -2504,6 +2525,19 @@ const Campaign = {
     for (const id of g.terr) { const t = T[id]; v += 1 + (t.special === 'depot' ? 1 : 0) + (id === g.cap ? 2 : 0) + (t.special === 'fort' ? 0.8 : 0) + (t.special === 'factory' ? 1.5 : 0); b += t.adj.filter(j => o[j] !== g.id).length; }
     return v - 0.25 * b;
   },
+  // v48 (Logan, like Risk): regions that don't touch get a sea route - the closest pair of their territories (not capitals) whose
+  // straight line crosses the least land of other regions. A sea route is a normal border: attacks and supply go across it.
+  addSeaLanes(S) {
+    const T = S.terr, R = S.regions, out = [], inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+      const A = R[i], B = R[j]; if (A.terr.some(a => T[a].adj.some(k => T[k].reg === B.id))) continue; let best = null, bs = 1e9;
+      for (const a of A.terr) for (const b of B.terr) { if (a === A.cap || b === B.cap) continue; const ta = T[a], tb = T[b]; let land = 0;
+        for (let s = 1; s < 20; s++) { const x = ta.x + (tb.x - ta.x) * s / 20, y = ta.y + (tb.y - ta.y) * s / 20; if (T.some(q => q.reg !== A.id && q.reg !== B.id && inPoly(x, y, q.poly))) land++; }
+        const sc = land * 3 + Math.hypot(tb.x - ta.x, tb.y - ta.y) / 20; if (sc < bs) { bs = sc; best = [a, b]; } }
+      if (best) { T[best[0]].adj.push(best[1]); T[best[1]].adj.push(best[0]); out.push(best); } }
+    return out;
+  },
+  isSea(S, a, b) { return !!(S.sea && S.sea.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))); },
   regionOf(S, t) { return S.regions && t.reg != null ? S.regions[t.reg] : null; },
   // everyone rolls a die, highest first; teams that tie roll again among themselves until every place is settled.
   // Returns { order, rolls: { id: [first roll, tie-break rolls...] } } so the screen can replay the dice.
@@ -2802,7 +2836,7 @@ const CampUI = {
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { P.delete(e.pointerId); if (!P.size) g = null; });
     cv.addEventListener('wheel', e => { e.preventDefault(); CampScene.zoomTo(CampScene.view.z * Math.exp(-e.deltaY * 0.0015)); this.viewChanged(); }, { passive: false });
   },
-  viewChanged() { this.$('c-reset').classList.toggle('hidden', CampScene.view.z < 1.04); this.draw(); },
+  viewChanged() { const v = CampScene.view; this.$('c-reset').classList.toggle('hidden', v.z < 1.04 && Math.abs(v.x) < 3 && Math.abs(v.y) < 3); this.draw(); },
   // ---------- new campaign ----------
   // v38 (Logan): one question per page - 1 color + nation (the nation's tanks in 3D, in your color), 2 campaign, 3 difficulty
   openNew() { this.page = 1; App.show('campnew'); this.paintNew(); },
@@ -3024,6 +3058,17 @@ const CampUI = {
     for (const T of CampScene.tiles) { const t = T.t, p = CampScene.px(t.x, t.y + Math.min(5.2, T.inr * 0.6) + 1.6, T.h + 0.6 + (t.id === this.sel ? 1.6 : 0)), cap = t.cap >= 0;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -30 || p[1] > H + 30) continue;
       if (T.cut) { c.font = '900 10px system-ui,sans-serif'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(8,14,20,0.8)'; c.strokeText('CUT OFF', p[0], p[1]); c.fillStyle = '#ffb066'; c.fillText('CUT OFF', p[0], p[1]); } }
+    // v48: sea routes - a dashed line between the two territories, with a little anchor in the middle
+    for (const pr of S.sea || []) { const [a, b] = pr, ta = CampScene.tiles[a], tb = CampScene.tiles[b]; if (!ta || !tb) continue;
+      // bow the route out over the water: push the curve's middle away from the board centre until it clears every other region's land
+      if (!pr.c) { const A = ta.t, B = tb.t, mx0 = (A.x + B.x) / 2, my0 = (A.y + B.y) / 2, cx0 = CAMP.W / 2, cy0 = CAMP.H / 2, L = Math.hypot(mx0 - cx0, my0 - cy0) || 1, ux = (mx0 - cx0) / L, uy = (my0 - cy0) / L;
+        const inP = (x, y, P) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
+        let cp = { x: mx0, y: my0 }; for (let s = 0; s <= 90; s += 5) { cp = { x: mx0 + ux * s, y: my0 + uy * s }; let hit = false;
+          for (let k = 1; k < 24 && !hit; k++) { const q = k / 24, x = (1 - q) * (1 - q) * A.x + 2 * q * (1 - q) * cp.x + q * q * B.x, y = (1 - q) * (1 - q) * A.y + 2 * q * (1 - q) * cp.y + q * q * B.y; hit = S.terr.some(t => t.id !== A.id && t.id !== B.id && inP(x, y, t.poly)); } if (!hit) break; }
+        pr.c = cp; }
+      const A = ta.t, B = tb.t, cp = pr.c, pts = []; for (let k = 0; k <= 24; k++) { const q = k / 24, x = (1 - q) * (1 - q) * A.x + 2 * q * (1 - q) * cp.x + q * q * B.x, y = (1 - q) * (1 - q) * A.y + 2 * q * (1 - q) * cp.y + q * q * B.y; pts.push(CampScene.px(x, y, k === 0 ? ta.h + 0.5 : k === 24 ? tb.h + 0.5 : 0.3)); }
+      c.setLineDash([9, 7]); c.lineWidth = 5; c.strokeStyle = 'rgba(10,30,50,0.75)'; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.lineWidth = 2.6; c.strokeStyle = '#f4fbff'; c.stroke(); c.setLineDash([]);
+      const mx = pts[12][0], my = pts[12][1]; c.fillStyle = 'rgba(10,30,50,0.85)'; c.beginPath(); c.arc(mx, my, 11, 0, 7); c.fill(); c.font = '900 13px system-ui'; c.fillStyle = '#f4fbff'; c.textBaseline = 'middle'; c.fillText('\u2693', mx, my + 1); c.textBaseline = 'alphabetic'; }
     if (A && A.evs[A.i] && A.evs[A.i].k !== 'fort' && A.evs[A.i].src != null) {   // attack arrow growing from the attacker's land to the target
       const ev = A.evs[A.i], s = CampScene.tiles[ev.src], d = CampScene.tiles[ev.tid], p0 = CampScene.px(s.t.x, s.t.y, s.h + 1.2), p1 = CampScene.px(d.t.x, d.t.y, d.h + 1.2), k = clamp(A.t / 0.45, 0, 1), e = 1 - (1 - k) * (1 - k);
       const x = p0[0] + (p1[0] - p0[0]) * e, y = p0[1] + (p1[1] - p0[1]) * e, a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), col = S.factions[ev.by].col;
@@ -3234,8 +3279,8 @@ const CampScene = {
       // attack marker (ring on the ground + arrow above) and selection ring
       const ring = new THREE.Mesh(new THREE.TorusGeometry(Math.min(3.0, inr * 0.42), 0.2, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; P.add(ring);
       // v45: a big attack arrow (head + shaft, dark outline) that bobs; a gold crown floats over capitals
-      const arrow = new THREE.Group(), am = this.arrowM = this.arrowM || new THREE.MeshBasicMaterial({ color: 0xff3b2b }), om = this.arrowO = this.arrowO || new THREE.MeshBasicMaterial({ color: 0x2a0503, side: THREE.BackSide });
-      for (const [g2, m2, k] of [[cone, am, 1], [cone, om, 1.14], [cyl, am, 1], [cyl, om, 1.22]]) { const q = new THREE.Mesh(g2, m2); if (g2 === cone) { q.scale.set(1.5 * k, 2.2 * k, 1.5 * k); q.rotation.x = Math.PI; } else { q.scale.set(0.55 * k, 2.1 + (k > 1 ? 0.25 : 0), 0.55 * k); q.position.y = 2.1; } arrow.add(q); }
+      // v48: the attack arrow is a flat, camera-facing sprite (a 3D cone read badly from the tilted camera) - bold red, dark outline
+      const arrow = new THREE.Sprite(this.arrowMat()); arrow.scale.set(4.6, 5.6, 1); arrow.center.set(0.5, 0); arrow.renderOrder = 12;
       arrow.position.y = 6.4; P.add(arrow);
       if (T.castle) { const cr = this.crown(); cr.position.set(0, 8.4, -1); cr.visible = false; P.add(cr); T.crown = cr; }
       T.ring = ring; T.arrow = arrow; sc.add(G); this.tiles[t.id] = T;
@@ -3251,7 +3296,8 @@ const CampScene = {
     this.scene.background.copy(C(0x03060b, 0x0e1c28)); this.scene.fog.color.copy(this.scene.background); this.sea.material.color.copy(C(0x0c2134, 0x235a7c)); this.dirty = true;
   },
   // ---------- v37 zoom and pan: view.z = zoom (1 = whole board), view.x / view.y = the board point in the middle (world units) ----------
-  clampView() { const v = this.view, k = 1 - 1 / v.z; v.x = clamp(v.x, -CAMP.W / 2 * k, CAMP.W / 2 * k); v.y = clamp(v.y, -CAMP.H / 2 * k, CAMP.H / 2 * k); },
+  // v48 (Logan): pan until any edge of the board sits in the middle of the screen (plus a little margin), at any zoom
+  clampView() { const v = this.view, mx = CAMP.W / 2 + 8, my = CAMP.H / 2 + 8; v.x = clamp(v.x, -mx, mx); v.y = clamp(v.y, -my, my); },
   zoomTo(z) { this.view.z = clamp(z, 1, 4); this.clampView(); this.applyView(); },
   // drag by (dx, dy) screen px: the board follows the finger
   panBy(dx, dy) {
@@ -3334,7 +3380,7 @@ const CampScene = {
     // supply roads: a tree of links from every capital through its team's connected land
     for (const m of this.roadM || []) m.parent.remove(m); this.roadM = []; const mat = this.mat(0xefe4bd);
     for (const f of S.factions) { const cap = S.terr.find(t => t.cap === f.id); if (!cap || own(cap) !== f.id) continue; const seen = new Set([cap.id]), q = [cap.id];
-      for (let h = 0; h < q.length; h++) { const A = S.terr[q[h]]; for (const j of A.adj) { const B = S.terr[j]; if (seen.has(j) || own(B) !== f.id) continue; seen.add(j); q.push(j); this.road(A, B, mat); } } }
+      for (let h = 0; h < q.length; h++) { const A = S.terr[q[h]]; for (const j of A.adj) { const B = S.terr[j]; if (seen.has(j) || own(B) !== f.id) continue; seen.add(j); q.push(j); if (!Campaign.isSea(S, A.id, j)) this.road(A, B, mat); } } }
     this.dirty = true;
   },
   // a road from A's centre to B's centre, in two flat pieces that meet at the middle of their shared border (the tiles differ in height)
@@ -3367,6 +3413,15 @@ const CampScene = {
       add(this.geo.box, this.mat(i % 2 ? 0xe2384a : 0x3b7be8), 0.26, 0.26, 0.12, Math.cos(a + 0.63) * 1.27, 0, Math.sin(a + 0.63) * 1.27).rotation.y = -(a + 0.63) + Math.PI / 2; }
     add(C.pearl, C.white, 0.26, 0.26, 0.26, 0, 0.82, 0); const h = add(C.halo, C.haloM, 2.0, 2.0, 2.0, 0, -0.95, 0); h.rotation.x = Math.PI / 2; g.userData.halo = h;
     g.scale.setScalar(1.25); return g;
+  },
+  arrowMat() {
+    if (this.arrowM) return this.arrowM; const cv = document.createElement('canvas'); cv.width = 128; cv.height = 156; const c = cv.getContext('2d');
+    const path = () => { c.beginPath(); c.moveTo(40, 8); c.lineTo(88, 8); c.lineTo(88, 72); c.lineTo(118, 72); c.lineTo(64, 146); c.lineTo(10, 72); c.lineTo(40, 72); c.closePath(); };
+    c.lineJoin = 'round'; path(); c.lineWidth = 14; c.strokeStyle = '#2a0503'; c.stroke();
+    const gr = c.createLinearGradient(0, 8, 0, 146); gr.addColorStop(0, '#ff7a5e'); gr.addColorStop(0.55, '#ff3b2b'); gr.addColorStop(1, '#c21e12'); path(); c.fillStyle = gr; c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.38)'; c.beginPath(); c.moveTo(48, 16); c.lineTo(60, 16); c.lineTo(60, 76); c.lineTo(48, 76); c.closePath(); c.fill();
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    return this.arrowM = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true });
   },
   capBorderM() { return this.capM = this.capM || new THREE.MeshBasicMaterial({ color: 0xffc533, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }); },
   // marching gold chevrons: a small canvas texture scrolled along the ribbons each frame
@@ -3411,7 +3466,7 @@ const CampScene = {
       T.base = T.base == null ? 0.6 : T.base; const y = 0.6 + T.lift, d = y - T.base; if (Math.abs(d) > 0.01) { T.base += d * Math.min(1, (dt || 0.016) * 14); mv = true; } else T.base = y; T.G.position.y = T.base + ex; }
     // v45 ambient motion: attack arrows bob, crowns turn, the selection border marches and pulses - redrawn ~30 times a second
     const now = performance.now() / 1000; let amb = false;
-    for (const T of this.tiles) { if (T.arrow.visible) { T.arrow.position.y = (T.crown && T.crown.visible ? 12.4 : 6.4) + Math.sin(now * 3.4 + T.t.id * 0.9) * 0.55; amb = true; } if (T.crown && T.crown.visible) { T.crown.rotation.y = now * 0.8; T.crown.position.y = 8.4 + Math.sin(now * 1.7 + T.t.id) * 0.22; const hl = T.crown.userData.halo; if (hl) hl.scale.setScalar(2.0 + Math.sin(now * 2.6) * 0.15); amb = true; } }
+    for (const T of this.tiles) { if (T.arrow.visible) { T.arrow.position.y = (T.crown && T.crown.visible ? 11.2 : 4.2) + Math.abs(Math.sin(now * 3.2 + T.t.id * 0.9)) * 1.6; amb = true; } if (T.crown && T.crown.visible) { T.crown.rotation.y = now * 0.8; T.crown.position.y = 8.4 + Math.sin(now * 1.7 + T.t.id) * 0.22; const hl = T.crown.userData.halo; if (hl) hl.scale.setScalar(2.0 + Math.sin(now * 2.6) * 0.15); amb = true; } }
     if (this.selRib && this.selRib.length) { this.selTex.offset.x = -(now * 0.9 % 1); this.selM.opacity = 0.72 + 0.28 * Math.sin(now * 5.5); amb = true; }
     this.ambT = (this.ambT || 0) + (dt || 0.016); if (amb && this.ambT >= (localStorage.getItem('tk_saver') === '1' ? 1 / 15 : 1 / 30)) { this.ambT = 0; mv = true; }
     if (!mv && !this.dirty) return false; this.dirty = false; gl.render(this.scene, this.cam); return true;
