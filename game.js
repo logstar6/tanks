@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v48';
+const VERSION = 'v49';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -573,7 +573,9 @@ class Game {
     if (!opt.autoplay) this.setPlayer(this.player);
   }
   setPlayer(t) {
-    const o = this.player; if (o && o !== t) { o.isPlayer = false; o.brain = o.botBrain || o.brain; }
+    const o = this.player; if (o && o !== t) { o.isPlayer = false; o.brain = o.botBrain || o.brain;
+      // v49: hand the controls back clean - a leftover turnRate 0 (manual turret, stabilised) froze the bot's gun on its spawn heading
+      if (o.brain) { const c = o.ctrl; c.turnRate = null; c.aimRate = 1; c.aimAngle = o.tur; c.holdHeading = null; c.fire = false; c.drive = null; c.throttle = 0; } }
     this.player = t; t.isPlayer = true; t.brain = null; t.ctrl.turnRate = 0;
   }
   addTank(key, team, sp, isPlayer) {
