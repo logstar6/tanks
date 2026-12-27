@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v49';
+const VERSION = 'v50';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2940,7 +2940,13 @@ const CampUI = {
       this.toast(S.factions[f].name + (S.regions ? ' claims a region' : cap ? ' places its capital' : ' takes ' + Campaign.kind(S, t))); this.draftRivals(); }, App.params.has('fast') ? 20 : 520);
   },
   // ---------- day and night: your turn is the day; End day brings the night, when everyone else moves ----------
-  startTurns() { const S = this.S; this.busy = false; this.sel = -1; this.paint(); if (S.phase === 'enemy') { this.busy = true; this.banner('NIGHT', true); this.setSky(0, () => this.continueEnemy()); } else this.dawn(); },
+  startTurns() { const S = this.S, me = S.factions[0]; this.busy = false; this.sel = -1; this.paint();
+    if (S.phase === 'enemy') { this.busy = true; const go = () => { this.banner('NIGHT', true); this.setSky(0, () => this.continueEnemy()); };
+      // v50 (Logan): every team is paid day 1's supplies up front (Campaign.startPlay). When rivals move before you, show yours arriving
+      // now - before any attack can make you spend them - instead of replaying them on your first turn, when they were already in your store
+      if (me.day1 > 0) { this.coinsDone(); this.coinHold = me.day1; me.day1 = 0; Campaign.save(S); this.paint(); this.flyCoins(); this.toast('Day 1: +' + this.coinHold + ' supplies now. From day 2 you collect at the start of your turn.'); setTimeout(go, App.params.has('fast') ? 250 : 2000); }
+      else go(); }
+    else this.dawn(); },
   dawn() { const S = this.S, me = S.factions[0]; this.coinsDone(); this.coinHold = me.paid | 0; this.banner('DAY ' + S.day); this.paint(); this.setSky(1, () => { this.paint(); this.flyCoins(); }); this.toast('Day ' + S.day + '. ' + (me.paid ? '+' + me.paid + ' supplies. ' : '') + 'Your move.'); },
   // v44 (Logan): your supplies fly as coins from each territory that pays to your row in the turn-order panel; the total counts up
   // as they land. The held-back amount (coinHold) is subtracted from what the panels show until then.
