@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v50';
+const VERSION = 'v51';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2382,6 +2382,9 @@ const CAMP = {
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
   // team swept up to 12 territories in a turn); seatBonus = starting supplies per place in the turn order (moving first was worth 58%
   // vs 27-29% in Blitz; with +2 a place: 34/35/27). look = the draft look-ahead (candidates, play-outs each, weight on exposed borders)
+  // v51 (Logan): a border at least minBorder long makes neighbours (was 7: a third of all visible contacts did not count). Shorter
+  // contacts get a V notch of water cut into both sides (notchD deep) so tiles that are not neighbours never look as if they touch
+  minBorder: 2.5, notchD: 2.2,
   brake: 1, seatBonus: 0, look: { K: 6, reps: 3, wB: 0.25 },
   // v38 (Logan): moving later is made up by a richer capital - a permanent bonus to its supplies a turn (3 -> 4 or 5), by place in
   // the turn order. v40: a captured capital is razed to plain land (worth 1), so the bonus never passes to the captor. hall = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
@@ -2392,7 +2395,7 @@ const CAMP = {
   // v44 re-fit after every force came from the slider ladder: Blitz [2,0,0] -> 35/33/31 (2,000; [1,0,0] dropped to 24/40/35);
   // Offensive none -> 27/32/28/26 (1,500); Total War [0,1,1,2,2] -> 24/26/18/19/20 (800)
   // v48: with Blitz sea routes (38% of Blitz maps get one) the first place needs less: +2 -> 38/24/28, +1 -> 37/33/36, none -> 31/37/39
-  hall: { blitz: [1, 0, 0], offensive: [0, 0, 0, 0], total: [0, 1, 1, 2, 2] },
+  hall: { blitz: [1, 0, 0], offensive: [0, 0, 0, 0], total: [0, 0, 1, 2, 2] },   // v51 refit for the new borders (6000 Total War campaigns: seats 34/32/35/36/31; old [0,1,1,2,2] gave 34/41/33/37/30)
   hallDays: {},     // v45 experiments: capital bonus only through this day (mode -> day); none = for good
   startBonus: {},   // v45 experiments: one-time starting supplies by place (mode -> list)
   // auto-resolve and the odds shown: your side's strength multiplier per difficulty. Measured in 960 mirrored bot battles (test/diffbattle.mjs):
@@ -2436,6 +2439,10 @@ function campClip(poly, ax, ay, bx, by) {   // keep the part of poly closer to a
 const Campaign = {
   rnd(S) { let t = (S.rs = (S.rs + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; },
   // ---------- map ----------
+  // v51: cut a V of water into edges es of polygon P: a point notchD in from each edge's middle, towards the centre (cx, cy). The corners
+  // stay where they are, so the borders with the other neighbours (and the roads across them) do not change
+  notch(P, es, cx, cy, d) { const out = []; for (let e = 0; e < P.length; e++) { const p = P[e], q = P[(e + 1) % P.length]; out.push(p); if (!es.includes(e)) continue;
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, L = Math.hypot(cx - mx, cy - my) || 1, k = Math.min(d, 0.45 * L); out.push([mx + (cx - mx) / L * k, my + (cy - my) / L * k]); } return out; },
   genMap(seed, M) {
     for (let a = 0; a < 3000; a++) { const m = this.tryMap(mulberry32((seed + a * 7919) >>> 0), M); if (m) { m.attempt = a; return m; } }
     throw new Error('campaign map generation failed');
@@ -2446,12 +2453,12 @@ const Campaign = {
     for (let i = 0; i < n; i++) { let best = null, bd = -1; for (let c = 0; c < 16; c++) { const x = 6 + r() * (W - 12), y = 6 + r() * (H - 12); let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot(p[0] - x, p[1] - y)); if (d > bd) { bd = d; best = [x, y]; } } pts.push(best); }
     const cells = pts.map((s, i) => { let poly = [[0, 0], [W, 0], [W, H], [0, H]]; for (let j = 0; j < n && poly.length; j++) if (j !== i) poly = campClip(poly, s[0], s[1], pts[j][0], pts[j][1]); return poly; });
     if (cells.some(c => c.length < 3)) return null;
-    const adj = pts.map(() => []), edge = pts.map(() => false);
+    const adj = pts.map(() => []), edge = pts.map(() => false), short = pts.map(() => []);
     for (let i = 0; i < n; i++) { const P = cells[i];
       for (let e = 0; e < P.length; e++) { const p = P[e], q = P[(e + 1) % P.length], len = Math.hypot(p[0] - q[0], p[1] - q[1]), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
         if (mx < EPS || my < EPS || mx > W - EPS || my > H - EPS) { edge[i] = true; continue; }
-        if (len < 7) continue; const di = Math.hypot(mx - pts[i][0], my - pts[i][1]);
-        for (let j = 0; j < n; j++) if (j !== i && Math.abs(Math.hypot(mx - pts[j][0], my - pts[j][1]) - di) < 1e-4 && !adj[i].includes(j)) adj[i].push(j); } }
+        const di = Math.hypot(mx - pts[i][0], my - pts[i][1]);
+        for (let j = 0; j < n; j++) if (j !== i && Math.abs(Math.hypot(mx - pts[j][0], my - pts[j][1]) - di) < 1e-4) { if (len < CAMP.minBorder) short[i].push({ e: e, j: j }); else if (!adj[i].includes(j)) adj[i].push(j); } } }
     // water: lakes (interior) and bays (edge) - only where the land stays in one piece and nobody is left with a single neighbour
     const land = pts.map(() => true);
     const okLand = () => { const L = []; for (let i = 0; i < n; i++) if (land[i]) L.push(i); if (!L.length) return false; const seen = new Set([L[0]]), q = [L[0]];
@@ -2460,7 +2467,8 @@ const Campaign = {
     const sink = (want, onEdge) => { const c = shuffle(pts.map((_, i) => i).filter(i => land[i] && edge[i] === onEdge), r); let k = 0; for (const i of c) { if (k >= want) break; land[i] = false; if (okLand()) k++; else land[i] = true; } return k === want; };
     if (!sink(M.lakes, false) || !sink(M.coast, true) || !okLand()) return null;
     const id = pts.map(() => -1); let k = 0; for (let i = 0; i < n; i++) if (land[i]) id[i] = k++;
-    const T = []; for (let i = 0; i < n; i++) if (land[i]) { const P = cells[i]; let cx = 0, cy = 0, A = 0; for (let e = 0; e < P.length; e++) { const p = P[e], q = P[(e + 1) % P.length], w = p[0] * q[1] - q[0] * p[1]; A += w; cx += (p[0] + q[0]) * w; cy += (p[1] + q[1]) * w; }
+    const T = []; for (let i = 0; i < n; i++) if (land[i]) { let P = cells[i], cx = 0, cy = 0, A = 0; for (let e = 0; e < P.length; e++) { const p = P[e], q = P[(e + 1) % P.length], w = p[0] * q[1] - q[0] * p[1]; A += w; cx += (p[0] + q[0]) * w; cy += (p[1] + q[1]) * w; }
+      const nE = short[i].filter(s => land[s.j]).map(s => s.e); if (nE.length) P = this.notch(P, nE, cx / (3 * A), cy / (3 * A), CAMP.notchD);
       T.push({ id: id[i], x: +(cx / (3 * A)).toFixed(2), y: +(cy / (3 * A)).toFixed(2), poly: P.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), adj: adj[i].filter(j => land[j]).map(j => id[j]), owner: -1, cap: -1, special: null, fort: 0, gar: null, name: '', lake: adj[i].some(j => !land[j] && !edge[j]) }); }   // lake: borders an inland lake (v46: river battles)
     const water = []; for (let i = 0; i < n; i++) if (!land[i]) water.push(cells[i].map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]));
     const hop = this.hops(T), N = T.length;
