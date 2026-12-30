@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v53';
+const VERSION = 'v54';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -536,7 +536,8 @@ class Game {
     // v20 matchmaking: both teams get the same tier/class lineup (yours: your tank + 5 random slots); tanks are random within each slot
     const gk = k => TANKS[k].tier + TANKS[k].cls, GK = Object.keys(TANK_GROUPS), pick = s => TANK_GROUPS[s][(this.rng() * TANK_GROUPS[s].length) | 0];
     // v28: exactly one light per team - yours if you picked one, otherwise in a random slot; the other slots are random medium/heavy groups
-    const GN = GK.filter(s => !s.endsWith('light')), GL = GK.filter(s => s.endsWith('light'));
+    // v54 (Logan): every medium and heavy in the match is the tier you picked (a light counts as tier 1); one light per team as before
+    const tierP = TANKS[pType].tier, GN = GK.filter(s => !s.endsWith('light') && TANKS[TANK_GROUPS[s][0]].tier === tierP), GL = GK.filter(s => s.endsWith('light'));
     const lineup = [gk(pType)]; for (let i = 1; i < CFG.teamSize; i++) lineup.push(GN[(this.rng() * GN.length) | 0]);
     if (GL.length && !lineup[0].endsWith('light')) lineup[1 + ((this.rng() * (CFG.teamSize - 1)) | 0)] = GL[(this.rng() * GL.length) | 0];
     if (opt.teams) { this.setupTeams(opt.teams, opt); return; }   // v32: explicit teams of any size (campaign)
@@ -599,6 +600,9 @@ class Game {
   visibleTo(team, e) { return e.team === team || !e.alive || this.over || (this.time - e.spot[team] <= CFG.spotLinger); }
   // v7: nothing is destructible any more - crates/sheds block shots like any other hard cover
   losSolid(x0, y0, x1, y1) { return this.losClear(x0, y0, x1, y1); }
+  // v54: the solids and standing walls overlapping a box (for many sight lines between two tanks), and a sight test against that list
+  losNear(x0, y0, x1, y1) { const out = []; for (const s of this.map.solids) if (s.x1 >= x0 && s.x0 <= x1 && s.y1 >= y0 && s.y0 <= y1) out.push(s); for (const w of this.map.walls) if (w.alive && w.x1 >= x0 && w.x0 <= x1 && w.y1 >= y0 && w.y0 <= y1) out.push(w); return out; }
+  losClearL(L, x0, y0, x1, y1) { for (const s of L) if (segAabb(x0, y0, x1, y1, s) >= 0) return false; return true; }
   losClear(x0, y0, x1, y1) {
     for (const s of this.map.solids) if (segAabb(x0, y0, x1, y1, s) >= 0) return false;   // v9: the statue fountain blocks sight too
     for (const w of this.map.walls) if (w.alive && segAabb(x0, y0, x1, y1, w) >= 0) return false;
@@ -840,10 +844,25 @@ class Game {
     if (dx > CFG.viewHalfW || dy > CFG.viewHalfH) return false;
     const tp = this.turretPos(o), fol = this.folNear(o, tp, e); let veiled = false;
     if (globalThis.TK_FLAGS && globalThis.TK_FLAGS.oldCamo && e.inBush) { const k = 1 - this.camoOf(e, o); if (dx > p + (CFG.viewHalfW - p) * k || dy > p + (CFG.viewHalfH - p) * k) return false; }
-    for (const q of this.hullPts(e)) {
+    const He = this.hullPts(e);
+    for (const q of He) {
       if (!this.losClear(tp.x, tp.y, q.x, q.y)) continue;
       if (!fol.length || !this.folCross(fol, tp.x, tp.y, q.x, q.y)) return true;
       veiled = true;
+    }
+    // v54 (Logan): sight works both ways. Seen only from the turret, a tank whose hull corner poked past a building was spotted and
+    // shot by a tank its own turret could not see. Now any sight line between a point of o (turret or hull) and a point of e
+    // (hull or turret) counts for both of them - the same set of points on each side, so if e can see o, o can see e (camo aside)
+    if (!veiled && !TKF_SIM.oneWaySight) {
+      const Ho = this.hullPts(o).concat([tp]), Te = He.concat([this.turretPos(e)]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const p of Ho.concat(Te)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+      const L = this.losNear(x0, y0, x1, y1);
+      for (const a of Ho) for (const q of Te) {
+        if (a === tp && q !== Te[Te.length - 1]) continue;   // turret to hull is the check above
+        if (!this.losClearL(L, a.x, a.y, q.x, q.y)) continue;
+        if (!fol.length || !this.folCross(fol, a.x, a.y, q.x, q.y)) return true;
+        veiled = true;
+      }
     }
     if (!veiled) return false;
     const k = 1 - this.camoOf(e, o);
@@ -2112,6 +2131,9 @@ class Hud {
       // v48 (Logan): no 'NO SHOT' label over the target
       if (this.lock === t) { c.strokeStyle = this.lockShot ? '#ffd23f' : 'rgba(200,200,200,0.85)'; c.lineWidth = 2; const q = R.project(t.x, t.y, 1.2), s = 20; c.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(q.x + sx * s, q.y + sy * s * 0.8 - sy * 7); c.lineTo(q.x + sx * s, q.y + sy * s * 0.8); c.lineTo(q.x + sx * s - sx * 7, q.y + sy * s * 0.8); } c.stroke(); }
     }
+    // v54 (Logan): your own tank is named for the first 10 seconds of the battle, then the label fades out
+    if (me.alive && g.time < 10) { const p = R.project(me.x, me.y, 0); if (p.ok) { c.globalAlpha = clamp((10 - g.time) / 2, 0, 1); const s = 'YOU \u00b7 ' + me.name; c.font = '800 12px system-ui,sans-serif'; const w = c.measureText(s).width + 16, y = p.y + 72;   // below the tank and its health bar, clear of the aim line
+      c.fillStyle = 'rgba(20,18,6,0.8)'; this.rr(c, p.x - w / 2, y - 14, w, 20, 10); c.fill(); c.strokeStyle = '#ffd23f'; c.lineWidth = 1.5; c.stroke(); c.fillStyle = '#ffd23f'; c.textAlign = 'center'; c.fillText(s, p.x, y); c.globalAlpha = 1; } }
     if (me.alive && opt.goal) { // destination + route
       const pts = [R.project(me.x, me.y, 0.1)]; if (opt.path) for (let i = opt.pathI || 0; i < opt.path.length; i++) pts.push(R.project(opt.path[i].x, opt.path[i].y, 0.1));
       c.setLineDash([4, 6]); c.strokeStyle = 'rgba(140,230,255,0.75)'; c.lineWidth = 2; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); c.setLineDash([]);
@@ -2377,6 +2399,9 @@ class Input {
 // often as you can pay for (each extra attack in a turn costs more). One treasury, forces bought per battle.
 // Pure logic (no DOM): also runs headless in test/campsim.mjs =====
 const CAMP = {
+  // v54: supplies a factory takes off one tank in each battle. test/rules.mjs (Total War, 1,000 campaigns): the old 'most expensive
+  // tank free' saved its owner 4.2-5.2 supplies per factory per turn (4-5 depots); this saves 1.0-1.5 (about one depot)
+  factoryOff: 1,
   cost: { 6: 2, 7: 3 },      // supplies per tank. Fitted: a tier 7 is worth 1.44 tier 6 tanks in battle (test/teamsim, 1,960 bot battles)
   fortCost: 4, maxFort: 3, maxTanks: 6, defTanks: 4, startCash: 3, cap: 30, W: 100, H: 170,   // attackers bring up to 6 tanks, defenders can rush 4 to the front (+ fort tanks); cap = most supplies a country can store
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
@@ -2415,9 +2440,9 @@ const CAMP = {
   // attacker on its own turn, and without attack refunds it is broke when the counterattack comes. A free guard tank on every
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
   rulesets: {
-    warchest: { name: 'War chest', tag: 'Fewest give-ups', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '4-12', offensive: '5-15', total: '6-17' },
+    warchest: { name: 'War chest', tag: 'Fewest give-ups', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '4-12', offensive: '5-15', total: '7-19' },
       lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    fee: { name: 'Attack fee', tag: 'Fee is spent', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '3-8', offensive: '4-11', total: '5-11' },
+    fee: { name: 'Attack fee', tag: 'Fee is spent', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '3-8', offensive: '4-11', total: '4-13' },
       lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
     survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 1, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '2-6', offensive: '3-9', total: '4-11' },
       lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Tanks that survive a battle pay back what they cost.'] },
@@ -2666,8 +2691,11 @@ const Campaign = {
   // ---------- forces ----------
   strength(F, fort) { const m = CAMP.model; return m.base + m.w6 * (F.n6 + (fort || 0)) + m.w7 * F.n7; },
   win(sa, sb) { return 1 / (1 + Math.exp(-CAMP.model.k * Math.log(sa / sb))); },
-  // each factory you hold makes your most expensive tank free
-  cost(S, f, F) { let c = CAMP.cost[6] * F.n6 + CAMP.cost[7] * F.n7, free = this.factories(S, f), n7 = F.n7, n6 = F.n6; while (free-- > 0) { if (n7 > 0) { n7--; c -= CAMP.cost[7]; } else if (n6 > 0) { n6--; c -= CAMP.cost[6]; } } return c; },
+  // v54 (Logan): each factory you hold takes 1 supply off one of your tanks in every battle (was: your most expensive tank free -
+  // with two factories a capital's full defense of 4 tier 2 tanks cost 6 instead of 12). ab.oldFactory = the old rule, for tests
+  cost(S, f, F) { let c = CAMP.cost[6] * F.n6 + CAMP.cost[7] * F.n7, free = this.factories(S, f); if (!free) return c;
+    if (CAMP.ab.oldFactory) { let n7 = F.n7, n6 = F.n6; while (free-- > 0) { if (n7 > 0) { n7--; c -= CAMP.cost[7]; } else if (n6 > 0) { n6--; c -= CAMP.cost[6]; } } return c; }
+    return c - Math.min(free, F.n6 + F.n7) * CAMP.factoryOff; },
   // v37: every attack after the first in a turn stretches the supply lines: +brake per tank for each attack already made this turn
   rule(S) { return CAMP.rulesets[S && S.rules] || CAMP.rulesets[CAMP.ruleOld]; },
   surcharge(S) { return (S.atkN | 0) * (this.rule(S).brake || 0); },
@@ -2692,7 +2720,9 @@ const Campaign = {
   // v44 (Logan): every force - yours and the rivals' - comes from the same ladder as the slider: tier 1 tanks until all slots are full,
   // then upgrades to tier 2 one at a time. So nobody ever fields e.g. 1 tier 1 + 1 tier 2.
   steps(slots) { const st = [{ n6: 0, n7: 0 }]; for (let n = 1; n <= slots; n++) st.push({ n6: n, n7: 0 }); for (let u = 1; u <= slots; u++) st.push({ n6: slots - u, n7: u }); return st; },
-  options(S, f, slots, budget, atk) { const out = []; for (const F of this.steps(slots)) { const c = atk ? this.atkCost(S, f, F) : this.cost(S, f, F); if (c <= budget) out.push({ n6: F.n6, n7: F.n7, cost: c }); } return out.sort((a, b) => a.cost - b.cost); },
+  // v54 (Logan): the ladder with prices; a step that costs no less than the next, stronger step is dropped (same money, weaker force)
+  ladder(S, f, slots, atk) { const st = this.steps(slots).map(F => ({ n6: F.n6, n7: F.n7, cost: atk ? this.atkCost(S, f, F) : this.cost(S, f, F) })); return st.filter((F, i) => i === st.length - 1 || st[i + 1].cost > F.cost); },
+  options(S, f, slots, budget, atk) { return this.ladder(S, f, slots, atk).filter(F => F.cost <= budget).sort((a, b) => a.cost - b.cost); },
   // tanks for a force: heavies = ceil(n / 2) per tier (odd numbers give the extra heavy), plus the free light; a fort adds a tier 6 heavy per level on top of the 6
   keys(nation, F, fort) { const N = NATIONS[nation], out = []; for (let i = 0; i < F.n7; i++) out.push(i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7); for (let i = 0; i < F.n6; i++) out.push(i < Math.ceil(F.n6 / 2) ? N.h6 : N.m6); for (let i = 0; i < (fort || 0); i++) out.push(N.h6); out.push(N.l); return out; },
   // crew skill by difficulty: share of veterans on your side / against you (the rest are regulars); veterans crew the best tanks
@@ -3101,7 +3131,7 @@ const CampUI = {
   specialText(S, t) {
     if (t.cap >= 0 && S.factions[t.cap].alive && t.owner === t.cap) return t.cap === 0 ? 'Your capital. Lose it and the campaign is over.' : 'Take it and ' + S.factions[t.cap].name + ' surrenders everything to you. The capital is razed to plain land.';
     if (t.razed) return 'The ruins of a capital: plain land now.';
-    return { depot: 'Supply depot: worth double supplies.', fort: 'Fortress.', factory: 'Tank factory: its owner\'s most expensive tank is free in every battle.' }[t.special] || (t.cap >= 0 ? 'A captured capital: a rich city.' : '');
+    return { depot: 'Supply depot: worth double supplies.', fort: 'Fortress.', factory: 'Tank factory: takes ' + CAMP.factoryOff + ' supply off one of its owner\'s tanks in every battle.' }[t.special] || (t.cap >= 0 ? 'A captured capital: a rich city.' : '');
   },
   draftSug(S) { if (!S.draft || Campaign.draftTurn(S) !== 0) return -1; if (!this.sugC || this.sugC.S !== S || this.sugC.i !== S.draft.i) { const t = Campaign.draftLook(S, 0); this.sugC = { S: S, i: S.draft.i, id: t ? t.id : -1 }; } return this.sugC.id; },
   paintPanel() {
@@ -3132,7 +3162,8 @@ const CampUI = {
     const mineTurn = S.phase === 'player' && !S.over, afford = Campaign.canAfford(S), any = S.terr.some(q => Campaign.canAttack(S, q)), nx = Campaign.nextAfter(S, 0);
     if (t) {
       const sp = this.specialText(S, t), cutT = F && !Campaign.supplied(S, F.id).has(t.id);
-      h += head() + (cutT ? '<div class="p-row warn">Cut off from ' + (own ? 'your' : 'its') + ' capital: it pays ' + (own ? 'you' : 'them') + ' nothing.</div>' : sp ? '<div class="p-row">' + sp + '</div>' : '');
+      h += head() + (cutT ? '<div class="p-row warn">Cut off from ' + (own ? 'your' : 'its') + ' capital: it pays ' + (own ? 'you' : 'them') + ' nothing.</div>' : sp ? '<div class="p-row">' + sp + '</div>' : '') +
+        ((S.sea || []).some(p => p[0] === t.id || p[1] === t.id) ? '<div class="p-row">Sea route: the boat links it to the territory across the water. Attacks and supply roads cross it like a border.</div>' : '');
       if (!own) {
         // what taking it would do to the supply lines
         const lost = Campaign.supplied(S, F.id).size - Campaign.supplied(S, F.id, { [t.id]: 0 }).size - (cutT ? 0 : 1), pays = Campaign.income(S, 0, { [t.id]: 0 }) > Campaign.income(S, 0);
@@ -3151,13 +3182,17 @@ const CampUI = {
   draw() {
     const S = this.S; if (!S || !CampScene.scene) return; const cv = this.$('c-map'), W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), b = this.$('c-wrap').getBoundingClientRect(), A = this.anim;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    CampScene.sync(S, this.sel, { owners: A ? A.owners : null, quiet: !!A || this.busy, suggest: S.draft && !this.busy && this.sel < 0 ? this.sug : -1 }); CampScene.fit({ x: b.left, y: b.top, w: b.width, h: b.height });
+    const V = this.vic && !this.vic.ended ? this.vic : null;
+    CampScene.sync(S, this.sel, { owners: A ? A.owners : V ? V.owners : null, quiet: !!A || this.busy || !!V, suggest: S.draft && !this.busy && this.sel < 0 ? this.sug : -1 }); CampScene.fit({ x: b.left, y: b.top, w: b.width, h: b.height });
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H); this.drawSky(c, b); c.textAlign = 'center'; c.lineJoin = 'round'; c.lineCap = 'round';
     for (const T of CampScene.tiles) { const t = T.t, p = CampScene.px(t.x, t.y + Math.min(5.2, T.inr * 0.6) + 1.6, T.h + 0.6 + (t.id === this.sel ? 1.6 : 0)), cap = t.cap >= 0;
       if (p[0] < -60 || p[0] > W + 60 || p[1] < -30 || p[1] > H + 30) continue;
       if (T.cut) { c.font = '900 10px system-ui,sans-serif'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(8,14,20,0.8)'; c.strokeText('CUT OFF', p[0], p[1]); c.fillStyle = '#ffb066'; c.fillText('CUT OFF', p[0], p[1]); } }
-    // v48: sea routes - a dashed line between the two territories, with a little anchor in the middle
-    for (const pr of S.sea || []) { const [a, b] = pr, ta = CampScene.tiles[a], tb = CampScene.tiles[b]; if (!ta || !tb) continue;
+    if (V) for (const f of V.fw) { const k = 1 - f.age / f.life; c.globalAlpha = Math.max(0, k); c.strokeStyle = f.col; c.lineWidth = 2.2; c.beginPath(); c.moveTo(f.x - f.vx * 0.045, f.y - f.vy * 0.045); c.lineTo(f.x, f.y); c.stroke(); c.fillStyle = f.col; c.beginPath(); c.arc(f.x, f.y, 1.8 + k, 0, 7); c.fill(); c.globalAlpha = 1; }
+    // v54: the attack this sheet is about - an arrow from the attacker's land to the target (stays while the sheet is swiped down)
+    const AF = !A && this.arrowFor; if (AF && AF.src != null && CampScene.tiles[AF.src] && CampScene.tiles[AF.tid]) this.arrow(c, CampScene.tiles[AF.src], CampScene.tiles[AF.tid], S.factions[AF.by].col, 1, true);
+    // v48 sea routes were drawn here (a dashed line and an anchor); v54 builds them in 3D on the water (09c_campscene.js)
+    if (false) for (const pr of S.sea || []) { const [a, b] = pr, ta = CampScene.tiles[a], tb = CampScene.tiles[b]; if (!ta || !tb) continue;
       // bow the route out over the water: push the curve's middle away from the board centre until it clears every other region's land
       if (!pr.c) { const A = ta.t, B = tb.t, mx0 = (A.x + B.x) / 2, my0 = (A.y + B.y) / 2, cx0 = CAMP.W / 2, cy0 = CAMP.H / 2, L = Math.hypot(mx0 - cx0, my0 - cy0) || 1, ux = (mx0 - cx0) / L, uy = (my0 - cy0) / L;
         const inP = (x, y, P) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
@@ -3168,10 +3203,14 @@ const CampUI = {
       c.setLineDash([9, 7]); c.lineWidth = 5; c.strokeStyle = 'rgba(10,30,50,0.75)'; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.lineWidth = 2.6; c.strokeStyle = '#f4fbff'; c.stroke(); c.setLineDash([]);
       const mx = pts[12][0], my = pts[12][1]; c.fillStyle = 'rgba(10,30,50,0.85)'; c.beginPath(); c.arc(mx, my, 11, 0, 7); c.fill(); c.font = '900 13px system-ui'; c.fillStyle = '#f4fbff'; c.textBaseline = 'middle'; c.fillText('\u2693', mx, my + 1); c.textBaseline = 'alphabetic'; }
     if (A && A.evs[A.i] && A.evs[A.i].k !== 'fort' && A.evs[A.i].src != null) {   // attack arrow growing from the attacker's land to the target
-      const ev = A.evs[A.i], s = CampScene.tiles[ev.src], d = CampScene.tiles[ev.tid], p0 = CampScene.px(s.t.x, s.t.y, s.h + 1.2), p1 = CampScene.px(d.t.x, d.t.y, d.h + 1.2), k = clamp(A.t / 0.45, 0, 1), e = 1 - (1 - k) * (1 - k);
-      const x = p0[0] + (p1[0] - p0[0]) * e, y = p0[1] + (p1[1] - p0[1]) * e, a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), col = S.factions[ev.by].col;
-      for (const [w, st] of [[11, 'rgba(8,14,20,0.85)'], [6.5, col]]) { c.strokeStyle = st; c.fillStyle = st; c.lineWidth = w; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(x, y); c.stroke(); const h = w === 11 ? 17 : 13; c.beginPath(); c.moveTo(x + Math.cos(a) * h, y + Math.sin(a) * h); c.lineTo(x + Math.cos(a + 2.5) * h, y + Math.sin(a + 2.5) * h); c.lineTo(x + Math.cos(a - 2.5) * h, y + Math.sin(a - 2.5) * h); c.closePath(); c.fill(); }
+      const ev = A.evs[A.i]; this.arrow(c, CampScene.tiles[ev.src], CampScene.tiles[ev.tid], S.factions[ev.by].col, clamp(A.t / 0.45, 0, 1));
     }
+  },
+  // an attack arrow from tile s to tile d in color col, grown to k (0-1); held = the arrow for an open sheet, which pulses gently
+  arrow(c, s, d, col, k, held) {
+    const p0 = CampScene.px(s.t.x, s.t.y, s.h + 1.2 + (s.t.id === this.sel ? 1.6 : 0)), p1 = CampScene.px(d.t.x, d.t.y, d.h + 1.2 + (d.t.id === this.sel ? 1.6 : 0)), e = 1 - (1 - k) * (1 - k);
+    const x = p0[0] + (p1[0] - p0[0]) * e, y = p0[1] + (p1[1] - p0[1]) * e, a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), pu = held ? 1.1 : 1;
+    for (const [w, st] of [[11 * pu, 'rgba(8,14,20,0.85)'], [6.5 * pu, col]]) { c.strokeStyle = st; c.fillStyle = st; c.lineWidth = w; c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(x, y); c.stroke(); const h = (w > 9 ? 17 : 13) * pu; c.beginPath(); c.moveTo(x + Math.cos(a) * h, y + Math.sin(a) * h); c.lineTo(x + Math.cos(a + 2.5) * h, y + Math.sin(a + 2.5) * h); c.lineTo(x + Math.cos(a - 2.5) * h, y + Math.sin(a - 2.5) * h); c.closePath(); c.fill(); }
   },
   // sun by day, moon by night, in the top right corner of the map: the sun sinks as night falls and the moon rises (and back at dawn)
   drawSky(c, b) {
@@ -3181,6 +3220,7 @@ const CampUI = {
       c.beginPath(); c.arc(x, y, 12, 0, 7); c.clip(); c.fillStyle = '#e9efff'; c.fillRect(x - 13, y - 13, 26, 26); c.fillStyle = 'rgba(5,10,20,0.94)'; c.beginPath(); c.arc(x + 6, y - 4, 11, 0, 7); c.fill(); c.restore(); }
   },
   tap(x, y) {
+    if (this.vic) { this.campEnd(); return; }
     if (this.anim) { this.skipAnim(); return; } if (this.busy || !CampScene.scene || !this.$('c-sheet').classList.contains('hidden')) return; const got = CampScene.pick(x, y);
     this.sel = got === this.sel ? -1 : got; this.paintPanel(); this.draw();
   },
@@ -3198,6 +3238,8 @@ const CampUI = {
   },
   tick(dt) {
     if (this.skyTo !== this.sky) { this.skyT += dt; const k = clamp(this.skyT / (App.params.has('fast') ? 0.05 : 1.3), 0, 1), e = k * k * (3 - 2 * k); this.sky = k >= 1 ? this.skyTo : this.skyFrom + (this.skyTo - this.skyFrom) * e; CampScene.setSky(this.sky); this.draw(); if (k >= 1) { const cb = this.skyCb; this.skyCb = null; if (cb) cb(); } }
+    if (this.vic && !this.vic.ended) return this.vicTick(dt);
+    if (this.arrowFor && this.arrowT < 0.6) { this.arrowT += dt; this.draw(); }   // follow the selected tile as it lifts, then stop
     const A = this.anim; if (!A) return; const ev = A.evs[A.i]; A.t += dt;
     if (!A.hit && A.t >= (ev.k === 'fort' ? 0.05 : 0.45)) { A.hit = true; this.applyEv(A, ev); }
     if (A.t >= (ev.k === 'fort' ? 0.8 : 1.15)) { A.i++; A.t = 0; A.hit = false; if (A.i >= A.evs.length) return this.endAnim(); this.paintSide(); }
@@ -3207,17 +3249,27 @@ const CampUI = {
   endAnim() { const A = this.anim; this.anim = null; this.paintSide(); if (A) A.done(); },
   toast(s) { const el = this.$('c-toast'); el.textContent = s; el.classList.remove('hidden'); clearTimeout(this.toastT); this.toastT = setTimeout(() => el.classList.add('hidden'), 3200); },
   // ---------- force sheet ----------
-  closeSheet() { this.$('c-sheet').classList.add('hidden'); this.$('c-sheet').innerHTML = ''; },
+  closeSheet() { const el = this.$('c-sheet'); el.classList.add('hidden'); el.classList.remove('mini'); el.innerHTML = ''; if (this.arrowFor) { this.arrowFor = null; this.draw(); } },
+  // v54 (Logan): attack / defend / battle sheets can be swiped down (or the handle tapped) to a strip, so the board and the turn-order
+  // panel show; an arrow marks who attacks where. Tap the strip or swipe it up to bring the sheet back.
+  grab(el, arrow) {
+    const sh = el.querySelector('.sh'); if (!sh) return; el.classList.remove('mini'); this.arrowFor = arrow || null; this.arrowT = 0; this.draw();
+    const g = document.createElement('div'); g.className = 'sh-grab'; g.innerHTML = '<i></i><span class="c">Swipe down to see the map</span><span class="o">Tap to open</span>'; sh.prepend(g);
+    let y0 = null; const down = e => { y0 = e.clientY; }, up = e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (dy > 30) el.classList.add('mini'); else if (dy < -30) el.classList.remove('mini'); else if (Math.abs(dy) < 10) el.classList.toggle('mini'); };
+    for (const t of [g, sh.querySelector('.sh-t')]) if (t) { t.addEventListener('pointerdown', down); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', () => { y0 = null; }); }
+    sh.addEventListener('click', e => { if (el.classList.contains('mini')) { e.stopPropagation(); e.preventDefault(); el.classList.remove('mini'); } }, true);
+  },
   bars(mine, theirs, note) { const m = Math.max(mine, theirs, 1); return '<div class="bars"><div><i>You</i><b style="width:' + (mine / m * 100).toFixed(0) + '%;background:' + this.S.factions[0].col + '"></b></div><div><i>Them</i><b style="width:' + (theirs / m * 100).toFixed(0) + '%;background:' + (this.foeCol || '#c2402f') + '"></b></div><small>' + note + '</small></div>'; },
   // shared slider sheet. o = { title, info, slots, fort (yours), atk (attack prices), min1 (needs a bought tank), enemyS(), enemyNote, okText,
   // cancelText, onOk(F), onCancel(), altText + onAlt(F) (auto-resolve) }. Odds include your crews' difficulty (CAMP.diffMul).
   // v43 (Logan): ONE slider = how much you spend. It buys the best force for that money: tier 1 tanks until every slot is filled, then
   // upgrades them to tier 2 one at a time (so there is never a lone tier 2). The force is built in front of you as you slide - light,
   // medium and heavy rows with the same 3D side views as the tank pickers.
-  forceSteps(S, o) {
-    const me = S.factions[0], cf = X => o.atk ? Campaign.atkCost(S, 0, X) : Campaign.cost(S, 0, X), st = Campaign.steps(o.slots);
-    st.forEach(F => { F.cost = cf(F); }); let lim = 0; st.forEach((F, i) => { if (F.cost <= me.cash) lim = i; }); return { st: st, lim: lim };
-  },
+  // v54: the same ladder the rivals buy from - a step costing no less than the next, stronger one is left out
+  forceSteps(S, o) { const me = S.factions[0], st = Campaign.ladder(S, 0, o.slots, o.atk); let lim = 0; st.forEach((F, i) => { if (F.cost <= me.cash) lim = i; }); return { st: st, lim: lim }; },
+  // v54 (Logan): a force with its free tanks named - '4 tier 2 tanks + 3 tier 1 from walls' (a capital looked like it had bought 7)
+  forceLine(F, fd, g, walls) { const base = Campaign.countText(F, 0); fd = fd | 0; g = g | 0; if (!fd) return base; const w = Math.max(0, fd - g), p = [];
+    if (w) p.push(w + ' tier 1 from walls'); if (g) p.push(g + ' tier 1 guard' + (g > 1 ? 's' : '')); return (F.n6 + F.n7 ? base + ' + ' : '') + p.join(' + '); },
   forceRows(nation, F, fort, guard) {
     const N = NATIONS[nation], R = { light: [{ k: N.l, tier: 0 }], medium: [], heavy: [] };
     for (let i = 0; i < F.n7; i++) (i < Math.ceil(F.n7 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7, tier: 2 });
@@ -3234,7 +3286,7 @@ const CampUI = {
     const img = k => { try { return Preview.still('slot:' + k + ':' + col, 132, 74, () => Preview.tank(k, col), 0.3); } catch (e) { return ''; } }; for (const k of NATIONS[me.nation].tanks) img(k);   // warm the cache: sliding stays snappy
     el.innerHTML = '<div class="sh fsh"><div class="sh-t">' + o.title + '</div><div class="fs-spend"><b id="fs-cost"></b></div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
       '<div id="fs-rows"></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + ' a tank' + (o.atk && Campaign.fee(S) ? ' + ' + this.sup(Campaign.fee(S)) + ' attack fee' : '') + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
-    el.classList.remove('hidden');
+    el.classList.remove('hidden'); this.grab(el, o.arrow);
     const rowsEl = this.$('fs-rows'), names = { light: 'Light tanks', medium: 'Medium tanks', heavy: 'Heavy tanks' }, prev = {};
     rowsEl.innerHTML = ['light', 'medium', 'heavy'].filter(r => r === 'light' || cap[r]).map(r => '<div class="fs-row"><div class="fs-lab">' + names[r] + '</div><div class="fs-slots" id="fs-' + r + '">' + Array.from({ length: r === 'light' ? 1 : cap[r] }, (_, i) => '<div class="fs-slot" data-i="' + i + '"></div>').join('') + '</div></div>').join('');
     let F = st[o.min1 ? Math.min(1, FS.lim) : 0];
@@ -3258,18 +3310,18 @@ const CampUI = {
   sheetAttack(t) {
     this.coinsDone();
     const S = this.S, D = t.owner >= 0 ? S.factions[t.owner] : null, wc = Campaign.worstCase(S, t), sur = Campaign.surcharge(S); this.foeCol = D ? D.col : CAMP.neutralCol;
-    this.forceSheet({ title: 'Attack: ' + Campaign.title(S, t), slots: CAMP.maxTanks, fort: 0, okText: 'ATTACK', cancelText: 'Cancel', atk: true, min1: true,
+    this.forceSheet({ title: 'Attack: ' + Campaign.title(S, t), slots: CAMP.maxTanks, fort: 0, okText: 'ATTACK', cancelText: 'Cancel', atk: true, min1: true, arrow: { src: this.srcFor(t, 0), tid: t.id, by: 0 },
       info: '',
       enemyS: () => wc.s, enemyNote: D ? 'If they spend everything:' : 'Against the garrison:',
       onCancel: () => this.closeSheet(), onOk: F => { this.closeSheet(); const owners = S.terr.map(q => q.owner), src = this.srcFor(t, 0), B = Campaign.playerAttack(S, t, F); S.seenN = S.logN; Campaign.save(S);
-        if (B.walkover) { this.sel = -1; this.coinHold = B.backMine | 0; this.paint(); this.play([{ k: 'atk', by: 0, tid: t.id, src: src, from: B.foe, won: true }], owners, () => { this.paint(); this.flyCoins(t); this.toast(S.log[S.log.length - 1].txt); if (S.over) this.finish(); }); } else this.sheetBattle(B); } });
+        if (B.walkover) { this.sel = -1; this.coinHold = B.backMine | 0; this.paint(); const prev = owners.slice(); prev[t.id] = 0; this.play([{ k: 'atk', by: 0, tid: t.id, src: src, from: B.foe, won: true }], owners, () => { if (S.over) return this.finish(prev); this.paint(); this.flyCoins(t); this.toast(S.log[S.log.length - 1].txt); }); } else this.sheetBattle(B); } });
   },
   // v37: both forces are known - fight it, or auto-resolve it at the odds shown
   sheetBattle(B) {
     const S = this.S, t = S.terr[B.tid], foe = B.foe >= 0 ? S.factions[B.foe] : null, att = B.kind === 'attack', p = Campaign.autoOdds(S, B), el = this.$('c-sheet');
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + (att ? 'Attack: ' + Campaign.title(S, t) : 'Defense: ' + Campaign.yours(S, t)) + '</div><div class="sh-i">You: <b>' + Campaign.countText(B.mine, att ? 0 : B.fort) + '</b><br>' + (foe ? foe.name : 'Garrison') + ': <b>' + Campaign.countText(B.theirs, att ? B.fort : 0) + '</b></div>' +
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + (att ? 'Attack: ' + Campaign.title(S, t) : 'Defense: ' + Campaign.yours(S, t)) + '</div><div class="sh-i">You: <b>' + this.forceLine(B.mine, att ? 0 : B.fort, att ? 0 : B.guard, att ? 0 : t.fort) + '</b><br>' + (foe ? foe.name : 'Garrison') + ': <b>' + this.forceLine(B.theirs, att ? B.fort : 0, att ? B.guard : 0, att ? t.fort : 0) + '</b></div>' +
       '<div class="rowb"><button class="big alt2" id="sh-auto">AUTO ' + Math.round(100 * p) + '%</button><button class="big go" id="sh-ok">FIGHT</button></div></div>';
-    el.classList.remove('hidden');
+    el.classList.remove('hidden'); this.grab(el, att ? { src: this.srcFor(t, 0), tid: t.id, by: 0 } : { src: B.src, tid: t.id, by: B.foe });
     this.$('sh-ok').onclick = () => { this.closeSheet(); this.fight(B); };
     this.$('sh-auto').onclick = () => { this.closeSheet(); this.autoBattle(); };
   },
@@ -3280,15 +3332,19 @@ const CampUI = {
     const S = this.S, B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe]; this.sel = t.id; this.foeCol = foe.col; this.paint();
     if (B.committed) return this.sheetDefend2();
     const el = this.$('c-sheet');
-    el.innerHTML = '<div class="sh"><div class="sh-t">' + foe.name + ' attacks ' + Campaign.yours(S, t) + '!</div><div class="sh-i">' + foe.name + ' had ' + this.sup(B.had) + ' to spend. You have ' + this.sup(S.factions[0].cash) + (Campaign.rule(S).feeTo && B.fee ? ', with its ' + this.sup(B.fee) + ' attack fee' : '') + '.' + (t.cap === 0 ? ' <b>This is your capital.</b>' : '') + '</div><div class="rowb"><button class="btn" id="sh-no">Give it up</button><button class="big go" id="sh-ok">DEFEND</button></div></div>';
-    el.classList.remove('hidden');
+    // v54 (Logan): what they spent and have left (the turn panel already shows what is left), and the force they bring - before you
+    // decide (a rival defending sees your force too)
+    const spent = Math.max(0, (B.had | 0) - foe.cash); let pics = ''; try { pics = Campaign.keys(foe.nation, B.theirs, 0).map(k => '<img alt="" src="' + Preview.tankImg(k, foe.col, 96, 54) + '">').join(''); } catch (e) { }
+    el.innerHTML = '<div class="sh"><div class="sh-t">' + foe.name + ' attacks ' + Campaign.yours(S, t) + '!</div><div class="sh-i">' + foe.name + ' brings <b>' + Campaign.countText(B.theirs, 0) + '</b>.</div>' + (pics ? '<div class="sh-pics">' + pics + '</div>' : '') +
+      '<div class="sh-i">It spent ' + this.sup(spent) + ' and has ' + this.sup(foe.cash) + ' left. You have ' + this.sup(S.factions[0].cash) + (Campaign.rule(S).feeTo && B.fee ? ', with its ' + this.sup(B.fee) + ' attack fee' : '') + '.' + (t.cap === 0 ? ' <b>This is your capital.</b>' : '') + '</div><div class="rowb"><button class="btn" id="sh-no">Give it up</button><button class="big go" id="sh-ok">DEFEND</button></div></div>';
+    el.classList.remove('hidden'); this.grab(el, { src: B.src, tid: t.id, by: B.foe });
     this.$('sh-no').onclick = () => { if (t.cap === 0 && !confirm('Give up your capital? The campaign will be lost.')) return; this.closeSheet(); Campaign.playerDefend(S, null); S.seenN = S.logN; Campaign.save(S); if (S.over) return this.finish(); this.sel = -1; this.paint(); this.continueEnemy(); };
     this.$('sh-ok').onclick = () => { B.committed = true; Campaign.save(S); this.sheetDefend2(); };
   },
   sheetDefend2() {
     const S = this.S, B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe], sa = Campaign.strength(B.theirs, 0);
     const fd = B.fort == null ? t.fort : B.fort, g = B.guard | 0;
-    this.forceSheet({ title: 'Defend ' + Campaign.yours(S, t), slots: CAMP.defTanks, fort: fd, guard: g, okText: 'TO BATTLE', cancelText: '', altText: 'AUTO',
+    this.forceSheet({ title: 'Defend ' + Campaign.yours(S, t), slots: CAMP.defTanks, fort: fd, guard: g, okText: 'TO BATTLE', cancelText: '', altText: 'AUTO', arrow: { src: B.src, tid: t.id, by: B.foe },
       info: foe.name + ' attacks with <b>' + Campaign.countText(B.theirs, 0) + '</b>.' + (fd ? ' Your ' + (g && fd > g ? 'walls and guard add ' : g ? 'guard adds ' : 'walls add ') + Campaign.countText({ n6: fd, n7: 0 }) + '.' : ''),
       enemyS: () => sa, enemyNote: 'This battle:',
       onOk: F => { this.closeSheet(); const R = Campaign.playerDefend(S, F); Campaign.save(S); this.fight(R); },
@@ -3300,8 +3356,9 @@ const CampUI = {
     '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Every capital pays 3 a turn, whatever your place in the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
     '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + (R.fee ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
-    '<b>Defending:</b> fight or give it up before you see their force. <b>Walls</b> add a free tier 1 tank per level' + (R.guard ? '; every territory also has ' + (R.guard > 1 ? R.guard + ' free <b>guard</b> tanks' : 'a free <b>guard</b> tank') : '') + '.',
+    '<b>Defending:</b> you see the attacking force, then fight or give it up. Attackers bring up to ' + CAMP.maxTanks + ' tanks; defenders up to ' + CAMP.defTanks + ', plus their walls (the same for you and the rivals). <b>Walls</b> add a free tier 1 tank per level' + (R.guard ? '; every territory also has ' + (R.guard > 1 ? R.guard + ' free <b>guard</b> tanks' : 'a free <b>guard</b> tank') : '') + '.',
     home ? '<b>Survivors come home:</b> ' + home + '. If the defender gives up, nothing comes back: those tanks stay to hold the ground.' : '<b>Tanks you buy are spent</b> in the battle, win or lose.',
+    '<b>Tank factories</b> take ' + this.sup(CAMP.factoryOff) + ' off one of their owner\'s tanks in every battle (two factories, two tanks). <b>Sea routes</b> (dashes with a boat) join two coasts like a border.',
     '<b>Auto-resolve</b> any battle at the odds shown.',
     'End your day and the others move at night. Land that changes hands is safe until the next day.']; },
   sheetHelp() { const el = this.$('c-sheet'), R = Campaign.rule(this.S); el.innerHTML = '<div class="sh"><div class="sh-t">How the campaign works' + (this.S && R.name ? ' \u00b7 ' + R.name : '') + '</div>' + this.rules(this.S).map(r => '<div class="rp">' + r + '</div>').join('') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>'; el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet(); },
@@ -3318,9 +3375,10 @@ const CampUI = {
   battleEv(B) { const S = this.S; return B.kind === 'attack' ? { k: 'atk', by: 0, tid: B.tid, src: this.srcFor(S.terr[B.tid], 0), from: B.foe } : { k: 'atk', by: B.foe, tid: B.tid, src: B.src, from: 0 }; },
   // show a finished battle on the board (the tile flips, or holds), then carry on: your turn after an attack, the night after a defence
   afterBattle(B, won, owners, ev, pre) {
-    const S = this.S, t = S.terr[B.tid]; ev.won = B.kind === 'attack' ? won : !won; if (B.kind === 'attack' && won && B.foe >= 0 && !S.factions[B.foe].alive) ev.out = B.foe;
+    const S = this.S, t = S.terr[B.tid]; ev.won = B.kind === 'attack' ? won : !won; if (B.kind === 'attack' && won && B.foe >= 0 && !S.factions[B.foe].alive && S.over !== 'win') ev.out = B.foe;
+    const prev = owners.slice(); if (S.over === 'win') prev[B.tid] = 0;   // v54: the victory wave takes the rest of the map
     this.coinsDone(); this.coinHold = S.over ? 0 : B.backMine | 0;   // v52: the survivors' supplies fly home from the battlefield once the board has caught up
-    this.open(); this.play([ev], owners, () => { if (pre && S.log.length) this.toast(pre + S.log[S.log.length - 1].txt); else if (B.backMine) this.toast(Campaign.homeText(B.sv && B.sv.mine, B.backMine)); if (S.over) return this.finish(); this.paint(); this.flyCoins(t); if (B.kind === 'defend') this.continueEnemy(); });
+    this.open(); this.play([ev], owners, () => { if (pre && S.log.length) this.toast(pre + S.log[S.log.length - 1].txt); else if (B.backMine) this.toast(Campaign.homeText(B.sv && B.sv.mine, B.backMine)); if (S.over) return this.finish(prev); this.paint(); this.flyCoins(t); if (B.kind === 'defend') this.continueEnemy(); });
   },
   // v52: bought tanks (the first n7 + n6 of a side's lineup) still alive at the end of a played battle
   survOf(g, team, F) { let s7 = 0, s6 = 0; if (!g || !F) return { s7: 0, s6: 0 }; g.tanks.filter(q => q.team === team).forEach((q, j) => { if (!q.alive) return; if (j < F.n7) s7++; else if (j < F.n7 + F.n6) s6++; }); return { s7: s7, s6: s6 }; },
@@ -3345,11 +3403,36 @@ const CampUI = {
     this.busy = true; this.paint();
     this.play(evs, owners, () => { this.busy = false; if (S.over) return this.finish(); if (r.type === 'defend') return this.sheetDefend(); S.seenN = S.logN; Campaign.save(S); this.sel = -1; this.paint(); this.dawn(); });
   },
-  finish() {
+  // v54 (Logan): winning gets a real finale - a wave rolls out from your capital, every territory pops up, flashes gold and turns your
+  // colour, ring after ring; then the camera pulls back over the whole map, fireworks burst over it and THE MAP IS YOURS comes up.
+  // prev = owners to start the wave from (the board just before the final battle, its tile already yours). Tap to skip.
+  finish(prev) {
+    const S = this.S; if (S.over === 'win' && CampScene.scene && !this.vic) return this.victory(prev || S.terr.map(t => t.owner)); this.campEnd();
+  },
+  victory(prev) {
+    const S = this.S, me = S.factions[0], cap = S.terr.find(t => t.cap === 0) || S.terr.find(t => t.owner === 0) || S.terr[0], hop = { [cap.id]: 0 }, q = [cap.id]; Campaign.clear();
+    for (let h = 0; h < q.length; h++) for (const j of S.terr[q[h]].adj) if (hop[j] == null) { hop[j] = hop[q[h]] + 1; q.push(j); }
+    const lv = []; for (const t of S.terr) { const k = hop[t.id] == null ? 0 : hop[t.id]; (lv[k] = lv[k] || []).push(t.id); }
+    this.closeSheet(); this.sel = -1; this.busy = true; this.coinsDone();
+    const fast = App.params.has('fast'); this.vic = { t: 0, lv: lv.filter(Boolean), i: 0, owners: prev.slice(), fw: [], fwT: 0, step: fast ? 0.03 : 0.17, tail: fast ? 1.2 : 4.3, col: me.col };
+    this.$('c-panel').innerHTML = '<div class="p-info"><div class="p-name">Victory<span style="color:' + me.col + '">' + me.name + ' team</span></div><div class="p-row">Every rival has surrendered. Tap the map to skip.</div></div>';
+    this.$('c-side').classList.add('hidden'); CampScene.resetView(); this.viewChanged();
+  },
+  vicTick(dt) {
+    const V = this.vic, S = this.S; V.t += dt; const tw = 0.45 + V.lv.length * V.step;
+    while (V.i < V.lv.length && V.t >= 0.45 + V.i * V.step) { for (const id of V.lv[V.i]) { V.owners[id] = 0; CampScene.pop(id); CampScene.flash(id); } V.i++; }
+    if (V.t >= tw && !V.ban) { V.ban = true; const el = this.$('c-vic'); el.classList.remove('hidden'); }
+    if (V.t >= tw - 0.3 && V.t < tw + 3.4) { V.fwT -= dt; if (V.fwT <= 0) { V.fwT = 0.22 + Math.random() * 0.22; const t = S.terr[(Math.random() * S.terr.length) | 0], T = CampScene.tiles[t.id], p = CampScene.px(t.x, t.y, T.h + 9 + Math.random() * 8), cols = [V.col, '#ffd23f', '#ffffff', '#ffe9a6'];
+      for (let k = 0; k < 44; k++) { const a = Math.random() * Math.PI * 2, s = 70 + Math.random() * 130; V.fw.push({ x: p[0], y: p[1], vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, life: 1.1 + Math.random() * 0.6, age: 0, col: cols[k % cols.length] }); } } }
+    for (const f of V.fw) { f.age += dt; f.vy += 110 * dt; f.vx *= 0.985; f.vy *= 0.985; f.x += f.vx * dt; f.y += f.vy * dt; } V.fw = V.fw.filter(f => f.age < f.life);
+    this.draw(); if (V.t >= tw + V.tail) this.campEnd();
+  },
+  campEnd() {
+    const V = this.vic; if (V && V.ended) return; if (V) { V.ended = true; this.$('c-vic').classList.add('hidden'); this.$('c-side').classList.remove('hidden'); this.busy = false; }
     const S = this.S, st = S.stats, win = S.over === 'win'; Campaign.clear();
     this.$('ce-body').innerHTML = '<div class="res ' + (win ? 'win' : 'loss') + '">' + (win ? 'THE MAP IS YOURS' : 'CAMPAIGN LOST') + '</div><div class="sub" style="font-size:14px">' + (win ? 'Every rival has surrendered.' : 'Your capital has fallen.') + '</div>' +
       '<div class="row"><b>Campaign</b> ' + Campaign.mode(S).name + ', ' + (Campaign.rule(S).name || 'Survivors') + ' rules, ' + DIFFS[S.diff].name + '</div><div class="row"><b>Days</b> ' + S.day + '</div><div class="row"><b>Battles</b> ' + st.battles + ' (' + st.wins + ' won' + (st.auto ? ', ' + st.auto + ' auto-resolved' : '') + ')</div><div class="row"><b>Attacks / defenses</b> ' + st.attacks + ' / ' + st.defences + '</div>';
-    App.show('campend');
+    App.show('campend'); this.vic = null;
   },
 };
 
@@ -3398,7 +3481,52 @@ const CampScene = {
       if (T.castle) { const cr = this.crown(); cr.position.set(0, 8.4, -1); cr.visible = false; P.add(cr); T.crown = cr; }
       T.ring = ring; T.arrow = arrow; sc.add(G); this.tiles[t.id] = T;
     }
+    this.seaRoutes(S);
     this.built = false; this.sync(S, -1); this.built = true; this.setSky(this.sky); for (const T of this.tiles) this.wallSet(T);
+  },
+  // v54 (Logan): sea routes as part of the toy board - a wooden pier on the facing coast of each of the two territories, a dashed
+  // track across the water from pier to pier (bowed round any land in the way), and a little sailboat bobbing halfway. The track
+  // turns gold while either end is selected. (v48 drew a 2D dashed line from tile centre to tile centre with an anchor icon.)
+  seaRoutes(S) {
+    this.routes = []; const W2 = CAMP.W / 2, H2 = CAMP.H / 2, G = this.geo, wood = this.mat(0x8a6440), post = this.mat(0x5b4028);
+    const inP = (x, y, P) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
+    const edgePts = P => { const out = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; for (let k = 0; k < 6; k++) out.push([a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6]); } return out; };
+    const grow = (t, k) => t.poly.map(p => [t.x + (p[0] - t.x) * k, t.y + (p[1] - t.y) * k]);
+    for (const pr of S.sea || []) {
+      const A = S.terr[pr[0]], B = S.terr[pr[1]]; if (!A || !B) continue; let best = null;
+      for (const p of edgePts(A.poly)) for (const q of edgePts(B.poly)) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!best || d < best.d) best = { d: d, p: p, q: q }; }
+      // pier tips: a little way out from each coast, away from the tile's centre
+      const out = (t, p, k) => { const dx = p[0] - t.x, dy = p[1] - t.y, L = Math.hypot(dx, dy) || 1; return [p[0] + dx / L * k, p[1] + dy / L * k]; };
+      const a0 = out(A, best.p, 0.6), b0 = out(B, best.q, 0.6), a1 = out(A, best.p, 2.8), b1 = out(B, best.q, 2.8);
+      // the track: a quadratic curve between the pier tips, bowed sideways until it clears every tile (with its shallows)
+      const polys = S.terr.map(t => grow(t, 1.1)), mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2, ux = -(b1[1] - a1[1]), uy = b1[0] - a1[0], uL = Math.hypot(ux, uy) || 1;
+      const away = ((mx - W2) * ux + (my - H2) * uy) >= 0 ? 1 : -1, at = (cp, k) => { const q = k; return [(1 - q) * (1 - q) * a1[0] + 2 * q * (1 - q) * cp[0] + q * q * b1[0], (1 - q) * (1 - q) * a1[1] + 2 * q * (1 - q) * cp[1] + q * q * b1[1]]; };
+      let cp = [mx, my];
+      search: for (let s = 0; s <= 60; s += 3) for (const sg of [away, -away]) { const c = [mx + ux / uL * s * sg, my + uy / uL * s * sg]; let hit = false;
+        for (let k = 1; k < 30 && !hit; k++) { const p = at(c, k / 30); hit = polys.some(P => inP(p[0], p[1], P)); } if (!hit) { cp = c; break search; } if (!s) break; }
+      const g = new THREE.Group(), dashM = new THREE.MeshBasicMaterial({ color: 0xfff3cf }), edgeM = this.seaEdgeM = this.seaEdgeM || new THREE.MeshBasicMaterial({ color: 0x0b2233 }); this.scene.add(g);
+      // dashes every 2.4 units along the curve, flat on the water
+      const pts = []; for (let k = 0; k <= 120; k++) pts.push(at(cp, k / 120)); let acc = 0, next = 0.6;
+      for (let k = 1; k < pts.length; k++) { const p = pts[k - 1], q = pts[k], L = Math.hypot(q[0] - p[0], q[1] - p[1]); while (acc + L >= next) { const f = (next - acc) / L, x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f;
+          const ry = -Math.atan2(q[1] - p[1], q[0] - p[0]), e = new THREE.Mesh(G.box, edgeM); e.scale.set(2.3, 0.1, 1.15); e.position.set(x - W2, 0.16, y - H2); e.rotation.y = ry; g.add(e);
+          const m = new THREE.Mesh(G.box, dashM); m.scale.set(1.9, 0.12, 0.72); m.position.set(x - W2, 0.24, y - H2); m.rotation.y = ry; g.add(m); next += 3.2; } acc += L; }
+      // piers: planks from the coast out over the water, on two posts
+      for (const [c0, c1] of [[a0, a1], [b0, b1]]) { const L = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) + 1.2, ang = -Math.atan2(c1[1] - c0[1], c1[0] - c0[0]), cx = (c0[0] + c1[0]) / 2, cy = (c0[1] + c1[1]) / 2;
+        const pl = new THREE.Mesh(G.box, wood); pl.scale.set(L, 0.34, 2.2); pl.position.set(cx - W2, 0.95, cy - H2); pl.rotation.y = ang; pl.castShadow = true; pl.receiveShadow = true; g.add(pl);
+        for (const f of [0.15, 0.85]) { const x = c0[0] + (c1[0] - c0[0]) * f, y = c0[1] + (c1[1] - c0[1]) * f; for (const sd of [-0.9, 0.9]) { const px = x + Math.sin(-ang) * 0 + Math.cos(ang + Math.PI / 2) * sd, py = y - Math.sin(ang + Math.PI / 2) * sd; const m = new THREE.Mesh(G.cyl, post); m.scale.set(0.16, 1.2, 0.16); m.position.set(px - W2, 0.5, py - H2); g.add(m); } } }
+      // the boat, halfway along, pointing along the track
+      const mid = at(cp, 0.5), m2 = at(cp, 0.52), boat = this.boat(); boat.position.set(mid[0] - W2, 0.25, mid[1] - H2); boat.rotation.y = -Math.atan2(m2[1] - mid[1], m2[0] - mid[0]); g.add(boat);
+      this.routes.push({ a: A.id, b: B.id, g: g, dashM: dashM, boat: boat, ry: boat.rotation.y, ph: A.id * 1.7 });
+    }
+  },
+  boat() {
+    const g = new THREE.Group(), G = this.geo, hull = this.mat(0xe9e1cf), trim = this.mat(0x9b3b2e), add = (geo, m, sx, sy, sz, x, y, z) => { const q = new THREE.Mesh(geo, m); q.scale.set(sx, sy, sz); q.position.set(x, y, z); q.castShadow = true; g.add(q); return q; };
+    add(G.box, hull, 2.6, 0.7, 1.2, 0, 0.35, 0); add(G.box, trim, 2.62, 0.16, 1.22, 0, 0.62, 0);
+    const bow = add(G.cone, hull, 0.6, 1.1, 0.6, 1.75, 0.35, 0); bow.rotation.z = -Math.PI / 2; bow.scale.set(0.62, 1.0, 0.62);
+    add(G.cyl, this.mat(0x6b4a2a), 0.08, 3.0, 0.08, 0.1, 2.0, 0);
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(1.7, 0); sh.lineTo(0, 2.4); sh.closePath();
+    const sail = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide })); sail.position.set(0.18, 0.95, 0); sail.castShadow = true; g.add(sail);
+    g.scale.setScalar(1.9); return g;
   },
   wallSet(T) { const h = T.wallH, on = h > 0.03; T.wall.visible = on; T.tow.visible = on && T.wallTo > 1.2; T.wall.scale.y = Math.max(0.01, h); T.tow.scale.y = Math.max(0.01, h + 0.75); },
   // v37 day and night: v = 1 is full day, 0 is night (moonlight). Only the lights, sky and sea change - the tiles keep their colours
@@ -3490,6 +3618,7 @@ const CampScene = {
       for (const g of S.regions) { const set = g.terr.map(id => S.terr[id]); for (const id of g.terr) { const m = this.ribbon(this.tiles[id], set, 0.2, 0.75, mat); this.tiles[id].G.add(m); this.regRib.push(m); } } }
     if (this.regRib) for (const m of this.regRib) m.visible = !!regD;
     this.setSel(sel < 0 ? [] : selReg != null ? this.tiles.filter(T => T.t.reg === selReg).map(T => T.t.id) : [sel]);
+    for (const R of this.routes || []) { const on = sel === R.a || sel === R.b; R.dashM.color.set(on ? 0xffd23f : 0xfff3cf); }
     // supply roads: a tree of links from every capital through its team's connected land
     for (const m of this.roadM || []) m.parent.remove(m); this.roadM = []; const mat = this.mat(0xefe4bd);
     for (const f of S.factions) { const cap = S.terr.find(t => t.cap === f.id); if (!cap || own(cap) !== f.id) continue; const seen = new Set([cap.id]), q = [cap.id];
@@ -3551,6 +3680,7 @@ const CampScene = {
     this.dirty = true;
   },
   pop(id) { const T = this.tiles[id]; if (T) { T.bump = 0.45; this.dirty = true; } },
+  flash(id) { const T = this.tiles[id]; if (T) { T.flash = 0.7; this.dirty = true; } },   // v54: a gold glow that fades (the victory wave)
   // place the camera so the board fills the free rectangle (CSS px) between the top and bottom panels
   fit(rect) {
     const cam = this.cam, W = window.innerWidth, H = window.innerHeight, p = 52 * DEG, v = new THREE.Vector3(), key = [W, H, rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',');
@@ -3575,11 +3705,13 @@ const CampScene = {
   frame(gl, dt) {
     if (!this.scene) return false; let mv = false; const dtt = Math.min(dt || 0.016, 0.05);
     for (const T of this.tiles) if (T.wallH !== T.wallTo || T.wallV) { T.wallV += ((T.wallTo - T.wallH) * 170 - T.wallV * 11) * dtt; T.wallH += T.wallV * dtt; if (Math.abs(T.wallTo - T.wallH) < 0.004 && Math.abs(T.wallV) < 0.02) { T.wallH = T.wallTo; T.wallV = 0; } this.wallSet(T); mv = true; }
+    for (const T of this.tiles) if (T.flash > 0) { T.flash -= dtt; const k = Math.max(0, T.flash / 0.7); T.top.emissive.setRGB(0.62 * k, 0.46 * k, 0.06 * k); mv = true; }
     for (const T of this.tiles) { let ex = 0; if (T.bump > 0) { T.bump -= dt || 0.016; ex = T.bump > 0 ? Math.sin(Math.PI * (1 - T.bump / 0.45)) * 2.6 : 0; mv = true; }
       T.base = T.base == null ? 0.6 : T.base; const y = 0.6 + T.lift, d = y - T.base; if (Math.abs(d) > 0.01) { T.base += d * Math.min(1, (dt || 0.016) * 14); mv = true; } else T.base = y; T.G.position.y = T.base + ex; }
     // v45 ambient motion: attack arrows bob, crowns turn, the selection border marches and pulses - redrawn ~30 times a second
     const now = performance.now() / 1000; let amb = false;
     for (const T of this.tiles) { if (T.arrow.visible) { T.arrow.position.y = (T.crown && T.crown.visible ? 11.2 : 4.2) + Math.abs(Math.sin(now * 3.2 + T.t.id * 0.9)) * 1.6; amb = true; } if (T.crown && T.crown.visible) { T.crown.rotation.y = now * 0.8; T.crown.position.y = 8.4 + Math.sin(now * 1.7 + T.t.id) * 0.22; const hl = T.crown.userData.halo; if (hl) hl.scale.setScalar(2.0 + Math.sin(now * 2.6) * 0.15); amb = true; } }
+    for (const R of this.routes || []) { R.boat.position.y = 0.25 + Math.sin(now * 1.6 + R.ph) * 0.12; R.boat.rotation.x = Math.sin(now * 1.3 + R.ph) * 0.06; R.boat.rotation.y = R.ry + Math.sin(now * 0.7 + R.ph) * 0.05; amb = true; }
     if (this.selRib && this.selRib.length) { this.selTex.offset.x = -(now * 0.9 % 1); this.selM.opacity = 0.72 + 0.28 * Math.sin(now * 5.5); amb = true; }
     this.ambT = (this.ambT || 0) + (dt || 0.016); if (amb && this.ambT >= (localStorage.getItem('tk_saver') === '1' ? 1 / 15 : 1 / 30)) { this.ambT = 0; mv = true; }
     if (!mv && !this.dirty) return false; this.dirty = false; gl.render(this.scene, this.cam); return true;
@@ -3696,7 +3828,7 @@ const App = {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.game && !this.game.over) this.setPaused(true); });
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('touchmove', e => { if (e.target.closest && !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
-    window.TK = { TANKS: TANKS, TANK_KEYS: TANK_KEYS };   // test/debug access
+    window.TK = { TANKS: TANKS, TANK_KEYS: TANK_KEYS, SIMF: TKF_SIM };   // test/debug access (SIMF: sim test switches)
     window.CampUI = CampUI; window.Campaign = Campaign; window.CAMP = CAMP; window.CampScene = CampScene;
     this.buildMenu();
     const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tankKey(tank || 'e8')); else this.show('menu');
@@ -3821,17 +3953,18 @@ const App = {
   },
   setPaused(p) { if (!this.game || this.game.over) return; this.paused = p; this.inp.reset(); this.show(p ? 'pause' : 'none'); if (!p && this.pre && this.pre.phase === 'pick') document.getElementById('pick').classList.remove('hidden'); },
   showEnd() {
-    this.endShown = true; const g = this.game, me = g.player, s = me.stats;
+    this.endShown = true; const g = this.game;
     const title = { win: 'VICTORY', loss: 'DEFEAT', draw: 'DRAW' }[g.result];
-    const el = document.getElementById('endbody');
+    const el = document.getElementById('endbody'), C = g.colors || { a: '#3f8fe0', b: '#d9483e' };
+    // v54 (Logan): a scoreboard instead of your own stats - every tank on both teams, the damage it did, survived or destroyed
+    const team = (tm, label) => { const col = tm === 0 ? C.a : C.b, L = g.tanks.filter(t => t.team === tm).sort((a, b) => b.stats.dmg - a.stats.dmg), tot = L.reduce((s, t) => s + t.stats.dmg, 0);
+      return '<div class="sb"><div class="sb-h" style="border-color:' + col + '"><b style="color:' + col + '">' + label + '</b><span>' + L.filter(t => t.alive).length + ' of ' + L.length + ' left \u00b7 ' + tot + ' damage</span></div>' +
+        L.map(t => { let img = ''; try { img = Preview.tankImg(t.d.key, col, 96, 54); } catch (e) { }
+          return '<div class="sb-r' + (t.alive ? '' : ' dead') + (t === g.player ? ' me' : '') + '">' + (img ? '<img alt="" src="' + img + '">' : '<span class="sb-i"></span>') + '<div class="sb-n">' + t.d.name + (t === g.player ? ' <i>YOU</i>' : '') +
+            '<small>' + (t.alive ? 'Survived' : 'Destroyed') + (t.stats.kills ? ' \u00b7 ' + t.stats.kills + ' kill' + (t.stats.kills > 1 ? 's' : '') : '') + '</small></div><div class="sb-d">' + t.stats.dmg + '<small>damage</small></div></div>'; }).join('') + '</div>'; };
     el.innerHTML = '<div class="res ' + g.result + '">' + title + '</div>' + (this.battle && this.battle.endNote ? '<div class="sub" style="font-size:14px">' + this.battle.endNote(g) + '</div>' : '') +
-      '<div class="row"><b>Damage dealt</b> ' + s.dmg + '</div><div class="row"><b>Kills</b> ' + s.kills + '</div>' +
-      '<div class="row"><b>Shots / hits</b> ' + s.shots + ' / ' + s.hits + '</div>' +
-      '<div class="row"><b>Pens / no-pens / ricochets</b> ' + s.pens + ' / ' + s.nopens + ' / ' + s.rics + '</div>' +
-      '<div class="row"><b>Damage taken / blocked</b> ' + s.taken + ' / ' + s.blocked + '</div>' +
-      '<div class="row"><b>Enemies spotted</b> ' + s.spots + '</div>' +
-      '<div class="row"><b>Tanks left</b> ' + g.alive(g.playerTeam) + ' v ' + g.alive(1 - g.playerTeam) + '</div>' +
-      '<div class="row"><b>Battle time</b> ' + Math.floor(g.endTime / 60) + ':' + String(Math.floor(g.endTime % 60)).padStart(2, '0') + '</div>';
+      team(g.playerTeam, 'Your team') + team(1 - g.playerTeam, 'Enemy team') +
+      '<div class="sub">Battle time ' + Math.floor(g.endTime / 60) + ':' + String(Math.floor(g.endTime % 60)).padStart(2, '0') + '</div>';
     this.show('end');
   },
   // spectating after death: next living ally after cur (wraps); null when nobody is left

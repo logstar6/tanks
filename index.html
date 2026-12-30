@@ -21,6 +21,9 @@ h1{margin:4px 0 2px;font-size:26px;letter-spacing:1px}
 .row{font-size:12.5px;line-height:1.55}.row b{color:#d8e6c0}.row i{color:#9aa58b;font-style:normal}
 .note{font-size:12px;color:#c9d3b6;margin-top:4px}
 .btn{display:inline-block;background:#56653f;border:0;color:#fff;font:700 14px system-ui;padding:11px 14px;border-radius:10px;margin:4px 6px 4px 0}
+.sb{margin:12px 0 4px;text-align:left}.sb-h{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid;padding:0 2px 4px;margin-bottom:4px}.sb-h b{font-size:15px;font-weight:900;text-transform:uppercase;letter-spacing:.5px}.sb-h span{font-size:12px;color:#b9c4ad}
+.sb-r{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:9px}.sb-r.me{background:rgba(255,210,63,.12)}.sb-r img{width:64px;height:36px;object-fit:contain;flex:none}.sb-i{width:64px;flex:none}.sb-n{flex:1;font-weight:800;font-size:14px;line-height:1.15}.sb-n i{font-style:normal;font-size:10px;font-weight:900;color:#1a1a0e;background:#ffd23f;border-radius:4px;padding:1px 4px;vertical-align:2px}.sb-n small{display:block;font-weight:600;font-size:11px;color:#8fe39a}
+.sb-d{text-align:right;font-weight:900;font-size:17px;min-width:58px}.sb-d small{display:block;font-weight:600;font-size:10px;color:#9aa58b}.sb-r.dead{opacity:.5}.sb-r.dead img{filter:grayscale(1)}.sb-r.dead .sb-n small{color:#ff8a7a}
 .res{font-size:34px;font-weight:900;margin:30px 0 12px}.res.win{color:#7dff8a}.res.loss{color:#ff7a6a}.res.draw{color:#ffd23f}
 #err{display:none;position:fixed;left:6px;right:6px;bottom:6px;z-index:9;background:#600;color:#fff;font:11px ui-monospace,monospace;padding:8px;border-radius:6px;white-space:pre-wrap;max-height:40vh;overflow:auto}
 #ver{color:#8a947c;font-size:11px;margin-top:10px}
@@ -109,6 +112,8 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .sd .dt{font:600 11px system-ui;color:#a9c0cf;margin-left:13px;white-space:nowrap}.sd.now{border-color:#ffd23f;box-shadow:0 0 0 2px rgba(255,210,63,.3)}.sd.out{opacity:.4}.sd.out .nm{text-decoration:line-through}
 .sd .tag{position:absolute;right:5px;top:-7px;background:#ffd23f;color:#1b2430;font:900 8.5px system-ui;letter-spacing:.6px;border-radius:5px;padding:1px 4px}.sd .tag.nx{background:#cfe1ec}
 #c-banner{position:absolute;left:0;right:0;top:38%;text-align:center;font:900 34px system-ui;letter-spacing:4px;color:#fff6d8;text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;animation:cban 1.9s ease forwards}
+#c-vic{position:absolute;left:0;right:0;top:30%;text-align:center;pointer-events:none;z-index:2;animation:cvic .9s cubic-bezier(.2,1.4,.4,1) forwards}#c-vic b{display:block;font:900 38px/1.05 system-ui;letter-spacing:3px;color:#ffd23f;text-shadow:0 0 18px rgba(255,190,40,.75),0 4px 14px rgba(0,0,0,.8);animation:cvicg 1.6s ease-in-out .9s infinite alternate}#c-vic span{display:block;margin-top:8px;font:800 15px system-ui;color:#fff6d8;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+@keyframes cvic{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:scale(1)}}@keyframes cvicg{0%{text-shadow:0 0 12px rgba(255,190,40,.55),0 4px 14px rgba(0,0,0,.8)}100%{text-shadow:0 0 30px rgba(255,210,80,1),0 4px 14px rgba(0,0,0,.8)}}
 #c-banner.night{color:#cfe0ff}@keyframes cban{0%{opacity:0;transform:scale(.85)}20%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0}}
 #c-reset{position:absolute;right:4px;bottom:6px;width:42px;height:42px;border-radius:50%;border:1.5px solid #2c4a60;background:rgba(10,20,30,.9);color:#eaf3f8;font:900 20px system-ui;pointer-events:auto;z-index:2}
 .dice-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #1f3546}.dice-row .pl{width:26px;font:900 14px system-ui;color:#ffd23f}.dice-row .nm{flex:1;font:800 15px system-ui;display:flex;align-items:center;gap:6px}
@@ -136,6 +141,9 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 .fs-slot i{position:absolute;left:3px;top:2px;font:900 8px system-ui;font-style:normal;letter-spacing:.4px;color:#1b2430;background:#cfe1ec;border-radius:4px;padding:0 3px}.fs-slot i.fs-t2{background:#ffd23f}.fs-slot i.fs-t0{background:#9fdc8a}
 .fs-slot.drop img{animation:fsdrop .2s cubic-bezier(.3,1.5,.6,1)}@keyframes fsdrop{0%{transform:translateY(-26px) scale(.8);opacity:0}100%{transform:none;opacity:1}}
 .fs-price{font:700 12px system-ui;color:#cfe1ec;margin:8px 2px 0;text-align:center}.sl.noticks .sl-ticks{display:none}#fs-sl{margin:8px 2px 4px}
+.sh{transition:transform .26s cubic-bezier(.2,.8,.3,1)}.sh-grab{touch-action:none;text-align:center;margin:-8px 0 4px;padding:2px 0 4px;cursor:grab}.sh-grab i{display:block;width:44px;height:5px;border-radius:3px;background:#5d7488;margin:0 auto 3px}.sh-grab span{font:700 10.5px system-ui;color:#8fa6b8;letter-spacing:.3px}.sh-grab .o{display:none}.sh-t{touch-action:none}
+#c-sheet.mini{background:transparent;pointer-events:none}#c-sheet.mini .sh{pointer-events:auto;transform:translateY(calc(100% - 74px));overflow:hidden}#c-sheet.mini .sh-grab .o{display:inline}#c-sheet.mini .sh-grab .c{display:none}
+.sh-pics{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 6px}.sh-pics img{width:62px;height:35px;object-fit:contain}
 #c-sheet{touch-action:pan-y}.sh{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;max-height:calc(100% - 6px);padding-bottom:0!important}
 .sh .rowb{position:sticky;bottom:0;z-index:2;background:#0e1c28;margin:8px -14px 0;padding:8px 14px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -8px 12px -8px rgba(0,0,0,.6)}
 #dice-tray{position:relative;height:168px;margin:6px 0 4px;border-radius:14px;background:radial-gradient(circle at 50% 40%,#2f6b43,#1d4a2d);box-shadow:inset 0 0 0 4px #5a3b22,inset 0 6px 18px rgba(0,0,0,.45);overflow:hidden;touch-action:none}
@@ -174,11 +182,11 @@ h2{margin:0;font-size:22px;letter-spacing:.5px}
 <div class="wz hidden" id="cn-p3"><div class="sec">Difficulty</div><div id="cn-diff"></div><div class="sub" id="cn-diffnote"></div><div class="sub hidden" id="cn-warn" style="color:#ffb066">Starting a new campaign replaces the one in progress.</div></div>
 <div class="stick"><button class="big go" id="cn-start">NEXT</button></div></div>
 <div id="camp" class="ov hidden"><canvas id="c-map"></canvas><div class="c-top"><button class="back" id="c-menu">&#9776;</button><div id="c-day"></div><div id="c-cash"></div><button class="back" id="c-help">?</button></div>
-<div id="c-obj"></div><div class="c-mapwrap" id="c-wrap"><div id="c-toast" class="hidden"></div><div id="c-side"></div><div id="c-banner" class="hidden"></div><button id="c-reset" class="hidden" aria-label="Show the whole map">&#x2922;</button></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
+<div id="c-obj"></div><div class="c-mapwrap" id="c-wrap"><div id="c-toast" class="hidden"></div><div id="c-side"></div><div id="c-banner" class="hidden"></div><div id="c-vic" class="hidden"><b>THE MAP IS YOURS</b><span>Every rival has surrendered</span></div><button id="c-reset" class="hidden" aria-label="Show the whole map">&#x2922;</button></div><div id="c-panel"></div><div id="c-sheet" class="hidden"></div></div>
 <div id="campend" class="ov scroll home hidden"><div id="ce-body"></div><div style="margin-top:16px"><button class="big" id="ce-menu">MAIN MENU</button></div></div>
 <div id="pause" class="ov hidden"><h2 style="margin-top:30px">Paused</h2><button class="big" id="resume">RESUME</button><button class="btn wide" id="p-dmode"></button><button class="btn wide" id="restart">Restart battle</button><button class="btn wide" id="quit">Quit to menu</button></div>
 <div id="end" class="ov scroll hidden"><div id="endbody"></div><div style="margin-top:16px"><button class="big go" id="again">PLAY AGAIN</button><button class="btn wide" id="change">Main menu</button></div></div>
 <div id="pick" class="hidden"><div id="pick-info"></div><div class="pk-row"><button id="pick-prev">&#9664;</button><button id="pick-go">GO</button><button id="pick-next">&#9654;</button></div></div>
 <div id="err"></div><div id="st" style="position:fixed;left:0;bottom:0;z-index:9;font-size:10px;color:#fff"></div>
-<script type="module" src="game.js?v=v53"></script>
+<script type="module" src="game.js?v=v54"></script>
 </body></html>
