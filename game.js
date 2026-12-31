@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v54';
+const VERSION = 'v55';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2402,6 +2402,18 @@ const CAMP = {
   // v54: supplies a factory takes off one tank in each battle. test/rules.mjs (Total War, 1,000 campaigns): the old 'most expensive
   // tank free' saved its owner 4.2-5.2 supplies per factory per turn (4-5 depots); this saves 1.0-1.5 (about one depot)
   factoryOff: 1,
+  // v55 (Logan: 'why surrender at 40%?'): how rivals decide to defend (botDefence). test/rules.mjs, War chest, every seat the rival AI
+  // (1,000-1,500 campaigns per cell, Blitz / Offensive / Total War):
+  //   old     gives up 68/63/59% of the attacks it could fight at 40%+ with all it holds; hopeless defenses 5/6/5%; 13/14/15 days
+  //   all     fights any fair fight with everything: gives up none, but attackers then bring overwhelming forces - hopeless
+  //           18-25%, and 18-27% for the auto-player standing in for you. Beats the old rule head to head (62-71% of wins on 50% of seats)
+  //   allx    defends like 'all' while attackers still size their forces for the old defense: gives up none of them (3-4% of all
+  //           attacks), hopeless 10/11/11%, 10/12/12 days (auto-player 8/8/7 vs 12/12/11), 2x the battles; wins 61-70% head to head
+  //   fair / fair50 (spend what it can spare beyond the capital reserve when 40%+ is in reach): still gives up 27-38%, 16-18 days
+  // Under Attack fee / Survivors (no fee to the defender) allx costs the defender more: with the auto-player for you on the old rule,
+  // hopeless defenses for it rose 19/15/11 -> 25/22/17% (fee) and 25/23/19 -> 36/29/28% (survivors) while give-ups fell from 67-81%
+  // to 28-55% of attacks. War chest: 8-10% either way. est (v55) = battles to win with every attack now fought
+  defMode: 'allx',
   cost: { 6: 2, 7: 3 },      // supplies per tank. Fitted: a tier 7 is worth 1.44 tier 6 tanks in battle (test/teamsim, 1,960 bot battles)
   fortCost: 4, maxFort: 3, maxTanks: 6, defTanks: 4, startCash: 3, cap: 30, W: 100, H: 170,   // attackers bring up to 6 tanks, defenders can rush 4 to the front (+ fort tanks); cap = most supplies a country can store
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
@@ -2440,11 +2452,11 @@ const CAMP = {
   // attacker on its own turn, and without attack refunds it is broke when the counterattack comes. A free guard tank on every
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
   rulesets: {
-    warchest: { name: 'War chest', tag: 'Fewest give-ups', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '4-12', offensive: '5-15', total: '7-19' },
+    warchest: { name: 'War chest', tag: 'Fewest give-ups', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '7-22', offensive: '9-28', total: '10-30' },
       lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    fee: { name: 'Attack fee', tag: 'Fee is spent', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '3-8', offensive: '4-11', total: '4-13' },
+    fee: { name: 'Attack fee', tag: 'Fee is spent', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '6-18', offensive: '7-20', total: '8-21' },
       lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 1, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '2-6', offensive: '3-9', total: '4-11' },
+    survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 1, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '5-15', offensive: '6-16', total: '7-18' },
       lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Tanks that survive a battle pay back what they cost.'] },
   },
   ruleOld: 'survivors', ruleDefault: 'warchest',
@@ -2730,14 +2742,25 @@ const Campaign = {
   nationOf(S, t) { return t.owner >= 0 ? S.factions[t.owner].nation : t.gar.nation; },
   // ---------- bot decisions ----------
   // what a faction buys to defend t against force A (it sees the attacker's lineup). exact = the planner's noise-free estimate
+  // v55 (Logan: 'why surrender at 40%?'): the share of its stores it will spend on a non-capital and the supplies it keeps back for
+  // its capital now limit what a defense is EXPECTED to cost once its survivors come home (netCost), not its price. With the old
+  // price limits, rivals gave up 59-68% of the attacks they could have fought at 40%+ with what they held (test/rules.mjs, War
+  // chest): 76-87% of those because of the share, 51-71% because of the capital reserve. ab.oldDef / f.oldDef = the old rule
   botDefence(S, d, t, A, exact) {
-    const cap = t.cap === d.id, slots = CAMP.defTanks, lose = this.income(S, d.id) - this.income(S, d.id, { [t.id]: -9 });   // supplies a day gone if it falls, cut-off land included
-    const budget = cap ? d.cash : Math.max(0, Math.min(Math.floor(d.cash * clamp(0.45 + 0.1 * lose + (t.special === 'fort' || t.special === 'factory' ? 0.15 : 0), 0.5, 0.9)), d.cash - (exact ? 0 : this.capNeed(S, d, A.by))));
+    const cap = t.cap === d.id, slots = CAMP.defTanks, lose = this.income(S, d.id) - this.income(S, d.id, { [t.id]: -9 }), mode0 = CAMP.ab.oldDef || d.oldDef ? 'old' : d.defMode || CAMP.ab.defMode || CAMP.defMode, mode = mode0 === 'allx' ? (exact ? 'old' : 'all') : mode0;   // allx: defends like 'all', attackers still plan for the old defense   // supplies a day gone if it falls, cut-off land included
+    const share = clamp(0.45 + 0.1 * lose + (t.special === 'fort' || t.special === 'factory' ? 0.15 : 0), 0.5, 0.9), resv = exact ? 0 : this.capNeed(S, d, A.by, mode === 'fair50' ? 0.5 : 0.75);
+    let budget = cap ? d.cash : mode === 'net' ? d.cash : Math.max(0, Math.min(Math.floor(d.cash * share), d.cash - resv));
+    // v55 variants under test: 'fair' / 'fair50' = if 40%+ odds are affordable with what it can spare beyond its capital reserve, it
+    // spends up to that; 'all' = it fights any fair fight with everything it holds
+    if (!cap && (mode === 'fair' || mode === 'fair50' || mode === 'all')) { const lim = mode === 'all' ? d.cash : Math.max(0, d.cash - resv), sx = this.strength(A, 0); let pt = 0;
+      for (const o of this.options(S, d.id, slots, lim)) pt = Math.max(pt, this.win(this.strength(o, this.dw(S, t)), sx)); if (pt >= 0.4) budget = Math.max(budget, lim); }
     // a capital is defended in earnest; elsewhere the defender misjudges the attacker a little. v37: the odds it aims for rise with
     // what it stands to lose (cut-off land, a fortress or factory): about 55-75% for a dead end, up to 90% for a corridor
     const stake = lose + (t.special === 'fort' || t.special === 'factory' ? 1.5 : 0), sa = this.strength(A, 0) * (exact || cap ? 1 : 0.88 + 0.24 * this.rnd(S));
     const goal = cap ? 0.9 : CAMP.ab.oldGoal ? (exact ? 0.7 : 0.6 + 0.25 * this.rnd(S)) : clamp((exact ? 0.6 : 0.5 + 0.2 * this.rnd(S)) + 0.06 * stake, 0.5, 0.9); let best = null, top = null;
-    for (const o of this.options(S, d.id, slots, budget)) { o.s = this.strength(o, this.dw(S, t)); if (!best && this.win(o.s, sa) >= goal) best = o; if (!top || o.s > top.s) top = o; }
+    for (const o of this.options(S, d.id, slots, budget)) { o.s = this.strength(o, this.dw(S, t));
+      if (mode === 'net' && !cap && o.cost > 0) { const net = this.netCost(S, o, o.cost, o.cost, this.win(o.s, sa), o.s, sa, 'def'); if (net > d.cash * share || d.cash - net < resv) continue; }
+      if (!best && this.win(o.s, sa) >= goal) best = o; if (!top || o.s > top.s) top = o; }
     const pick = best || top;
     if (!best && !cap && t.fort === 0 && this.win(top.s, sa) < 0.2) return { n6: 0, n7: 0, cost: 0, concede: true };
     return { n6: pick.n6, n7: pick.n7, cost: pick.cost };
@@ -2745,13 +2768,13 @@ const Campaign = {
   // supplies a faction should hold back so its capital survives the strongest attack a bordering rival can afford with what it holds now
   // (skip = the attacker it is answering). v37 tried counting the income rivals get before f moves again: everyone hoarded, campaigns
   // took twice as many days and the auto-player won 55% of Blitz instead of ~35% - so it stays 'what they hold now'
-  capNeed(S, f, skip) {
+  capNeed(S, f, skip, hold) {
     const cap = S.terr.find(t => t.cap === f.id && t.owner === f.id); if (!cap) return 0; let need = 0;
     // a rival counts if it borders the capital, or borders one of our territories next to the capital (one capture away)
     const near = e => cap.adj.some(j => { const q = S.terr[j]; return q.owner === e.id || (q.owner === f.id && q.adj.some(k => S.terr[k].owner === e.id)); });
     for (const e of S.factions) { if (!e.alive || e.id === f.id || e.id === skip || !near(e)) continue;
       let top = 0; for (const o of this.options(S, e.id, CAMP.maxTanks, e.cash)) top = Math.max(top, this.strength(o, 0));
-      const all = this.options(S, f.id, CAMP.defTanks, 1e9); let c = all[all.length - 1].cost; for (const o of all) if (this.win(this.strength(o, this.dw(S, cap)), top) >= 0.75) { c = o.cost; break; }
+      const all = this.options(S, f.id, CAMP.defTanks, 1e9); let c = all[all.length - 1].cost; for (const o of all) if (this.win(this.strength(o, this.dw(S, cap)), top) >= (hold || 0.75)) { c = o.cost; break; }
       need = Math.max(need, c); }
     return need;
   },
