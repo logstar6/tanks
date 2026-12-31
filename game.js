@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v56';
+const VERSION = 'v57';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2415,13 +2415,21 @@ const CAMP = {
   // to 28-55% of attacks. War chest: 8-10% either way. est (v55) = battles to win with every attack now fought
   defMode: 'allx',
   cost: { 6: 2, 7: 3 },      // supplies per tank. Fitted: a tier 7 is worth 1.44 tier 6 tanks in battle (test/teamsim, 1,960 bot battles)
-  fortCost: 4, maxFort: 3, maxTanks: 6, defTanks: 4, startCash: 3, cap: 30, W: 100, H: 170,   // attackers bring up to 6 tanks, defenders can rush 4 to the front (+ fort tanks); cap = most supplies a country can store
+  fortCost: 4, maxFort: 3, maxTanks: 6, defTanks: 4, startCash: 3, cap: Infinity, capDays: 0, W: 100, H: 170,   // attackers bring up to 6 tanks, defenders can rush 4 to the front (+ fort tanks); cap = most supplies a country can store
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
   // team swept up to 12 territories in a turn); seatBonus = starting supplies per place in the turn order (moving first was worth 58%
   // vs 27-29% in Blitz; with +2 a place: 34/35/27). look = the draft look-ahead (candidates, play-outs each, weight on exposed borders)
   // v51 (Logan): a border at least minBorder long makes neighbours (was 7: a third of all visible contacts did not count). Shorter
   // contacts get a V notch of water cut into both sides (notchD deep) so tiles that are not neighbours never look as if they touch
   minBorder: 2.5, notchD: 2.2,
+  // v57 (Logan: 'pointless to own land' - with +20 a turn and a 30 cap he could not keep a reserve AND attack a rival sitting on
+  // 20) - no cap (was 30 since v33, never tested). test/rules.mjs, Attack fee, 400 campaigns a cell, Total / Offensive / Blitz:
+  //   keeping 15 in reserve and attacking with the rest won 1 / 2 / 4% with the cap (it could never afford a full attack) and
+  //   28 / 29 / 30% without; attacking with everything 22 / 27 / 31% -> 20 / 24 / 28%; keeping 40 back 18 / 18 / 19% (0% capped)
+  //   the first team to hold half the map won 77 -> 81% (all-AI Total War); half the map -> the end 4/15 -> 3/9 days (median/p90,
+  //   reserve player); rivals in all-AI Total War sat at the cap on 31% of their turns, losing 35% of their income to it
+  //   biggest nights for the rivals unchanged (territories you lose in one night p99 12 / 8 / 5); cap 45 or 60 measured the same as
+  //   none. capDays (cap = 2-3 days of income, at least 30) did not help: the reserve player still won 4-9% (early income is too small)
   brake: 1, seatBonus: 0, look: { K: 6, reps: 3, wB: 0.25 },
   // v52 (Logan): tanks that survive a battle come home - each side gets back this share of what it paid for its bought tanks
   // still alive at the end (atk = attacking, def = defending; the free light, wall tanks and factory tanks pay nothing back).
@@ -2718,7 +2726,11 @@ const Campaign = {
   // free tanks defending t: walls (1 tier 1 per level) + the guard some rules give every territory
   guard(S, t) { return t.owner >= 0 ? this.rule(S).guard | 0 : 0; },
   dw(S, t) { return t.fort + this.guard(S, t); },
-  give(S, f, n) { if (!f || !n) return 0; const c0 = f.cash; f.cash = Math.min(CAMP.cap, f.cash + n); return f.cash - c0; },
+  give(S, f, n) { if (!f || !n) return 0; const c0 = f.cash; f.cash = this.capped(S, f, f.cash + n); return f.cash - c0; },
+  // v57: the most supplies a country can store - cap, or capDays days of its income if that is more (Infinity = no limit). capped never
+  // takes away what it already holds (an income-based cap can drop below the stores when land is lost)
+  capOf(S, f) { const d = CAMP.capDays; return d ? Math.max(CAMP.cap, d * this.income(S, f.id)) : CAMP.cap; },
+  capped(S, f, v) { return Math.max(Math.min(f.cash, v), Math.min(this.capOf(S, f), v)); },
   // ---------- v52: survivors come home ----------
   survP(x, tier, z) { const m = CAMP.surv[tier]; return 1 / (1 + Math.exp(-(m.c0 + m.c1 * x + (z || 0)))); },
   gauss(S) { const u = Math.max(1e-9, this.rnd(S)), v = this.rnd(S); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); },
@@ -2726,7 +2738,7 @@ const Campaign = {
   survDraw(S, F, sw, sl) { const z = CAMP.luck * this.gauss(S), x = Math.log(sw / sl), p7 = this.survP(x, 7, z), p6 = this.survP(x, 6, z); let s7 = 0, s6 = 0; for (let i = 0; i < F.n7; i++) if (this.rnd(S) < p7) s7++; for (let i = 0; i < F.n6; i++) if (this.rnd(S) < p6) s6++; return { s7: s7, s6: s6 }; },
   // supplies back for survivors sv of force F that cost paid (tanks only, no surcharge); never more than was paid
   refundOf(S, F, paid, sv, side) { const r = this.rule(S).refund[side] || 0; if (!r || !sv || !paid) return 0; return Math.round(r * Math.min(paid, CAMP.cost[7] * Math.min(sv.s7, F.n7) + CAMP.cost[6] * Math.min(sv.s6, F.n6))); },
-  payBack(S, f, n) { if (!f || !n) return 0; const c0 = f.cash; f.cash = Math.min(CAMP.cap, f.cash + n); f.back = (f.back || 0) + f.cash - c0; return f.cash - c0; },
+  payBack(S, f, n) { if (!f || !n) return 0; const c0 = f.cash; f.cash = this.capped(S, f, f.cash + n); f.back = (f.back || 0) + f.cash - c0; return f.cash - c0; },
   all(F) { return { s7: F.n7, s6: F.n6 }; },
   // what a force is expected to cost once the survivors are home: price - P(win) x refund x expected survivors
   netCost(S, F, cost, paid, p, sMine, sTheirs, side) { const r = this.rule(S).refund[side] || 0; if (!r) return cost; const x = Math.log(sMine / sTheirs); return cost - r * p * Math.min(paid, CAMP.cost[7] * F.n7 * this.survP(x, 7) + CAMP.cost[6] * F.n6 * this.survP(x, 6)); },
@@ -2796,7 +2808,7 @@ const Campaign = {
       let val = 0.3 + gain + (f.cut == null ? 0.6 : f.cut) * loss + (t.special === 'factory' ? 1.5 : 0) + (t.special === 'fort' ? 0.8 : 0) + (isCap ? 2 + this.owned(S, D.id).length : 0);
       // v37: the more a target is worth, the surer the force it brings (a capital: 90%); it settles for its nerve threshold if it cannot afford more
       const want = isCap ? 0.9 : CAMP.ab.oldWant ? pN : Math.min(0.9, pN + 0.05 * Math.max(0, val - 2));
-      const dc = D ? D.cash : 0; if (D && this.rule(S).feeTo) D.cash = Math.min(CAMP.cap, dc + this.fee(S));   // v53: the defender will have the fee too
+      const dc = D ? D.cash : 0; if (D && this.rule(S).feeTo) D.cash = this.capped(S, D, dc + this.fee(S));   // v53: the defender will have the fee too
       for (const F of this.options(S, f.id, CAMP.maxTanks, budget, true)) { if (F.n6 + F.n7 === 0) continue; let sd;
         if (D) { const R = this.botDefence(S, D, t, F, true); sd = R.concede ? CAMP.model.base : this.strength(R, this.dw(S, t)); } else sd = this.strength(t.gar, t.fort);
         const p = this.win(this.strength(F, 0), sd); if (p >= pN) { if (!pick || p > pick.p + 1e-9) pick = { F: F, p: p, sd: sd }; if (p >= want) break; } }
@@ -2819,7 +2831,7 @@ const Campaign = {
   startPlay(S) {
     const ro = S.regions ? S.rolls.draft : this.rollOrder(S, S.factions.map(f => f.id)); S.order = ro.order; S.rolls.play = ro; if (S.regions) S.seen.play = true;   // v40: one roll in region modes
     const HL = CAMP.hall[S.mode] || CAMP.hall[S.order.length] || []; S.order.forEach((id, k) => { const cap = S.terr.find(t => t.cap === id); if (cap) { cap.hallInc = HL[k] | 0; cap.hall = 1 + cap.hallInc; } });
-    const SB = CAMP.startBonus[S.mode] || []; S.order.forEach((id, k) => { const f = S.factions[id], c0 = f.cash; f.bonus = k * CAMP.seatBonus + (SB[k] | 0); f.cash = Math.min(CAMP.cap, f.cash + f.bonus + this.income(S, id)); f.day1 = Math.max(0, f.cash - c0 - f.bonus); });   // day1: shown as day 1's collection
+    const SB = CAMP.startBonus[S.mode] || []; S.order.forEach((id, k) => { const f = S.factions[id], c0 = f.cash; f.bonus = k * CAMP.seatBonus + (SB[k] | 0); f.cash = this.capped(S, f, f.cash + f.bonus + this.income(S, id)); f.day1 = Math.max(0, f.cash - c0 - f.bonus); });   // day1: shown as day 1's collection
     S.day = 1; S.turn = 0; S.ev = []; this.beginTurn(S);
   },
   mover(S) { return S.order ? S.order[S.turn] : -1; },
@@ -2828,7 +2840,7 @@ const Campaign = {
     for (let g = 0; g < 12 && !S.factions[S.order[S.turn]].alive; g++) this.nextSeat(S);
     const f = S.factions[S.order[S.turn]]; S.atkN = 0; S.ex = []; S.fortified = false; S.tst = 0; f.paid = 0;
     const hd = CAMP.hallDays[S.mode]; if (hd && S.day > hd) for (const t of S.terr) if (t.hallInc) { t.hallInc = 0; t.hall = 1; }
-    if (S.day > 1) { const inc = this.income(S, f.id), c0 = f.cash; f.cash = Math.min(CAMP.cap, f.cash + inc); f.paid = f.cash - c0; } else if (f.day1) { f.paid = f.day1; f.day1 = 0; }
+    if (S.day > 1) { const inc = this.income(S, f.id), c0 = f.cash; f.cash = this.capped(S, f, f.cash + inc); f.paid = f.cash - c0; } else if (f.day1) { f.paid = f.day1; f.day1 = 0; }
     S.phase = f.player ? 'player' : 'enemy';
   },
   nextSeat(S) { S.turn++; if (S.turn >= S.order.length) { S.turn = 0; S.day++; } },
@@ -2935,7 +2947,7 @@ const Campaign = {
     return best ? 'Take the ' + S.factions[best.t.cap].name + ' capital and ' + S.factions[best.t.cap].name + ' surrenders' + (best.d <= 1 ? ' - it is on your border' : ' (' + (best.d - 1) + ' territor' + (best.d === 2 ? 'y' : 'ies') + ' in the way)') : '';
   },
   // strongest force a faction could put up in defence of t with everything it has (what an attacker has to plan for)
-  worstCase(S, t) { if (t.owner < 0) return { n6: t.gar.n6, n7: t.gar.n7, s: this.strength(t.gar, t.fort), exact: true }; let top = null; for (const o of this.options(S, t.owner, CAMP.defTanks, Math.min(CAMP.cap, S.factions[t.owner].cash + (this.rule(S).feeTo ? this.fee(S) : 0)))) { o.s = this.strength(o, this.dw(S, t)); if (!top || o.s > top.s) top = o; } return top; },
+  worstCase(S, t) { if (t.owner < 0) return { n6: t.gar.n6, n7: t.gar.n7, s: this.strength(t.gar, t.fort), exact: true }; let top = null; for (const o of this.options(S, t.owner, CAMP.defTanks, this.capped(S, S.factions[t.owner], S.factions[t.owner].cash + (this.rule(S).feeTo ? this.fee(S) : 0)))) { o.s = this.strength(o, this.dw(S, t)); if (!top || o.s > top.s) top = o; } return top; },
   oddsWord(p) { return p < 0.2 ? 'Long shot' : p < 0.42 ? 'Underdog' : p < 0.58 ? 'Even fight' : p < 0.8 ? 'Favored' : 'Strong favorite'; },
   // v39 (Logan): forces as counts by tier (tier 1 = WoT tier 6, tier 2 = tier 7); the free light tank is never mentioned
   countText(F, fort) { const a = F.n7 | 0, b = (F.n6 | 0) + (fort || 0), p = []; if (a) p.push(a + ' tier 2'); if (b) p.push(b + ' tier 1'); return p.length ? p.join(' + ') + ' tank' + (a + b > 1 ? 's' : '') : 'no tanks'; },
@@ -3114,7 +3126,7 @@ const CampUI = {
   coinTick() {   // a coin landed: one more supply in the panels, with a little bump
     const S = this.S, me = S.factions[0], b = document.querySelector('#c-side .sd[data-f="0"] b'), c = this.$('c-cash');
     if (b) { b.innerHTML = this.sup(this.shownCash(me)); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
-    if (c && !S.draft) c.innerHTML = this.sup(this.shownCash(me)) + '<small> / ' + CAMP.cap + ' \u00b7 +' + Campaign.income(S, 0) + ' a turn</small>';
+    if (c && !S.draft) c.innerHTML = this.sup(this.shownCash(me)) + '<small>' + this.capTxt(S, me) + ' +' + Campaign.income(S, 0) + ' a turn</small>';
     if (!this.coinHold) this.paint();
   },
   coinsDone() { for (const el of this.coinEls || []) el.remove(); this.coinEls = []; if (this.coinHold) { this.coinHold = 0; if (this.S) this.paint(); } },
@@ -3130,7 +3142,7 @@ const CampUI = {
       $('c-day').textContent = 'Draft'; $('c-cash').innerHTML = '<small>your pick </small>' + n + '<small> of ' + S.draft.per + '</small>';
       $('c-obj').innerHTML = !mine ? 'The rivals are picking...' : cap ? 'Place your capital: plain land, not next to another capital. Lose it and the campaign is over.' : 'Claim a territory. Only land that connects to your capital through your own territory pays supplies.'; }
     else { const need = Campaign.capNeed(S, me), cut = Campaign.owned(S, 0).length - Campaign.supplied(S, 0).size;
-      $('c-day').textContent = 'Day ' + S.day; $('c-cash').innerHTML = this.sup(this.shownCash(me)) + '<small> / ' + CAMP.cap + ' \u00b7 +' + Campaign.income(S, 0) + ' a turn</small>';
+      $('c-day').textContent = 'Day ' + S.day; $('c-cash').innerHTML = this.sup(this.shownCash(me)) + '<small>' + this.capTxt(S, me) + ' +' + Campaign.income(S, 0) + ' a turn</small>';
       $('c-obj').innerHTML = (S.phase === 'enemy' ? '<div>Night: the other teams are moving.</div>' : '') + (me.cash < need ? '<div class="warn">\u26A0 Your capital is exposed: keep ' + this.sup(need) + ' in reserve to hold it.</div>' : '') + (cut ? '<div class="warn">\u26A0 ' + cut + ' of your territories ' + (cut > 1 ? 'are' : 'is') + ' cut off from your capital and pay' + (cut > 1 ? '' : 's') + ' nothing.</div>' : '') + '<div>' + Campaign.objective(S) + '</div>'; }
     this.paintSide(); this.paintPanel(); this.draw();
   },
@@ -3407,7 +3419,9 @@ const CampUI = {
   },
   // v52: bought tanks (the first n7 + n6 of a side's lineup) still alive at the end of a played battle
   survOf(g, team, F) { let s7 = 0, s6 = 0; if (!g || !F) return { s7: 0, s6: 0 }; g.tanks.filter(q => q.team === team).forEach((q, j) => { if (!q.alive) return; if (j < F.n7) s7++; else if (j < F.n7 + F.n6) s6++; }); return { s7: s7, s6: s6 }; },
-  homeNote(B, g) { const me = this.S.factions[0], sv = this.survOf(g, 0, B.mine), n = Math.min(CAMP.cap - me.cash, Campaign.refundOf(this.S, B.mine, B.paidMine, sv, B.kind === 'attack' ? 'atk' : 'def')); return n > 0 ? ' ' + Campaign.homeText(sv, n) : ''; },
+  // v57: no supply cap any more - show ' / N \u00b7' only if a cap is set
+  capTxt(S, f) { const c = Campaign.capOf(S, f); return isFinite(c) ? ' / ' + c + ' \u00b7' : ''; },
+  homeNote(B, g) { const me = this.S.factions[0], sv = this.survOf(g, 0, B.mine), n = Math.min(Campaign.capOf(this.S, me) - me.cash, Campaign.refundOf(this.S, B.mine, B.paidMine, sv, B.kind === 'attack' ? 'atk' : 'def')); return n > 0 ? ' ' + Campaign.homeText(sv, n) : ''; },
   // a forfeit (battle left before the end) brings nobody of yours home; whoever is still standing on their side goes home
   battleSv(B, g) { return g ? { mine: g.over ? this.survOf(g, 0, B.mine) : { s7: 0, s6: 0 }, theirs: this.survOf(g, 1, B.theirs) } : null; },
   // v56 (Logan lost a won defense): the result is saved the moment the battle ends, before the end screen, so a reload or the
@@ -3560,7 +3574,11 @@ const CampScene = {
     const sail = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide })); sail.position.set(0.18, 0.95, 0); sail.castShadow = true; g.add(sail);
     g.scale.setScalar(1.9); return g;
   },
-  wallSet(T) { const h = T.wallH, on = h > 0.03; T.wall.visible = on; T.tow.visible = on && T.wallTo > 1.2; T.wall.scale.y = Math.max(0.01, h); T.tow.scale.y = Math.max(0.01, h + 0.75); },
+  // v57: towers (and their caps) grow with the wall; the crest (battlements) rides on top of it; the shield shows the level
+  wallSet(T) { const h = T.wallH, on = h > 0.03, lv = T.wallLv | 0, k = clamp(h / (this.wallHeight(lv) || 1), 0, 1.4), tH = h + this.towerExtra(lv) * k;
+    T.wall.visible = T.crest.visible = on; T.wall.scale.y = Math.max(0.01, h); T.crest.position.y = T.h + Math.max(0.01, h);
+    T.tow.visible = T.towTop.visible = on && lv >= 2; T.tow.scale.y = Math.max(0.01, tH); T.towTop.position.y = T.h + tH; T.roofs.visible = lv >= 3;
+    const B = T.badge; B.visible = on && lv > 0; B.position.y = T.h + Math.max(0.7, h * 0.55); if (lv > 0 && T.badgeLv !== lv) { B.material.map = this.badgeTex(lv); B.material.needsUpdate = true; T.badgeLv = lv; } },
   // v37 day and night: v = 1 is full day, 0 is night (moonlight). Only the lights, sky and sea change - the tiles keep their colours
   setSky(v) {
     this.sky = v; if (!this.scene) return; const L = (a, b) => a + (b - a) * v, C = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), v);
@@ -3604,16 +3622,50 @@ const CampScene = {
   },
   // v38 (Logan): fort levels are walls round the whole tile - low at level 1, taller with towers at 2, tallest at 3. They spring up when
   // the level rises. Built once at unit height and scaled.
+  // v57 (Logan: make the wall level easier to see): cream walls 0.55 thick, 1 / 1.75 / 2.5 tall, were a few pixels on the whole board
+  // and blended into the tan land. Now: dark stone with light battlements, almost twice as thick, and every level looks different -
+  // 1 = a low battlemented wall, 2 = taller with round towers on the corners, 3 = tallest, the towers capped with roofs in the owner's
+  // color - plus a shield on the front wall with 1-3 bars for the level. Instanced meshes: 6 draw calls per walled tile, none otherwise.
   walls(T) {
-    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, g = new THREE.Group(), tw = new THREE.Group(), inset = 1.55, stone = this.mat(0xcfc6ad), cap = this.mat(0x9d9582);
-    if (!this.wallG) { this.wallG = new THREE.BoxGeometry(1, 1, 1); this.wallG.translate(0, 0.5, 0); this.towG = new THREE.CylinderGeometry(0.62, 0.7, 1, 8); this.towG.translate(0, 0.5, 0); }
+    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, inset = 1.75, th = 1.0, light = this.mat(0xebe2c8);
+    if (!this.wallG) { const b = new THREE.BoxGeometry(1, 1, 1); b.translate(0, 0.5, 0); this.wallG = b; const c = new THREE.CylinderGeometry(1, 1.08, 1, 10); c.translate(0, 0.5, 0); this.towG = c; const r = new THREE.ConeGeometry(1, 1, 10); r.translate(0, 0.5, 0); this.roofG = r; }
     const pts = t.poly.map(p => { const dx = t.x - p[0], dy = t.y - p[1], d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * inset, p[1] + dy / d * inset]; });
-    for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.4) continue;
-      const m = new THREE.Mesh(this.wallG, stone); m.position.set((a[0] + b[0]) / 2 - W2, 0, (a[1] + b[1]) / 2 - H2); m.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); m.scale.set(L + 0.5, 1, 0.55); m.castShadow = true; m.receiveShadow = true; g.add(m);
-      const tm = new THREE.Mesh(this.towG, cap); tm.position.set(a[0] - W2, 0, a[1] - H2); tm.castShadow = true; tw.add(tm); }
-    g.position.y = T.h; tw.position.y = T.h; g.visible = tw.visible = false; T.G.add(g); T.G.add(tw); T.wall = g; T.tow = tw; T.wallH = 0; T.wallV = 0; T.wallTo = 0;
+    const segs = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L >= 0.4) segs.push({ a: a, b: b, L: L, ry: -Math.atan2(b[1] - a[1], b[0] - a[0]) }); }
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+    const inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); list.forEach((e, i) => { Q.setFromAxisAngle(UP, e.ry || 0); P3.set(e.x, e.y || 0, e.z); S3.set(e.sx, e.sy, e.sz); M4.compose(P3, Q, S3); m.setMatrixAt(i, M4); }); m.count = list.length; m.castShadow = true; m.receiveShadow = true; return m; };
+    const wl = [], cl = [], ml = [];
+    for (const s of segs) { const mx = (s.a[0] + s.b[0]) / 2 - W2, mz = (s.a[1] + s.b[1]) / 2 - H2; wl.push({ x: mx, z: mz, ry: s.ry, sx: s.L + th * 0.5, sy: 1, sz: th }); cl.push({ x: mx, z: mz, ry: s.ry, sx: s.L + th * 0.62, sy: 0.2, sz: th + 0.2 });
+      const n = Math.max(1, Math.round(s.L / 1.3)); for (let k = 0; k < n; k++) { const f = (k + 0.5) / n; ml.push({ x: s.a[0] + (s.b[0] - s.a[0]) * f - W2, y: 0.2, z: s.a[1] + (s.b[1] - s.a[1]) * f - H2, ry: s.ry, sx: Math.min(0.68, s.L / n * 0.55), sy: 0.55, sz: th + 0.12 }); } }
+    // towers on the sharpest corners (at least 7 apart); evenly spaced round the wall if the tile has fewer than 3 such corners
+    const turn = i => { const p = pts[(i + pts.length - 1) % pts.length], c = pts[i], n = pts[(i + 1) % pts.length]; let d = Math.abs(Math.atan2(n[1] - c[1], n[0] - c[0]) - Math.atan2(c[1] - p[1], c[0] - p[0])); if (d > Math.PI) d = 2 * Math.PI - d; return d; };
+    let tp = []; for (const c of pts.map((p, i) => ({ p: p, a: turn(i) })).filter(c => c.a > 0.45).sort((x, y) => y.a - x.a)) if (tp.length < 7 && tp.every(q => Math.hypot(q[0] - c.p[0], q[1] - c.p[1]) >= 7)) tp.push(c.p);
+    if (tp.length < 3) { const per = segs.reduce((a, s) => a + s.L, 0), K = clamp(Math.round(per / 12), 4, 7); tp = []; for (let k = 0; k < K; k++) { let d = per * k / K; for (const s of segs) { if (d <= s.L) { tp.push([s.a[0] + (s.b[0] - s.a[0]) * d / s.L, s.a[1] + (s.b[1] - s.a[1]) * d / s.L]); break; } d -= s.L; } } }
+    const tl = tp.map(p => ({ x: p[0] - W2, z: p[1] - H2, sx: 1.25, sy: 1, sz: 1.25 }));
+    const g = new THREE.Group(); g.add(inst(this.wallG, this.mat(0x8a8273), wl));
+    const crest = new THREE.Group(); crest.add(inst(this.wallG, light, cl)); crest.add(inst(this.wallG, light, ml));
+    const tw = new THREE.Group(); tw.add(inst(this.towG, this.mat(0x7a7365), tl));
+    const roofM = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }); T.roofM = roofM;   // a darker shade of the owner's color (set in sync)
+    const tTop = new THREE.Group(); tTop.add(inst(this.towG, light, tl.map(e => ({ x: e.x, z: e.z, sx: 1.5, sy: 0.32, sz: 1.5 }))));
+    const roofs = inst(this.roofG, roofM, tl.map(e => ({ x: e.x, y: 0.32, z: e.z, sx: 1.65, sy: 2.2, sz: 1.65 }))); tTop.add(roofs);
+    // the shield sits on the front (camera side) of the wall, in the middle of the tile
+    let fz = null; for (const s of segs) { const a = s.a, b = s.b; if (a[0] !== b[0] && (a[0] - t.x) * (b[0] - t.x) <= 0) { const y = a[1] + (b[1] - a[1]) * (t.x - a[0]) / (b[0] - a[0]); if (fz == null || y > fz) fz = y; } }
+    if (fz == null) fz = t.y + T.inr - inset;
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.badgeTex(1), transparent: true, depthTest: false })); badge.scale.set(4.0, 4.65, 1); badge.renderOrder = 6; badge.position.set(t.x - W2, 0, fz - H2 + th * 0.5 + 0.3);
+    g.position.y = tw.position.y = T.h; for (const o of [g, crest, tw, tTop, badge]) { o.visible = false; T.G.add(o); }
+    Object.assign(T, { wall: g, crest: crest, tow: tw, towTop: tTop, roofs: roofs, badge: badge, badgeLv: 1, wallH: 0, wallV: 0, wallTo: 0, wallLv: 0 });
   },
-  wallHeight(level) { return [0, 1.0, 1.75, 2.5][level] || 0; },
+  wallHeight(level) { return [0, 1.2, 2.1, 3.0][level] || 0; },
+  towerExtra(level) { return [0, 0, 1.25, 2.0][level] || 0; },
+  // v57: the wall-level shield - light stone rim, dark slate field, 1-3 bold bars (reads as I / II / III even when small)
+  badgeTex(lv) {
+    this.badT = this.badT || {}; if (this.badT[lv]) return this.badT[lv];
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 148; const c = cv.getContext('2d');
+    const sh = () => { c.beginPath(); c.moveTo(10, 10); c.lineTo(118, 10); c.lineTo(118, 68); c.quadraticCurveTo(116, 116, 64, 140); c.quadraticCurveTo(12, 116, 10, 68); c.closePath(); };
+    c.save(); c.translate(4, 5); sh(); c.fillStyle = 'rgba(0,0,0,0.4)'; c.fill(); c.restore();
+    sh(); c.fillStyle = '#ebe2c8'; c.fill(); c.save(); c.translate(64, 72); c.scale(0.8, 0.8); c.translate(-64, -72); sh(); c.fillStyle = '#353c47'; c.fill(); c.restore();
+    const w = 16, gap = 10, x0 = 64 - (lv * w + (lv - 1) * gap) / 2; c.fillStyle = '#fff6dc'; for (let i = 0; i < lv; i++) c.fillRect(x0 + i * (w + gap), 40, w, 58);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return (this.badT[lv] = tex);
+  },
   // the supplies a turn a territory pays, embossed on the tile (a light rim above, a dark one below, on whatever colour the tile is)
   numTex(n) {
     this.numT = this.numT || {}; if (this.numT[n]) return this.numT[n];
@@ -3634,8 +3686,8 @@ const CampScene = {
     const regD = S.draft && S.draft.kind === 'region', REG = ['#c2b38e', '#9fb58e', '#bf9e8e', '#97a9bb', '#b3a3c4', '#a9b39f'], selReg = regD && sel >= 0 ? S.terr[sel].reg : null, regCap = t => regD && S.regions && S.regions[t.reg] && S.regions[t.reg].cap === t.id;
     for (const T of this.tiles) { const t = T.t, ow = own(t), col = new THREE.Color(ow < 0 ? CAMP.neutralCol : S.factions[ow].col);   // v47: unclaimed land is plain tan (region tints looked like a rival's color) T.cut = ow >= 0 && !sup[ow].has(t.id); T.ow = ow;
       if (T.cut) col.lerp(grey, 0.6);   // cut off from its capital: washed out, no road
-      T.top.color.copy(col); T.side.color.copy(col).multiplyScalar(0.55); for (const m of T.flags) m.color.copy(col).multiplyScalar(ow < 0 ? 0.8 : 1.0);
-      const wh = this.wallHeight(t.fort); if (T.wallTo !== wh) { if (T.wallTo == null || !this.built) { T.wallH = wh; T.wallV = 0; } T.wallTo = wh; this.anim = true; }
+      T.top.color.copy(col); T.side.color.copy(col).multiplyScalar(0.55); for (const m of T.flags) m.color.copy(col).multiplyScalar(ow < 0 ? 0.8 : 1.0); if (T.roofM) T.roofM.color.copy(col).multiplyScalar(0.5);
+      T.wallLv = t.fort | 0; const wh = this.wallHeight(t.fort); if (T.wallTo !== wh) { if (T.wallTo == null || !this.built) { T.wallH = wh; T.wallV = 0; } T.wallTo = wh; this.anim = true; }
       // v41: an unclaimed region's castle already shows what it will pay
       const nv = Campaign.terrIncome(t) + (regCap(t) && t.cap < 0 ? 2 : 0); if (T.numV !== nv) { T.num.material.map = this.numTex(nv); T.num.material.needsUpdate = true; T.numV = nv; }
       if (T.hallCaps) T.hallCaps.forEach((m, i) => { m.visible = t.cap >= 0 && i < (t.hall || 1) - 1; });
