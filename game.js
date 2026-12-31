@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v55';
+const VERSION = 'v56';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2451,15 +2451,16 @@ const CAMP = {
   // Refunding defenders only was worse every time (r0-1: hopeless 20/19/17% with fee [2,2], longer campaigns): every team is an
   // attacker on its own turn, and without attack refunds it is broke when the counterattack comes. A free guard tank on every
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
+  // v56 (Logan): Attack fee is the default (first card on the wizard)
   rulesets: {
-    warchest: { name: 'War chest', tag: 'Fewest give-ups', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '7-22', offensive: '9-28', total: '10-30' },
-      lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    fee: { name: 'Attack fee', tag: 'Fee is spent', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '6-18', offensive: '7-20', total: '8-21' },
+    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '6-18', offensive: '7-20', total: '8-21' },
       lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
+    warchest: { name: 'War chest', tag: 'Fee to defender', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '7-22', offensive: '9-28', total: '10-30' },
+      lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
     survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 1, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '5-15', offensive: '6-16', total: '7-18' },
       lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Tanks that survive a battle pay back what they cost.'] },
   },
-  ruleOld: 'survivors', ruleDefault: 'warchest',
+  ruleOld: 'survivors', ruleDefault: 'fee',
   // v38 (Logan): moving later is made up by a richer capital - a permanent bonus to its supplies a turn (3 -> 4 or 5), by place in
   // the turn order. v40: a captured capital is razed to plain land (worth 1), so the bonus never passes to the captor. hall = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
   // campaigns a mode, even auto-player's wins by place: Blitz 38/31/39 (no bonus 45/32/38), Offensive 28/31/31/31 (37/30/23/25),
@@ -2861,10 +2862,10 @@ const Campaign = {
   // you attack t with force F (already checked affordable). Returns the battle to play, or { walkover: true } if nobody defends
   playerAttack(S, t, F) {
     const me = S.factions[0], fee = this.fee(S), cost = this.atkCost(S, 0, F); me.cash -= cost; if (cost) me.spent = S.day; S.atkN = (S.atkN | 0) + 1; S.stats.attacks++;
-    const D = t.owner >= 0 ? S.factions[t.owner] : null; let R;
+    const D = t.owner >= 0 ? S.factions[t.owner] : null; let R; const had = D ? D.cash : 0;   // v56: the defender's supplies before this battle (the side panel shows them until it is decided)
     if (D && this.rule(S).feeTo) this.give(S, D, fee);
     if (D) { R = this.botDefence(S, D, t, { n6: F.n6, n7: F.n7, by: 0 }, false); D.cash -= R.cost; if (R.cost) D.spent = S.day; } else R = { n6: t.gar.n6, n7: t.gar.n7 };
-    const B = { kind: 'attack', tid: t.id, foe: t.owner, mine: { n6: F.n6, n7: F.n7 }, theirs: { n6: R.n6, n7: R.n7 }, fort: this.dw(S, t), guard: this.guard(S, t), cost: cost, fee: fee, paidMine: this.cost(S, 0, F), paidTheirs: D ? R.cost | 0 : 0 };
+    const B = { kind: 'attack', tid: t.id, foe: t.owner, mine: { n6: F.n6, n7: F.n7 }, theirs: { n6: R.n6, n7: R.n7 }, fort: this.dw(S, t), guard: this.guard(S, t), cost: cost, fee: fee, paidMine: this.cost(S, 0, F), paidTheirs: D ? R.cost | 0 : 0, had: D ? had : null };
     // v53 (Logan): nothing comes back from a walkover - the tanks stay to hold the ground
     if (R.concede) { B.backMine = 0; this.capture(S, t, 0); this.note(S, 'You took ' + this.kind(S, t) + ' without a fight: ' + D.name + ' pulled out.', 'good'); B.walkover = true; return B; }
     B.a = this.lineup(S, me.nation, F, 0, true); B.b = this.lineup(S, this.nationOf(S, t), R, B.fort, false); S.pending = B; return B;
@@ -2955,7 +2956,7 @@ const CampUI = {
   sup(n) { return '<i class="sup"></i>' + n; },
   init() {
     const $ = this.$, pk = this.pick; try { Object.assign(pk, JSON.parse(localStorage.getItem('tk_campnew') || '{}')); } catch (e) { }
-    if (!NATIONS[pk.nation]) pk.nation = 'USA'; if (!CAMP.modes[pk.mode]) pk.mode = 'blitz'; if (!CAMP.colors.some(c => c.key === pk.color)) pk.color = 'blue'; if (!(CAMP.rulesets[pk.rules] || {}).name) pk.rules = CAMP.ruleDefault; pk.diff = clamp(pk.diff | 0, 0, 3);
+    if (!NATIONS[pk.nation]) pk.nation = 'USA'; if (!CAMP.modes[pk.mode]) pk.mode = 'blitz'; if (!CAMP.colors.some(c => c.key === pk.color)) pk.color = 'blue'; if (!(CAMP.rulesets[pk.rules] || {}).name || pk.rv !== 2) { pk.rules = CAMP.ruleDefault; pk.rv = 2; } pk.diff = clamp(pk.diff | 0, 0, 3);   // v56: Attack fee became the default - reset the remembered choice once
     this.diffS = mkSlider($('cn-diff'), { min: 0, max: 3, value: pk.diff, labels: DIFFS.map(d => d.name), onChange: v => { pk.diff = v; this.paintNew(); } });
     $('cn-start').onclick = () => { if (this.page < 4) { this.page++; this.paintNew(); } else this.startNew(); };
     $('cn-back').onclick = () => { if (this.page > 1) { this.page--; this.paintNew(); } else App.show('menu'); };
@@ -3005,7 +3006,7 @@ const CampUI = {
   startNew() { const pk = this.pick; this.S = Campaign.create({ nation: pk.nation, color: pk.color, mode: pk.mode, rules: pk.rules, diff: pk.diff, seed: App.params.get('cseed') ? +App.params.get('cseed') : undefined }); this.S.seenN = 0; Campaign.save(this.S); this.open(); },
   resume() {
     const S = this.S = Campaign.load(); if (!S) return; this.open(); if (S.draft || !S.seen.play) return;
-    if (S.pending && S.pending.a) this.sheetBattle(S.pending); else if (S.pending && S.pending.open) this.sheetDefend(); else if (S.phase === 'enemy') this.continueEnemy();
+    if (S.pending && S.pending.done) this.settle(S.pending.done.r, S.pending.done.sv); else if (S.pending && S.pending.a) this.sheetBattle(S.pending); else if (S.pending && S.pending.open) this.sheetDefend(); else if (S.phase === 'enemy') this.continueEnemy();
   },
   open() {
     const S = this.S; this.sel = -1; this.busy = false; this.anim = null; this.closeSheet(); App.show('camp'); App.hud.wipe(); if (CampScene.S !== S) CampScene.build(S);
@@ -3093,7 +3094,8 @@ const CampUI = {
   dawn() { const S = this.S, me = S.factions[0]; this.coinsDone(); this.coinHold = me.paid | 0; this.banner('DAY ' + S.day); this.paint(); this.setSky(1, () => { this.paint(); this.flyCoins(); }); this.toast('Day ' + S.day + '. ' + (me.paid ? '+' + me.paid + ' supplies. ' : '') + 'Your move.'); },
   // v44 (Logan): your supplies fly as coins from each territory that pays to your row in the turn-order panel; the total counts up
   // as they land. The held-back amount (coinHold) is subtracted from what the panels show until then.
-  shownCash(f) { return f.cash - (f.player ? this.coinHold | 0 : 0); },
+  // v56 (Logan): a rival's bank on the side panel stays at what it had before the battle in S.pending until that battle is decided
+  shownCash(f) { const B = this.S && this.S.pending; if (B && !f.player && B.foe === f.id && B.had != null) return B.had; return f.cash - (f.player ? this.coinHold | 0 : 0); },
   flyCoins(from) {   // from = a territory: every coin flies from there (v52: survivors coming home from a battle)
     const S = this.S, n = this.coinHold | 0; if (!n || !CampScene.scene) { this.coinsDone(); return; }
     const fast = App.params.has('fast'), tgtEl = () => document.querySelector('#c-side .sd[data-f="0"] b') || this.$('c-cash'), src = [];
@@ -3147,7 +3149,7 @@ const CampUI = {
   sheetTeam(fid) {
     const S = this.S, f = S.factions[fid]; if (this.busy || this.anim) return; const el = this.$('c-sheet'), n = Campaign.owned(S, fid).length, cut = n - Campaign.supplied(S, fid).size, k = S.order ? S.order.indexOf(fid) : -1, nx = k >= 0 ? Campaign.nextAfter(S, fid) : -1;
     el.innerHTML = '<div class="sh"><div class="sh-t" style="color:' + f.col + '">' + (f.player ? 'You: ' + f.name + ' team' : f.name + ' team') + '</div><div class="rp">Fields ' + CAMP.adj[f.nation] + ' tanks.</div>' +
-      (f.alive ? '<div class="rp">' + n + ' territories' + (cut ? ', ' + cut + ' cut off' : '') + (S.draft ? '' : ' \u00b7 ' + this.sup(f.cash) + ' in store, +' + Campaign.income(S, fid) + ' at the start of each turn') + '.</div>' +
+      (f.alive ? '<div class="rp">' + n + ' territories' + (cut ? ', ' + cut + ' cut off' : '') + (S.draft ? '' : ' \u00b7 ' + this.sup(this.shownCash(f)) + ' in store, +' + Campaign.income(S, fid) + ' at the start of each turn') + '.</div>' +
         (k >= 0 ? '<div class="rp">Moves ' + this.place(k) + ' each day' + (nx >= 0 && nx !== fid ? ', then ' + (S.factions[nx].player ? 'you' : S.factions[nx].name) : '') + '.</div>' : '') : '<div class="rp">Out of the war.</div>') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>';
     el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet();
   },
@@ -3406,11 +3408,18 @@ const CampUI = {
   // v52: bought tanks (the first n7 + n6 of a side's lineup) still alive at the end of a played battle
   survOf(g, team, F) { let s7 = 0, s6 = 0; if (!g || !F) return { s7: 0, s6: 0 }; g.tanks.filter(q => q.team === team).forEach((q, j) => { if (!q.alive) return; if (j < F.n7) s7++; else if (j < F.n7 + F.n6) s6++; }); return { s7: s7, s6: s6 }; },
   homeNote(B, g) { const me = this.S.factions[0], sv = this.survOf(g, 0, B.mine), n = Math.min(CAMP.cap - me.cash, Campaign.refundOf(this.S, B.mine, B.paidMine, sv, B.kind === 'attack' ? 'atk' : 'def')); return n > 0 ? ' ' + Campaign.homeText(sv, n) : ''; },
+  // a forfeit (battle left before the end) brings nobody of yours home; whoever is still standing on their side goes home
+  battleSv(B, g) { return g ? { mine: g.over ? this.survOf(g, 0, B.mine) : { s7: 0, s6: 0 }, theirs: this.survOf(g, 1, B.theirs) } : null; },
+  // v56 (Logan lost a won defense): the result is saved the moment the battle ends, before the end screen, so a reload or the
+  // app closing there cannot lose it - resume() settles a battle that already has a result
+  battleEnded(g) { const S = this.S, B = S && S.pending; if (!B || !g || !g.over || B.done) return; B.done = { r: g.result, sv: this.battleSv(B, g) }; Campaign.save(S); },
   battleDone(result, g) {
     const S = this.S, B = S.pending; if (!B) { this.open(); return; }
-    const owners = S.terr.map(t => t.owner), won = B.kind === 'attack' ? result === 'win' : result !== 'loss', ev = this.battleEv(B);
-    // a forfeit (battle left before the end) brings nobody of yours home; whoever is still standing on their side goes home
-    const sv = g ? { mine: g.over ? this.survOf(g, 0, B.mine) : { s7: 0, s6: 0 }, theirs: this.survOf(g, 1, B.theirs) } : null;
+    if (B.done) return this.settle(B.done.r, B.done.sv);
+    this.settle(result, this.battleSv(B, g));
+  },
+  settle(result, sv) {
+    const S = this.S, B = S.pending, owners = S.terr.map(t => t.owner), won = B.kind === 'attack' ? result === 'win' : result !== 'loss', ev = this.battleEv(B);
     Campaign.finishBattle(S, won, false, sv); S.seenN = S.logN; Campaign.save(S);
     if (S.over === 'loss') return this.finish();
     this.afterBattle(B, won, owners, ev);
@@ -3854,7 +3863,9 @@ const App = {
     window.TK = { TANKS: TANKS, TANK_KEYS: TANK_KEYS, SIMF: TKF_SIM };   // test/debug access (SIMF: sim test switches)
     window.CampUI = CampUI; window.Campaign = Campaign; window.CAMP = CAMP; window.CampScene = CampScene;
     this.buildMenu();
-    const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tankKey(tank || 'e8')); else this.show('menu');
+    const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tankKey(tank || 'e8'));
+    else if (this.params.get('go') === 'camp' && Campaign.load()) { try { history.replaceState(null, '', location.pathname + location.search.replace(/[?&]go=camp/, '').replace(/^&/, '?')); } catch (e) { } CampUI.resume(); }   // v56: back into the campaign after an update
+    else this.show('menu');
     this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
     this.checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkVersion(); }); this.registerSW();
     if (this.params.has('selftest')) setTimeout(() => this.selfTest(), 200);
@@ -3875,16 +3886,21 @@ const App = {
   },
   // v47: offline play - a service worker keeps the last good copy of the game (network first, so online you always get the newest)
   registerSW() { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { }); },
-  // Safari/home-screen caching: ask the server which version is live; reload onto it (only when not mid-match)
+  // Safari/home-screen caching: ask the server which version is live; reload onto it on the main menu.
+  // v56 (Logan lost a won defense): it used to reload on the end screen too, before a campaign battle's result was saved. Now it
+  // reloads by itself only on the menu; anywhere else outside a battle an 'Update ready' pill offers it (and puts you back in the campaign)
   checkVersion() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-      if (!j || !j.v || j.v === VERSION) return; this.updateTo = j.v;
-      if (!this.game || this.game.over || document.getElementById('menu').classList.contains('hidden') === false) this.applyUpdate();
+      if (!j || !j.v || j.v === VERSION) return; this.updateTo = j.v; this.safeUpdate();
     }).catch(() => { });
   },
-  applyUpdate() { const v = this.updateTo; if (!v) return; const key = 'tk_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(v)); },
+  safeUpdate() { if (!this.updateTo) return; if (this.screen === 'menu') return this.applyUpdate(); this.updPill(); },
+  updPill() { const b = document.getElementById('upd'); if (!b) return; const v = this.updateTo, on = !!v && !sessionStorage.getItem('tk_upd_' + v) && (this.screen === 'camp' || this.screen === 'end');
+    b.classList.toggle('hidden', !on); b.onclick = () => { const camp = this.screen === 'camp' || (this.screen === 'end' && this.battle && this.battle.kind === 'campaign');
+      if (this.screen === 'end' && camp && this.game) CampUI.battleEnded(this.game); b.classList.add('hidden'); this.applyUpdate(camp ? 'camp' : ''); }; },
+  applyUpdate(go) { const v = this.updateTo; if (!v) return; const key = 'tk_upd_' + v; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); location.replace(location.pathname + '?v=' + encodeURIComponent(v) + (go ? '&go=' + go : '')); },
   measureSafe() { const d = document.getElementById('safe'); const cs = getComputedStyle(d); this.hud.safeTop = parseFloat(cs.paddingTop) || 0; this.hud.safeBot = parseFloat(cs.paddingBottom) || 0; this.inp.pauseRect.y = 4 + this.hud.safeTop; },
-  show(id) { document.querySelectorAll('.ov').forEach(e => e.classList.toggle('hidden', e.id !== id)); this.screen = id; if (id === 'menu') setTimeout(() => this.menuSpin(), 30); if (id !== 'none') document.getElementById('pick').classList.add('hidden'); if ((id === 'menu' || id === 'end') && this.updateTo) this.applyUpdate(); if (id === 'menu') this.paintHome(); },
+  show(id) { document.querySelectorAll('.ov').forEach(e => e.classList.toggle('hidden', e.id !== id)); this.screen = id; if (id === 'menu') setTimeout(() => this.menuSpin(), 30); if (id !== 'none') document.getElementById('pick').classList.add('hidden'); if (this.updateTo) this.safeUpdate(); else this.updPill(); if (id === 'menu') this.paintHome(); },
   // v47 home screen: a tank from the roster turns slowly on the hero stage, in your team color
   menuSpin() { const el = document.getElementById('m-spin'); if (!el || el.offsetParent === null) return; const pool = TANK_KEYS.filter(k => TANKS[k].cls !== 'light'); this.heroKey = pool[(Math.random() * pool.length) | 0]; try { Preview.spin(el, this.heroKey, this.colOf(localStorage.getItem('tk_color') || 'blue')); } catch (e) { } },
   paintHome() { const s = Campaign.load(), b = document.getElementById('m-cont'); b.classList.toggle('hidden', !s); if (s) document.getElementById('m-cont-s').textContent = Campaign.summary(s); },
@@ -4030,7 +4046,7 @@ const App = {
       this.drewIdle = idle; if (idle) this.idleT = 0;
       this.r.frame(pdt, evs, g.playerTeam, focus, focus.alive ? focus.tur : focus.h);
       this.hud.draw(pdt, this.r, me, focus, this.inp, { debug: this.debug, showTier: this.showTier, goal: this.goal, path: this.goalPath, pathI: this.pathI, pre: this.pre, go: this.goT, specIn: !me.alive && !this.spec && !g.over && this.nextAlly(null) ? Math.max(0, 5 - this.deadT) : 0 });
-      if (g.over && !this.endShown) { this.endT += dt; if (this.endT > 2.2) this.showEnd(); }
+      if (g.over && !this.endShown) { if (this.battle && this.battle.kind === 'campaign') CampUI.battleEnded(g); this.endT += dt; if (this.endT > 2.2) this.showEnd(); }   // v56: the campaign keeps the result at once
       window.__state = { pre: this.pre ? this.pre.phase : null, t: g.time, over: g.over, result: g.result, alive: [g.alive(0), g.alive(1)], hp: me.hp, frames: (window.__state ? window.__state.frames : 0) + 1 };
     } catch (err) { showErr(err); this.game = null; }
   },
