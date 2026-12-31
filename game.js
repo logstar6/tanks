@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v58';
+const VERSION = 'v59';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -102,11 +102,17 @@ const TANKS = {
   t29: {"key":"t29","name":"T29","nation":"USA","cls":"heavy","tier":7,"hp":1300,"len":7.6,"wid":3.8,"hullH":2,"hull":{"front":{"t":102,"s":54},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":279.4,"s":0},"side":{"t":127,"s":0},"rear":{"t":102,"s":0},"off":0.3,"len":3.4,"wid":3.1},"speed":35,"reverse":12,"hullTrav":25,"turTrav":26,"vr":370,"camoStill":0.084,"camoMove":0.042,"accel":3.54,"pw":21,"disp":{"move":0.22,"hullRot":0.22,"tur":0.18},"gun":{"name":"105 mm Gun T5E1","cal":105,"pen":198,"minPen":175,"dmg":320,"reload":13.2,"aim":2.5,"disp":0.42,"shellV":945,"firePen":0.126,"barrel":4.4},"bal":{"pen":1,"reload":1.05},"model":{"hull":"heavy","tur":"box","mant":1},"note":"Huge 279 mm turret face and 320 damage hits; slow reload. Hull is its weak point."},
   is: {"key":"is","name":"IS","nation":"USSR","cls":"heavy","tier":7,"hp":1350,"len":6.8,"wid":3.1,"hullH":1.75,"hull":{"front":{"t":120,"s":30},"side":{"t":90,"s":15},"rear":{"t":60,"s":45}},"turret":{"front":{"t":100,"s":15},"side":{"t":90,"s":20},"rear":{"t":90,"s":30},"off":0.2,"len":2.9,"wid":2.6},"speed":34,"reverse":14,"hullTrav":42,"turTrav":28,"vr":350,"camoStill":0.139,"camoMove":0.07,"accel":4.03,"pw":31.8,"disp":{"move":0.21,"hullRot":0.21,"tur":0.16},"gun":{"name":"122 mm D-25T","cal":122,"pen":175,"minPen":152,"dmg":390,"reload":12.3,"aim":3.4,"disp":0.46,"shellV":780,"firePen":0.209,"barrel":4.4},"bal":{"pen":1.05,"reload":0.95},"model":{"hull":"is","tur":"round"},"note":"122 mm: 390 damage per hit but a 12 s reload. Well angled hull."},
   tiger: {"key":"tiger","name":"Tiger I","nation":"Germany","cls":"heavy","tier":7,"hp":1550,"len":6.3,"wid":3.6,"hullH":1.9,"hull":{"front":{"t":100,"s":9},"side":{"t":80,"s":0},"rear":{"t":80,"s":9}},"turret":{"front":{"t":100,"s":0},"side":{"t":80,"s":0},"rear":{"t":80,"s":0},"off":0,"len":3,"wid":2.9},"speed":40,"reverse":12,"hullTrav":29,"turTrav":18,"vr":380,"camoStill":0.116,"camoMove":0.058,"accel":3.95,"pw":30,"disp":{"move":0.2,"hullRot":0.2,"tur":0.12},"gun":{"name":"8.8 cm Kw.K. 43 L/71","cal":88,"pen":203,"minPen":185,"dmg":280,"reload":7.8,"aim":2.5,"disp":0.34,"shellV":1000,"firePen":0.174,"barrel":4.6},"bal":{"pen":1,"reload":1},"model":{"hull":"tiger","tur":"box","brake":1},"note":"Flat 100 mm armor and a 203 pen 88. Slow turret."},
+  m26: {"key":"m26","name":"M26 Pershing","nation":"USA","cls":"medium","tier":8,"hp":1600,"len":6.3,"wid":3.5,"hullH":1.85,"hull":{"front":{"t":101.6,"s":43},"side":{"t":76.2,"s":0},"rear":{"t":50.8,"s":10}},"turret":{"front":{"t":127,"s":0},"side":{"t":76.2,"s":0},"rear":{"t":63.5,"s":0},"off":0.1,"len":2.8,"wid":2.5},"speed":48,"reverse":20,"hullTrav":50,"turTrav":38,"vr":400,"camoStill":0.226,"camoMove":0.169,"accel":4.33,"pw":38.4,"disp":{"move":0.12,"hullRot":0.12,"tur":0.1},"gun":{"name":"90 mm Gun T15E2M2","cal":90,"pen":212,"minPen":199,"dmg":280,"reload":7.6,"aim":2,"disp":0.34,"shellV":975,"firePen":0.339,"barrel":4.8},"bal":{"pen":1.04,"reload":1},"model":{"hull":"pershing","tur":"box","mant":1,"brake":1},"note":"Quick, accurate 90 mm with 212 pen. Armor only on the turret face."},
+  t44: {"key":"t44","name":"T-44","nation":"USSR","cls":"medium","tier":8,"hp":1450,"len":6.1,"wid":3.2,"hullH":1.4,"hull":{"front":{"t":105,"s":54},"side":{"t":75,"s":0},"rear":{"t":45,"s":20}},"turret":{"front":{"t":200,"s":15},"side":{"t":130,"s":20},"rear":{"t":100,"s":20},"off":0,"len":2.8,"wid":2.5},"speed":56,"reverse":23,"hullTrav":56,"turTrav":48,"vr":380,"camoStill":0.286,"camoMove":0.215,"accel":4.79,"pw":48.7,"disp":{"move":0.12,"hullRot":0.12,"tur":0.12},"gun":{"name":"100 mm LB-1","cal":100,"pen":215,"minPen":193,"dmg":250,"reload":6.8,"aim":2.1,"disp":0.35,"shellV":970,"firePen":0.429,"barrel":4.4},"bal":{"pen":1.06,"reload":0.95},"model":{"hull":"t44","tur":"round","brake":1},"note":"Fast, low and steeply sloped, with a thick turret and a 100 mm gun."},
+  panther2: {"key":"panther2","name":"Panther II","nation":"Germany","cls":"medium","tier":8,"hp":1650,"len":6.9,"wid":3.4,"hullH":1.85,"hull":{"front":{"t":120,"s":46},"side":{"t":80,"s":30},"rear":{"t":40,"s":30}},"turret":{"front":{"t":180,"s":20},"side":{"t":80,"s":25},"rear":{"t":80,"s":25},"off":-0.2,"len":2.6,"wid":2.2},"speed":55,"reverse":20,"hullTrav":40,"turTrav":30,"vr":390,"camoStill":0.146,"camoMove":0.109,"accel":4.01,"pw":31.4,"disp":{"move":0.16,"hullRot":0.16,"tur":0.1},"gun":{"name":"8,8 cm Kw.K. 43 L/71","cal":88,"pen":223,"minPen":200,"dmg":280,"reload":8,"aim":2.2,"disp":0.3,"shellV":1150,"firePen":0.219,"barrel":4.6},"bal":{"pen":1.03,"reload":1},"model":{"hull":"panther","tur":"kt","skirts":1,"brake":1},"note":"Thick sloped front and a 223 pen 88 mm. Slow for a medium."},
+  t32: {"key":"t32","name":"T32","nation":"USA","cls":"heavy","tier":8,"hp":1650,"len":7.1,"wid":3.7,"hullH":2,"hull":{"front":{"t":127,"s":48},"side":{"t":76,"s":0},"rear":{"t":51,"s":0}},"turret":{"front":{"t":298,"s":0},"side":{"t":197,"s":0},"rear":{"t":152,"s":0},"off":0.2,"len":3.1,"wid":2.9},"speed":35,"reverse":14,"hullTrav":29,"turTrav":25,"vr":390,"camoStill":0.102,"camoMove":0.051,"accel":3.9,"pw":28.8,"disp":{"move":0.16,"hullRot":0.16,"tur":0.1},"gun":{"name":"105 mm Gun T5E1/45","cal":105,"pen":218,"minPen":208,"dmg":320,"reload":9,"aim":1.9,"disp":0.38,"shellV":945,"firePen":0.153,"barrel":4.4},"bal":{"pen":1,"reload":1.04},"model":{"hull":"t32","tur":"round","mant":1},"note":"Huge 298 mm turret face and a 105 mm gun. The hull is the weak spot."},
+  is3: {"key":"is3","name":"IS-3","nation":"USSR","cls":"heavy","tier":8,"hp":1650,"len":6.7,"wid":3.2,"hullH":1.5,"hull":{"front":{"t":110,"s":55},"side":{"t":90,"s":25},"rear":{"t":60,"s":45}},"turret":{"front":{"t":249,"s":15},"side":{"t":172,"s":30},"rear":{"t":100,"s":30},"off":0,"len":2.8,"wid":2.8},"speed":45,"reverse":15,"hullTrav":36,"turTrav":26,"vr":370,"camoStill":0.122,"camoMove":0.061,"accel":4.12,"pw":33.7,"disp":{"move":0.19,"hullRot":0.19,"tur":0.08},"gun":{"name":"122 mm BL-9","cal":122,"pen":225,"minPen":204,"dmg":390,"reload":13.3,"aim":3,"disp":0.4,"shellV":1007,"firePen":0.183,"barrel":4.6},"bal":{"pen":1,"reload":0.9},"model":{"hull":"is3","tur":"dome","pike":1,"brake":1},"note":"Pike nose and dome turret. 390 damage per hit, slow reload."},
+  tiger2: {"key":"tiger2","name":"Tiger II","nation":"Germany","cls":"heavy","tier":8,"hp":1800,"len":7.4,"wid":3.75,"hullH":2,"hull":{"front":{"t":160,"s":42},"side":{"t":80,"s":25},"rear":{"t":80,"s":30}},"turret":{"front":{"t":245,"s":10},"side":{"t":120,"s":20},"rear":{"t":80,"s":20},"off":-0.1,"len":3.6,"wid":2.8},"speed":38,"reverse":12,"hullTrav":32,"turTrav":27,"vr":390,"camoStill":0.075,"camoMove":0.038,"accel":3.85,"pw":27.9,"disp":{"move":0.18,"hullRot":0.18,"tur":0.1},"gun":{"name":"10.5 cm Kw.K. L/68 Ausf. B","cal":105,"pen":225,"minPen":195,"dmg":360,"reload":10.4,"aim":2.3,"disp":0.31,"shellV":1100,"firePen":0.113,"barrel":5},"bal":{"pen":0.97,"reload":1.05},"model":{"hull":"kingtiger","tur":"kt","brake":1},"note":"The thickest front in the game and a 225 pen 10.5 cm. Very slow."},
   t37: {"key":"t37","name":"T37","nation":"USA","cls":"light","tier":6,"hp":900,"len":5.5,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":25.4,"s":60},"side":{"t":25.4,"s":0},"rear":{"t":19.1,"s":30}},"turret":{"front":{"t":31.8,"s":30},"side":{"t":25.4,"s":10},"rear":{"t":25.4,"s":0},"off":0.2,"len":2.3,"wid":2.2},"speed":60,"reverse":25,"hullTrav":60,"turTrav":44,"vr":380,"camoStill":0.252,"camoMove":0.252,"accel":5.3,"pw":59.9,"disp":{"move":0.11,"hullRot":0.11,"tur":0.08},"gun":{"name":"76 mm Gun T91","cal":76,"pen":151,"minPen":136,"dmg":120,"reload":3.8,"aim":1.7,"disp":0.4,"shellV":975,"firePen":0.378,"barrel":3.6},"bal":{"pen":0.85,"reload":1,"tur":0.9,"hand":1.1},"model":{"hull":"sherman","tur":"round"},"note":"Fast scout with a 151 pen 76 mm. Paper armor - keep moving."},
   mt25: {"key":"mt25","name":"MT-25","nation":"USSR","cls":"light","tier":6,"hp":800,"len":5.6,"wid":2.8,"hullH":1.5,"hull":{"front":{"t":45,"s":50},"side":{"t":40,"s":0},"rear":{"t":40,"s":30}},"turret":{"front":{"t":45,"s":20},"side":{"t":40,"s":15},"rear":{"t":40,"s":10},"off":0.3,"len":2.3,"wid":2.2},"speed":67,"reverse":23,"hullTrav":48,"turTrav":48,"vr":370,"camoStill":0.282,"camoMove":0.282,"accel":5.5,"pw":64.5,"disp":{"move":0.14,"hullRot":0.14,"tur":0.1},"gun":{"name":"76 mm S-54M","cal":76,"pen":125,"minPen":115,"dmg":115,"reload":4.5,"aim":2.3,"disp":0.42,"shellV":816,"firePen":0.423,"barrel":3.5},"bal":{"pen":1,"reload":1},"model":{"hull":"t34","tur":"round"},"note":"Fastest tank in the game. 125 pen is enough for any heavy's rear."},
   vk2801: {"key":"vk2801","name":"VK 28.01","nation":"Germany","cls":"light","tier":6,"hp":780,"len":5.3,"wid":2.9,"hullH":1.6,"hull":{"front":{"t":50,"s":35},"side":{"t":30,"s":0},"rear":{"t":30,"s":15}},"turret":{"front":{"t":50,"s":15},"side":{"t":30,"s":20},"rear":{"t":30,"s":10},"off":0,"len":2.3,"wid":2.2},"speed":64,"reverse":22,"hullTrav":58,"turTrav":44,"vr":380,"camoStill":0.25,"camoMove":0.25,"accel":5.54,"pw":65.3,"disp":{"move":0.14,"hullRot":0.14,"tur":0.12},"gun":{"name":"7,5 cm Kw.K. 40 L/48","cal":75,"pen":132,"minPen":110,"dmg":110,"reload":4,"aim":1.9,"disp":0.38,"shellV":790,"firePen":0.375,"barrel":3.7},"bal":{"pen":1,"reload":1},"model":{"hull":"pz4","tur":"box"},"note":"Agile hunter with an accurate 75 mm. Flank, shoot the rear, leave."},
 };
-const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601","t29","is","tiger","t37","mt25","vk2801"];
+const TANK_KEYS = ["e8","t3485","pz4s","t20","t43","panther","m6","t150","vk3601","t29","is","tiger","m26","t44","panther2","t32","is3","tiger2","t37","mt25","vk2801"];
 // ---- v20 derived stats (hand-written; survives regeneration of the block above) ----
 // Class changes for the small map (Logan): mediums reload 10% faster and move 10% faster; heavies reload 10% slower and
 // move 30% slower (top speed, reverse, acceleration, hull traverse - not turret traverse). bal = per-tank balance knobs
@@ -132,11 +138,11 @@ for (const k of TANK_KEYS) {
 }
 function tankKey(k) { return TANKS[k] ? k : TANK_ALIAS[k] || 'e8'; }
 const TANK_GROUPS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], gk = t.tier + t.cls; (TANK_GROUPS[gk] = TANK_GROUPS[gk] || []).push(k); }
-// v39 (Logan): players see tier 6 / 7 as tier 1 / 2 (the data keeps the WoT tiers)
-function tierNo(t) { return t >= 7 ? 2 : 1; }
-// v32: each nation's five tanks - l (light), m6/h6 (tier 6 medium/heavy), m7/h7. Campaign forces are built from these.
+// v39 (Logan): players see tier 6 / 7 as tier 1 / 2 (the data keeps the WoT tiers); v59: WoT tier 8 = tier 3
+function tierNo(t) { return t >= 8 ? 3 : t >= 7 ? 2 : 1; }
+// v32: each nation's tanks - l (light), m6/h6 (tier 6 medium/heavy), m7/h7, v59 m8/h8. Campaign forces are built from these.
 const NATIONS = {}; for (const k of TANK_KEYS) { const t = TANKS[k], n = NATIONS[t.nation] || (NATIONS[t.nation] = { name: t.nation }); n[t.cls === 'light' ? 'l' : t.cls[0] + t.tier] = k; }
-for (const n in NATIONS) NATIONS[n].tanks = ['l', 'm6', 'h6', 'm7', 'h7'].map(s => NATIONS[n][s]);
+for (const n in NATIONS) NATIONS[n].tanks = ['l', 'm6', 'h6', 'm7', 'h7', 'm8', 'h8'].map(s => NATIONS[n][s]);
 // v25: one HP per tier (mediums and heavies equal) = the median WoT HP of the tier's six tanks (T6 1025, T7 1325)
 // v30: mediums keep the tier median (over mediums + heavies), heavies get +10%, lights -10% (Logan)
 { const tiers = {}; for (const k of TANK_KEYS) if (TANKS[k].cls !== 'light') (tiers[TANKS[k].tier] = tiers[TANKS[k].tier] || []).push(k);
@@ -148,7 +154,7 @@ function tankScores(t) {
   return { mobility: t.speed / 70 + t.accel / 5.5 + t.hullTrav / 60, damage: t.gun.dmg, reload: -t.gun.reload,
     camo: t.camoStill + CFG.bushCamo * (t.cls === 'heavy' ? CFG.heavyBush : 1), armor: 0.5 * los(A.front) + 0.3 * los(A.side) + 0.2 * los(A.rear) };
 }
-for (const tier of [6, 7]) {
+for (const tier of [6, 7, 8]) {
   const L = TANK_KEYS.filter(k => TANKS[k].tier === tier), S = Object.fromEntries(L.map(k => [k, tankScores(TANKS[k])]));
   for (const k of L) TANKS[k].rating = {};
   for (const cat of ['mobility', 'damage', 'reload', 'camo', 'armor']) {
@@ -1943,16 +1949,28 @@ class Renderer {
       kv: [[-hl, 0.5], [-hl + 0.3, H], [hl - 0.9, H], [hl - 0.1, H - 0.65], [hl, 0.6], [hl, 0.5]],
       tiger: [[-hl, 0.5], [-hl, H], [hl - 0.45, H], [hl - 0.35, H - 0.2], [hl - 0.35, 1.1], [hl, 0.75], [hl, 0.5]],
       is: [[-hl, 0.55], [-hl + 0.4, H], [hl - 1.7, H], [hl - 0.55, 1.15], [hl, 0.85], [hl, 0.55]],
+      // v59 tier 3
+      pershing: [[-hl, 0.5], [-hl + 0.1, H], [hl - 1.75, H], [hl - 0.05, 0.85], [hl, 0.6], [hl, 0.5]],
+      t32: [[-hl, 0.5], [-hl, H], [hl - 2.0, H], [hl - 0.1, 0.85], [hl, 0.6], [hl, 0.5]],
+      t44: [[-hl, 0.5], [-hl + 0.25, H], [hl - 1.45, H], [hl, 0.62], [hl, 0.5]],
+      is3: [[-hl, 0.55], [-hl + 0.55, H], [hl - 1.7, H], [hl - 1.7, 0.55]],   // + the pike nose below
+      kingtiger: [[-hl, 0.5], [-hl + 0.3, H], [hl - 1.85, H], [hl - 0.05, 0.8], [hl, 0.55], [hl, 0.5]],
     }[M.hull || 'sherman'];
     const shape = new THREE.Shape(); prof.forEach((p, i) => i ? shape.lineTo(p[0], p[1]) : shape.moveTo(p[0], p[1])); shape.closePath();
     const depth = Wd * 0.92, hg = new THREE.ExtrudeGeometry(shape, { depth: depth, bevelEnabled: false }); hg.translate(0, 0, -depth / 2);
     g.add(new THREE.Mesh(hg, body));
+    // v59 IS-3 pike nose: two sloped cheeks meeting at a point, in front of a hull that stops 1.7 short
+    if (M.pike) { const xb = hl - 1.7, d2 = depth / 2, y0 = 0.55, yt = 0.9, A = [xb, H, -d2], B = [xb, H, d2], C = [xb, y0, -d2], D = [xb, y0, d2], T = [hl, yt, 0], U = [hl, y0, 0];
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute([A, B, T, A, T, C, C, T, U, B, D, T, D, U, T, C, U, D].flat(), 3)); pg.computeVertexNormals(); g.add(new THREE.Mesh(pg, body)); }
     if (M.skirts) for (const sd of [-1, 1]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(L * 0.62, 0.75, 0.06), body); sk.position.set(-0.2, 1.05, sd * (Wd / 2 + 0.06)); g.add(sk); }
     const tg = new THREE.Group(); tg.position.set(d.turret.off, H, 0); g.add(tg);
     const TL = d.turret.len, TW = d.turret.wid, th = d.cls === 'heavy' ? 1.0 : 0.85; let tur;
     if (M.tur === 'round') { tur = new THREE.Mesh(new THREE.CylinderGeometry(TW * 0.42, TW * 0.5, th, 12), body); tur.scale.set(TL / TW, 1, 1); }
+    else if (M.tur === 'dome') { tur = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, Math.PI / 2), body); tur.scale.set(TL / 2, th * 1.15, TW / 2); }   // v59 IS-3
+    else if (M.tur === 'kt') { const s = new THREE.Shape(); s.moveTo(-TL / 2, -TW / 2); s.lineTo(TL / 2, -TW * 0.36); s.lineTo(TL / 2, TW * 0.36); s.lineTo(-TL / 2, TW / 2); s.closePath();   // v59 Tiger II / Panther II: narrow-fronted turret
+      const kg = new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: false }); kg.rotateX(-Math.PI / 2); tur = new THREE.Mesh(kg, body); }
     else { tur = new THREE.Mesh(new THREE.BoxGeometry(TL, th, TW), body); }
-    tur.position.y = th / 2; tg.add(tur);
+    tur.position.y = M.tur === 'dome' || M.tur === 'kt' ? 0 : th / 2; tg.add(tur);
     const front = TL / 2;
     if (M.mant) { const man = new THREE.Mesh(new THREE.BoxGeometry(0.45, th * 0.7, TW * 0.45), body); man.position.set(front + 0.1, th * 0.5, 0); tg.add(man); }
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.3, 10), body); cup.position.set(-TL * 0.2, th + 0.12, TW * 0.18); tg.add(cup);
@@ -2414,7 +2432,11 @@ const CAMP = {
   // hopeless defenses for it rose 19/15/11 -> 25/22/17% (fee) and 25/23/19 -> 36/29/28% (survivors) while give-ups fell from 67-81%
   // to 28-55% of attacks. War chest: 8-10% either way. est (v55) = battles to win with every attack now fought
   defMode: 'allx',
-  cost: { 6: 2, 7: 3 },      // supplies per tank. Fitted: a tier 7 is worth 1.44 tier 6 tanks in battle (test/teamsim, 1,960 bot battles)
+  // v59 tier 3 (WoT 8, Offensive + Total War campaigns started from v59): worth 2.6 tier 1 tanks (model.w8, test/t3fit.mjs: 3,120 bot
+  // battles, 95% 2.57-2.66). Price 5 picked with test/rules.mjs (Attack fee, 600 campaigns a cell; off / 5 / 6): Total War all-AI seats
+  // 27/21/19/18/16 -> 25/20/18/20/18 / 26/23/18/17/16, hopeless defenses 29 -> 27 / 26%, days p90 (auto-player) 10 -> 15 / 17,
+  // tier 3 in 8% of attacks and 20 / 24% of defenses (a defender can now spend more than 4 tier 2 = 12)
+  cost: { 6: 2, 7: 3, 8: 5 },      // supplies per tank. Fitted: a tier 7 is worth 1.44 tier 6 tanks in battle (test/teamsim, 1,960 bot battles)
   fortCost: 4, maxFort: 3, maxTanks: 6, defTanks: 4, startCash: 3, cap: Infinity, capDays: 0, W: 100, H: 170,   // attackers bring up to 6 tanks, defenders can rush 4 to the front (+ fort tanks); cap = most supplies a country can store
   // v37 (test/turnexp.mjs, 300 campaigns a mode): brake = extra supplies per tank for each attack already made this turn (without it one
   // team swept up to 12 territories in a turn); seatBonus = starting supplies per place in the turn order (moving first was worth 58%
@@ -2443,7 +2465,7 @@ const CAMP = {
   // 48/39/30% -> 69/66/50% (Blitz / Offensive / Total War). Hoarding (never spending below 15) wins 3-20% under every rule tried
   // v53: plus one shared roll per battle (how it went: luck x N(0,1) on every tank's odds) - real battles are 14% more spread out than
   // independent tank-by-tank rolls (1,421 battles); luck 0.4 matches that, with c0 +0.02 to keep the average
-  surv: { 6: { c0: -0.02, c1: 2.58 }, 7: { c0: 0.33, c1: 2.87 } }, luck: 0.4, salvage: 0,   // salvage (test switch): share of a beaten attacker's tank price the defender gets
+  surv: { 6: { c0: -0.02, c1: 2.58 }, 7: { c0: 0.33, c1: 2.87 }, 8: { c0: 0.49, c1: 3.03 } }, luck: 0.4,   // v59 tier 3: survfit T3=1, 1,200 battles (79% of winners' tier 3s survive) salvage: 0,   // salvage (test switch): share of a beaten attacker's tank price the defender gets
   // v53 (Logan): the economy rules are a campaign setting (S.rules; a campaign saved before v53 plays 'survivors'). refund = share of
   // the price of bought tanks alive at the end that comes home (atk / def); brake = extra supplies per tank for each attack already
   // made this turn; fee = [first, step]: flat supplies an attack costs on top of its tanks, +step for each attack already made this
@@ -2493,16 +2515,16 @@ const CAMP = {
   diffMul: [1.11, 1, 0.92, 0.875],   // v48 re-measured with handicapped-veteran crews: 72.9 / 55.8 / 31.3 / 22.5%
   ab: {},   // test switches (test/campsim.mjs AB=...): oldGoal, oldWant = v36 tank sizing
   // battle model from the same sims: strength = 1.45 (the free light + being there) + n6 + 1.44 n7; P(A wins) = logistic(9.25 ln(Sa / Sb))
-  model: { base: 1.45, w6: 1, w7: 1.44, k: 9.25 },
+  model: { base: 1.45, w6: 1, w7: 1.44, w8: 2.6, k: 9.25 },
   // v36: the map starts empty and is drafted. Depots / fortresses / factories are on it before the draft, fewer than there are teams.
   // est (v37) = battles to win, 10th-90th percentile, for an auto-player 15% better in battle (test/campsim.mjs, 600 campaigns a mode)
   modes: {
     blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, est: '3-11 battles',
       blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals. A sea route links far coasts.' },
-    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, est: '5-13 battles',
-      blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over. Sea routes link far coasts.' },
-    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, sea: true, seaN: 3, est: '5-14 battles',
-      blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, sea routes, and you can fortify your own land.' },
+    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, t3: true, est: '5-13 battles',
+      blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over. Sea routes link far coasts. Tier 3 tanks.' },
+    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, sea: true, seaN: 3, t3: true, est: '5-14 battles',
+      blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, sea routes, tier 3 tanks, and you can fortify your own land.' },
   },
   // rival characters: how they spend, when they strike and what they go for (cut = how much they value starving a rival). v37: hidden from the player
   types: {
@@ -2580,7 +2602,7 @@ const Campaign = {
     const M = CAMP.modes[opt.mode] || CAMP.modes.blitz, seed = (opt.seed || ((Math.random() * 2 ** 31) | 0)) >>> 0, r = mulberry32(seed ^ 0x9e3779b9);
     const mine = CAMP.colors.find(c => c.key === opt.color) || CAMP.colors[4], rivals = shuffle(CAMP.colors.filter(c => c !== mine), r).slice(0, M.bots), nat = Object.keys(NATIONS);
     const map = this.genMap(seed, M), kinds = shuffle(Object.keys(CAMP.types), r);
-    const S = { v: 5, seed: seed, rs: seed | 0, mode: opt.mode, rules: CAMP.rulesets[opt.rules] ? opt.rules : CAMP.ruleDefault, diff: opt.diff == null ? 1 : opt.diff, nation: opt.nation, day: 0, phase: 'draft', order: null, turn: 0, atkN: 0, ex: [], tst: 0, fortified: false, pending: null, over: null, ev: [], rolls: {}, seen: {},
+    const S = { v: 5, seed: seed, rs: seed | 0, mode: opt.mode, t3: !!M.t3 && !opt.noT3, rules: CAMP.rulesets[opt.rules] ? opt.rules : CAMP.ruleDefault, diff: opt.diff == null ? 1 : opt.diff, nation: opt.nation, day: 0, phase: 'draft', order: null, turn: 0, atkN: 0, ex: [], tst: 0, fortified: false, pending: null, over: null, ev: [], rolls: {}, seen: {},
       log: [], stats: { battles: 0, wins: 0, losses: 0, attacks: 0, defences: 0, auto: 0 }, terr: map.terr, water: map.water,
       factions: [{ id: 0, key: mine.key, name: mine.name, nation: opt.nation, col: mine.col, cash: CAMP.startCash, alive: true, player: true, type: null, aggr: 0.6, act: 1, res: 0.15, caution: 1, cut: 0.7 }] };
     // every rival gets a character; with more than three rivals the kinds repeat
@@ -2735,19 +2757,23 @@ const Campaign = {
   terrIncome(t) { return 1 + (t.special === 'depot' ? 1 : 0) + (t.cap >= 0 ? 2 + (t.hallInc | 0) : 0); },
   factories(S, f) { let n = 0; for (const id of this.supplied(S, f)) if (S.terr[id].special === 'factory') n++; return n; },
   // ---------- forces ----------
-  strength(F, fort) { const m = CAMP.model; return m.base + m.w6 * (F.n6 + (fort || 0)) + m.w7 * F.n7; },
+  strength(F, fort) { const m = CAMP.model; return m.base + m.w6 * (F.n6 + (fort || 0)) + m.w7 * F.n7 + m.w8 * (F.n8 | 0); },
+  // v59: tanks bought in a force (any tier), a copy with all three counts, and whether this campaign has tier 3 (set when it was created)
+  nT(F) { return (F.n6 | 0) + (F.n7 | 0) + (F.n8 | 0); },
+  fz(F) { return { n6: F.n6 | 0, n7: F.n7 | 0, n8: F.n8 | 0 }; },
+  t3(S) { return !!(S && S.t3) && !CAMP.ab.noT3; },
   win(sa, sb) { return 1 / (1 + Math.exp(-CAMP.model.k * Math.log(sa / sb))); },
   // v54 (Logan): each factory you hold takes 1 supply off one of your tanks in every battle (was: your most expensive tank free -
   // with two factories a capital's full defense of 4 tier 2 tanks cost 6 instead of 12). ab.oldFactory = the old rule, for tests
-  cost(S, f, F) { let c = CAMP.cost[6] * F.n6 + CAMP.cost[7] * F.n7, free = this.factories(S, f); if (!free) return c;
-    if (CAMP.ab.oldFactory) { let n7 = F.n7, n6 = F.n6; while (free-- > 0) { if (n7 > 0) { n7--; c -= CAMP.cost[7]; } else if (n6 > 0) { n6--; c -= CAMP.cost[6]; } } return c; }
-    return c - Math.min(free, F.n6 + F.n7) * CAMP.factoryOff; },
+  cost(S, f, F) { let c = CAMP.cost[6] * F.n6 + CAMP.cost[7] * F.n7 + CAMP.cost[8] * (F.n8 | 0), free = this.factories(S, f); if (!free) return c;
+    if (CAMP.ab.oldFactory) { let n8 = F.n8 | 0, n7 = F.n7, n6 = F.n6; while (free-- > 0) { if (n8 > 0) { n8--; c -= CAMP.cost[8]; } else if (n7 > 0) { n7--; c -= CAMP.cost[7]; } else if (n6 > 0) { n6--; c -= CAMP.cost[6]; } } return c; }
+    return c - Math.min(free, this.nT(F)) * CAMP.factoryOff; },
   // v37: every attack after the first in a turn stretches the supply lines: +brake per tank for each attack already made this turn
   rule(S) { return CAMP.rulesets[S && S.rules] || CAMP.rulesets[CAMP.ruleOld]; },
   surcharge(S) { return (S.atkN | 0) * (this.rule(S).brake || 0); },
   // v53: a flat price for the attack itself, rising with each attack already made this turn (rules with a fee)
   fee(S) { const R = this.rule(S); return R.fee ? R.fee[0] + R.fee[1] * (S.atkN | 0) : 0; },
-  atkCost(S, f, F) { return this.cost(S, f, F) + this.surcharge(S) * (F.n6 + F.n7) + this.fee(S); },
+  atkCost(S, f, F) { return this.cost(S, f, F) + this.surcharge(S) * this.nT(F) + this.fee(S); },
   // free tanks defending t: walls (1 tier 1 per level) + the guard some rules give every territory
   guard(S, t) { return t.owner >= 0 ? this.rule(S).guard | 0 : 0; },
   dw(S, t) { return t.fort + this.guard(S, t); },
@@ -2760,21 +2786,24 @@ const Campaign = {
   survP(x, tier, z) { const m = CAMP.surv[tier]; return 1 / (1 + Math.exp(-(m.c0 + m.c1 * x + (z || 0)))); },
   gauss(S) { const u = Math.max(1e-9, this.rnd(S)), v = this.rnd(S); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); },
   // the winner's bought tanks still alive after a battle nobody played: one roll for how the battle went, then each tank survives with survP
-  survDraw(S, F, sw, sl) { const z = CAMP.luck * this.gauss(S), x = Math.log(sw / sl), p7 = this.survP(x, 7, z), p6 = this.survP(x, 6, z); let s7 = 0, s6 = 0; for (let i = 0; i < F.n7; i++) if (this.rnd(S) < p7) s7++; for (let i = 0; i < F.n6; i++) if (this.rnd(S) < p6) s6++; return { s7: s7, s6: s6 }; },
+  survDraw(S, F, sw, sl) { const z = CAMP.luck * this.gauss(S), x = Math.log(sw / sl), p7 = this.survP(x, 7, z), p6 = this.survP(x, 6, z); let s7 = 0, s6 = 0, s8 = 0; for (let i = 0; i < F.n7; i++) if (this.rnd(S) < p7) s7++; for (let i = 0; i < F.n6; i++) if (this.rnd(S) < p6) s6++;
+    if (F.n8) { const p8 = this.survP(x, 8, z); for (let i = 0; i < F.n8; i++) if (this.rnd(S) < p8) s8++; } return { s7: s7, s6: s6, s8: s8 }; },   // v59: tier 3 rolled last (old saves draw the same numbers)
   // supplies back for survivors sv of force F that cost paid (tanks only, no surcharge); never more than was paid
-  refundOf(S, F, paid, sv, side) { const r = this.rule(S).refund[side] || 0; if (!r || !sv || !paid) return 0; return Math.round(r * Math.min(paid, CAMP.cost[7] * Math.min(sv.s7, F.n7) + CAMP.cost[6] * Math.min(sv.s6, F.n6))); },
+  refundOf(S, F, paid, sv, side) { const r = this.rule(S).refund[side] || 0; if (!r || !sv || !paid) return 0; return Math.round(r * Math.min(paid, CAMP.cost[8] * Math.min(sv.s8 | 0, F.n8 | 0) + CAMP.cost[7] * Math.min(sv.s7, F.n7) + CAMP.cost[6] * Math.min(sv.s6, F.n6))); },
   payBack(S, f, n) { if (!f || !n) return 0; const c0 = f.cash; f.cash = this.capped(S, f, f.cash + n); f.back = (f.back || 0) + f.cash - c0; return f.cash - c0; },
-  all(F) { return { s7: F.n7, s6: F.n6 }; },
+  all(F) { return { s7: F.n7, s6: F.n6, s8: F.n8 | 0 }; },
   // what a force is expected to cost once the survivors are home: price - P(win) x refund x expected survivors
-  netCost(S, F, cost, paid, p, sMine, sTheirs, side) { const r = this.rule(S).refund[side] || 0; if (!r) return cost; const x = Math.log(sMine / sTheirs); return cost - r * p * Math.min(paid, CAMP.cost[7] * F.n7 * this.survP(x, 7) + CAMP.cost[6] * F.n6 * this.survP(x, 6)); },
+  netCost(S, F, cost, paid, p, sMine, sTheirs, side) { const r = this.rule(S).refund[side] || 0; if (!r) return cost; const x = Math.log(sMine / sTheirs); return cost - r * p * Math.min(paid, (F.n8 ? CAMP.cost[8] * F.n8 * this.survP(x, 8) : 0) + CAMP.cost[7] * F.n7 * this.survP(x, 7) + CAMP.cost[6] * F.n6 * this.survP(x, 6)); },
   // v44 (Logan): every force - yours and the rivals' - comes from the same ladder as the slider: tier 1 tanks until all slots are full,
   // then upgrades to tier 2 one at a time. So nobody ever fields e.g. 1 tier 1 + 1 tier 2.
-  steps(slots) { const st = [{ n6: 0, n7: 0 }]; for (let n = 1; n <= slots; n++) st.push({ n6: n, n7: 0 }); for (let u = 1; u <= slots; u++) st.push({ n6: slots - u, n7: u }); return st; },
+  // v59: with tier 3 (Offensive / Total War) the ladder goes on: once every slot is tier 2, upgrades to tier 3 one at a time
+  steps(slots, t3) { const st = [{ n6: 0, n7: 0, n8: 0 }]; for (let n = 1; n <= slots; n++) st.push({ n6: n, n7: 0, n8: 0 }); for (let u = 1; u <= slots; u++) st.push({ n6: slots - u, n7: u, n8: 0 });
+    if (t3) for (let u = 1; u <= slots; u++) st.push({ n6: 0, n7: slots - u, n8: u }); return st; },
   // v54 (Logan): the ladder with prices; a step that costs no less than the next, stronger step is dropped (same money, weaker force)
-  ladder(S, f, slots, atk) { const st = this.steps(slots).map(F => ({ n6: F.n6, n7: F.n7, cost: atk ? this.atkCost(S, f, F) : this.cost(S, f, F) })); return st.filter((F, i) => i === st.length - 1 || st[i + 1].cost > F.cost); },
+  ladder(S, f, slots, atk) { const st = this.steps(slots, this.t3(S)).map(F => ({ n6: F.n6, n7: F.n7, n8: F.n8, cost: atk ? this.atkCost(S, f, F) : this.cost(S, f, F) })); return st.filter((F, i) => i === st.length - 1 || st[i + 1].cost > F.cost); },
   options(S, f, slots, budget, atk) { return this.ladder(S, f, slots, atk).filter(F => F.cost <= budget).sort((a, b) => a.cost - b.cost); },
   // tanks for a force: heavies = ceil(n / 2) per tier (odd numbers give the extra heavy), plus the free light; a fort adds a tier 6 heavy per level on top of the 6
-  keys(nation, F, fort) { const N = NATIONS[nation], out = []; for (let i = 0; i < F.n7; i++) out.push(i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7); for (let i = 0; i < F.n6; i++) out.push(i < Math.ceil(F.n6 / 2) ? N.h6 : N.m6); for (let i = 0; i < (fort || 0); i++) out.push(N.h6); out.push(N.l); return out; },
+  keys(nation, F, fort) { const N = NATIONS[nation], out = []; for (let i = 0; i < (F.n8 | 0); i++) out.push(i < Math.ceil(F.n8 / 2) ? N.h8 : N.m8); for (let i = 0; i < F.n7; i++) out.push(i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7); for (let i = 0; i < F.n6; i++) out.push(i < Math.ceil(F.n6 / 2) ? N.h6 : N.m6); for (let i = 0; i < (fort || 0); i++) out.push(N.h6); out.push(N.l); return out; },
   // crew skill by difficulty: share of veterans on your side / against you (the rest are regulars); veterans crew the best tanks
   lineup(S, nation, F, fort, ally) { const ks = this.keys(nation, F, fort), share = ally ? [0.8, 0.4, 0.2, 0][S.diff] : [0, 0.34, 0.67, 1][S.diff], v = Math.round(share * ks.length); return ks.map((k, i) => ({ key: k, tier: i < v ? 2 : 1 })); },
   nationOf(S, t) { return t.owner >= 0 ? S.factions[t.owner].nation : t.gar.nation; },
@@ -2800,8 +2829,8 @@ const Campaign = {
       if (mode === 'net' && !cap && o.cost > 0) { const net = this.netCost(S, o, o.cost, o.cost, this.win(o.s, sa), o.s, sa, 'def'); if (net > d.cash * share || d.cash - net < resv) continue; }
       if (!best && this.win(o.s, sa) >= goal) best = o; if (!top || o.s > top.s) top = o; }
     const pick = best || top;
-    if (!best && !cap && t.fort === 0 && this.win(top.s, sa) < 0.2) return { n6: 0, n7: 0, cost: 0, concede: true };
-    return { n6: pick.n6, n7: pick.n7, cost: pick.cost };
+    if (!best && !cap && t.fort === 0 && this.win(top.s, sa) < 0.2) return { n6: 0, n7: 0, n8: 0, cost: 0, concede: true };
+    return { n6: pick.n6, n7: pick.n7, n8: pick.n8 | 0, cost: pick.cost };
   },
   // supplies a faction should hold back so its capital survives the strongest attack a bordering rival can afford with what it holds now
   // (skip = the attacker it is answering). v37 tried counting the income rivals get before f moves again: everyone hoarded, campaigns
@@ -2834,7 +2863,7 @@ const Campaign = {
       // v37: the more a target is worth, the surer the force it brings (a capital: 90%); it settles for its nerve threshold if it cannot afford more
       const want = isCap ? 0.9 : CAMP.ab.oldWant ? pN : Math.min(0.9, pN + 0.05 * Math.max(0, val - 2));
       const dc = D ? D.cash : 0; if (D && this.rule(S).feeTo) D.cash = this.capped(S, D, dc + this.fee(S));   // v53: the defender will have the fee too
-      for (const F of this.options(S, f.id, CAMP.maxTanks, budget, true)) { if (F.n6 + F.n7 === 0) continue; let sd;
+      for (const F of this.options(S, f.id, CAMP.maxTanks, budget, true)) { if (this.nT(F) === 0) continue; let sd;
         if (D) { const R = this.botDefence(S, D, t, F, true); sd = R.concede ? CAMP.model.base : this.strength(R, this.dw(S, t)); } else sd = this.strength(t.gar, t.fort);
         const p = this.win(this.strength(F, 0), sd); if (p >= pN) { if (!pick || p > pick.p + 1e-9) pick = { F: F, p: p, sd: sd }; if (p >= want) break; } }
       if (D) D.cash = dc;
@@ -2842,7 +2871,7 @@ const Campaign = {
       if (f.type === 'schemer' && D && D.cash * 2 < f.cash) val *= 1.35;   // strikes whoever has emptied their stores (was 'spent today', which always meant you: you move first)
       if (D && D.id === lead) val *= 1 + 0.15 * (S.factions.filter(q => q.alive).length - 1);   // everyone leans on the leader, more so in a crowded war
       const score = pick.p * val - 0.12 * this.netCost(S, pick.F, pick.F.cost, this.cost(S, f.id, pick.F), pick.p, this.strength(pick.F, 0), pick.sd, 'atk') + 0.3 * this.rnd(S);   // v52: net of the survivors coming home
-      if (!best || score > best.score) best = { tid: t.id, force: { n6: pick.F.n6, n7: pick.F.n7 }, cost: pick.F.cost, p: pick.p, score: score };
+      if (!best || score > best.score) best = { tid: t.id, force: this.fz(pick.F), cost: pick.F.cost, p: pick.p, score: score };
     }
     return best;
   },
@@ -2881,7 +2910,7 @@ const Campaign = {
   truced() { return false; },   // v37: capitals can be attacked from day 1 (the brake keeps that from deciding campaigns early)
   // you can attack any rival territory on your border that did not change hands today, if you can pay for at least one tank
   canAttack(S, t) { return !S.over && S.phase === 'player' && t.owner !== 0 && t.shield !== S.day && t.adj.some(j => S.terr[j].owner === 0) && this.canAfford(S); },
-  canAfford(S) { return this.options(S, 0, 1, S.factions[0].cash, true).some(o => o.n6 + o.n7 > 0); },
+  canAfford(S) { return this.options(S, 0, 1, S.factions[0].cash, true).some(o => this.nT(o) > 0); },
   canFortify(S, t) { return !S.over && S.phase === 'player' && this.mode(S).fortify && !S.fortified && t.owner === 0 && t.fort < CAMP.maxFort && S.factions[0].cash >= CAMP.fortCost; },
   fortify(S, t) { if (!this.canFortify(S, t)) return false; S.factions[0].cash -= CAMP.fortCost; t.fort++; S.fortified = true; this.note(S, 'You fortified ' + this.yours(S, t) + '.', 'you'); return true; },
   who(S, id) { return id < 0 ? 'the garrison' : id === 0 ? 'you' : S.factions[id].name; },
@@ -2901,8 +2930,8 @@ const Campaign = {
     const me = S.factions[0], fee = this.fee(S), cost = this.atkCost(S, 0, F); me.cash -= cost; if (cost) me.spent = S.day; S.atkN = (S.atkN | 0) + 1; S.stats.attacks++;
     const D = t.owner >= 0 ? S.factions[t.owner] : null; let R; const had = D ? D.cash : 0;   // v56: the defender's supplies before this battle (the side panel shows them until it is decided)
     if (D && this.rule(S).feeTo) this.give(S, D, fee);
-    if (D) { R = this.botDefence(S, D, t, { n6: F.n6, n7: F.n7, by: 0 }, false); D.cash -= R.cost; if (R.cost) D.spent = S.day; } else R = { n6: t.gar.n6, n7: t.gar.n7 };
-    const B = { kind: 'attack', tid: t.id, foe: t.owner, mine: { n6: F.n6, n7: F.n7 }, theirs: { n6: R.n6, n7: R.n7 }, fort: this.dw(S, t), guard: this.guard(S, t), cost: cost, fee: fee, paidMine: this.cost(S, 0, F), paidTheirs: D ? R.cost | 0 : 0, had: D ? had : null };
+    if (D) { R = this.botDefence(S, D, t, Object.assign(this.fz(F), { by: 0 }), false); D.cash -= R.cost; if (R.cost) D.spent = S.day; } else R = { n6: t.gar.n6, n7: t.gar.n7 };
+    const B = { kind: 'attack', tid: t.id, foe: t.owner, mine: this.fz(F), theirs: this.fz(R), fort: this.dw(S, t), guard: this.guard(S, t), cost: cost, fee: fee, paidMine: this.cost(S, 0, F), paidTheirs: D ? R.cost | 0 : 0, had: D ? had : null };
     // v53 (Logan): nothing comes back from a walkover - the tanks stay to hold the ground
     if (R.concede) { B.backMine = 0; this.capture(S, t, 0); this.note(S, 'You took ' + this.kind(S, t) + ' without a fight: ' + D.name + ' pulled out.', 'good'); B.walkover = true; return B; }
     B.a = this.lineup(S, me.nation, F, 0, true); B.b = this.lineup(S, this.nationOf(S, t), R, B.fort, false); S.pending = B; return B;
@@ -2921,7 +2950,7 @@ const Campaign = {
     else { if (won) { const e = S.factions[B.foe]; e.failT = t.id; e.failDay = S.day; S.ex = (S.ex || []).concat(t.id); this.note(S, 'You held ' + this.yours(S, t) + ' against ' + e.name + '.' + home, 'good'); } else { this.note(S, S.factions[B.foe].name + ' took ' + this.yours(S, t) + '.', 'bad'); this.capture(S, t, B.foe); } }
     return B;
   },
-  homeText(s, n) { const k = s ? s.s7 + s.s6 : 0; return (k === 1 ? '1 tank' : k + ' tanks') + ' came home: +' + n + ' supplies.'; },
+  homeText(s, n) { const k = s ? s.s7 + s.s6 + (s.s8 | 0) : 0; return (k === 1 ? '1 tank' : k + ' tanks') + ' came home: +' + n + ' supplies.'; },
   endPlayerPhase(S) { S.ev = []; this.endTurn(S); },
   // run the rivals' turns in order until one of them attacks you (returns { type: 'defend', ... }) or it is your turn again
   // ({ type: 'done' }). A rival attacks as long as it finds a target worth its supplies; S.tst: 0 = turn not started, 1 = attacking,
@@ -2943,7 +2972,7 @@ const Campaign = {
       // an attack on you waits for your answer; had = the attacker's supplies before it bought this force
       const paidA = this.cost(S, f.id, plan.force);
       if (t.owner === 0) { S.stats.defences++; ev.k = 'hit'; S.ev.push(ev); S.pending = { kind: 'defend', tid: t.id, foe: f.id, theirs: plan.force, fort: this.dw(S, t), guard: this.guard(S, t), fee: fee, open: true, had: f.cash + plan.cost, src: ev.src, paidTheirs: paidA }; return { type: 'defend', pend: S.pending }; }
-      const D = S.factions[t.owner], R = this.botDefence(S, D, t, { n6: plan.force.n6, n7: plan.force.n7, by: f.id }, false); D.cash -= R.cost; if (R.cost) D.spent = S.day;
+      const D = S.factions[t.owner], R = this.botDefence(S, D, t, Object.assign(this.fz(plan.force), { by: f.id }), false); D.cash -= R.cost; if (R.cost) D.spent = S.day;
       const sd = R.concede ? 0.01 : this.strength(R, this.dw(S, t)), from = this.who(S, t.owner), sa = this.strength(plan.force, 0);
       ev.won = this.rnd(S) < this.win(sa, sd); S.ev.push(ev);
       // v52: the winner's survivors come home (v53: none if the defender pulled out - they stay to hold it)
@@ -2962,7 +2991,7 @@ const Campaign = {
   playerDefend(S, F) {
     const B = S.pending, t = S.terr[B.tid], foe = S.factions[B.foe]; B.open = false;
     if (!F) { S.pending = null; this.note(S, 'You gave up ' + this.yours(S, t) + ' to ' + foe.name + '.', 'bad'); this.capture(S, t, foe.id); return { walkover: true }; }
-    const me = S.factions[0], cost = this.cost(S, 0, F); me.cash -= cost; if (cost) me.spent = S.day; B.mine = { n6: F.n6, n7: F.n7 }; B.cost = cost; B.paidMine = cost;
+    const me = S.factions[0], cost = this.cost(S, 0, F); me.cash -= cost; if (cost) me.spent = S.day; B.mine = this.fz(F); B.cost = cost; B.paidMine = cost;
     B.a = this.lineup(S, me.nation, F, B.fort, true); B.b = this.lineup(S, foe.nation, B.theirs, 0, false); return B;
   },
   // ---------- helpers for the screen ----------
@@ -2974,8 +3003,8 @@ const Campaign = {
   // strongest force a faction could put up in defence of t with everything it has (what an attacker has to plan for)
   worstCase(S, t) { if (t.owner < 0) return { n6: t.gar.n6, n7: t.gar.n7, s: this.strength(t.gar, t.fort), exact: true }; let top = null; for (const o of this.options(S, t.owner, CAMP.defTanks, this.capped(S, S.factions[t.owner], S.factions[t.owner].cash + (this.rule(S).feeTo ? this.fee(S) : 0)))) { o.s = this.strength(o, this.dw(S, t)); if (!top || o.s > top.s) top = o; } return top; },
   oddsWord(p) { return p < 0.2 ? 'Long shot' : p < 0.42 ? 'Underdog' : p < 0.58 ? 'Even fight' : p < 0.8 ? 'Favored' : 'Strong favorite'; },
-  // v39 (Logan): forces as counts by tier (tier 1 = WoT tier 6, tier 2 = tier 7); the free light tank is never mentioned
-  countText(F, fort) { const a = F.n7 | 0, b = (F.n6 | 0) + (fort || 0), p = []; if (a) p.push(a + ' tier 2'); if (b) p.push(b + ' tier 1'); return p.length ? p.join(' + ') + ' tank' + (a + b > 1 ? 's' : '') : 'no tanks'; },
+  // v39 (Logan): forces as counts by tier (tier 1 = WoT tier 6, tier 2 = tier 7, v59 tier 3 = tier 8); the free light tank is never mentioned
+  countText(F, fort) { const c = F.n8 | 0, a = F.n7 | 0, b = (F.n6 | 0) + (fort || 0), p = []; if (c) p.push(c + ' tier 3'); if (a) p.push(a + ' tier 2'); if (b) p.push(b + ' tier 1'); return p.length ? p.join(' + ') + ' tank' + (a + b + c > 1 ? 's' : '') : 'no tanks'; },
   forceText(nation, F, fort) { const ks = this.keys(nation, F, fort), c = new Map(); for (const k of ks) c.set(k, (c.get(k) || 0) + 1); return [...c].map(([k, n]) => (n > 1 ? n + '× ' : '') + TANKS[k].name).join(', '); },
   summary(S) { return S.factions[0].name + ' team \u00b7 ' + this.mode(S).name + (S.draft ? ' \u00b7 drafting' : ' \u00b7 day ' + S.day + ' \u00b7 ' + this.owned(S, 0).length + ' of ' + S.terr.length + ' territories'); },
   save(S) { try { if (S.over) localStorage.removeItem('tk_camp'); else localStorage.setItem('tk_camp', JSON.stringify(S)); } catch (e) { } },
@@ -3331,9 +3360,10 @@ const CampUI = {
   forceSteps(S, o) { const me = S.factions[0], st = Campaign.ladder(S, 0, o.slots, o.atk); let lim = 0; st.forEach((F, i) => { if (F.cost <= me.cash) lim = i; }); return { st: st, lim: lim }; },
   // v54 (Logan): a force with its free tanks named - '4 tier 2 tanks + 3 tier 1 from walls' (a capital looked like it had bought 7)
   forceLine(F, fd, g, walls) { const base = Campaign.countText(F, 0); fd = fd | 0; g = g | 0; if (!fd) return base; const w = Math.max(0, fd - g), p = [];
-    if (w) p.push(w + ' tier 1 from walls'); if (g) p.push(g + ' tier 1 guard' + (g > 1 ? 's' : '')); return (F.n6 + F.n7 ? base + ' + ' : '') + p.join(' + '); },
+    if (w) p.push(w + ' tier 1 from walls'); if (g) p.push(g + ' tier 1 guard' + (g > 1 ? 's' : '')); return (Campaign.nT(F) ? base + ' + ' : '') + p.join(' + '); },
   forceRows(nation, F, fort, guard) {
-    const N = NATIONS[nation], R = { light: [{ k: N.l, tier: 0 }], medium: [], heavy: [] };
+    const N = NATIONS[nation], R = { light: [{ k: N.l, tier: 0 }], medium: [], heavy: [] }, n8 = F.n8 | 0;
+    for (let i = 0; i < n8; i++) (i < Math.ceil(n8 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(n8 / 2) ? N.h8 : N.m8, tier: 3 });   // v59
     for (let i = 0; i < F.n7; i++) (i < Math.ceil(F.n7 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(F.n7 / 2) ? N.h7 : N.m7, tier: 2 });
     for (let i = 0; i < F.n6; i++) (i < Math.ceil(F.n6 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(F.n6 / 2) ? N.h6 : N.m6, tier: 1 });
     for (let i = 0; i < (fort || 0); i++) R.heavy.push({ k: N.h6, tier: 1, wall: i < (guard || 0) ? 'GUARD' : 'WALLS' }); return R;
@@ -3347,7 +3377,7 @@ const CampUI = {
     let cap = { medium: 0, heavy: 0 }; for (const F of st) { const R = this.forceRows(me.nation, F, o.fort, o.guard); cap.medium = Math.max(cap.medium, R.medium.length); cap.heavy = Math.max(cap.heavy, R.heavy.length); }
     const img = k => { try { return Preview.still('slot:' + k + ':' + col, 132, 74, () => Preview.tank(k, col), 0.3); } catch (e) { return ''; } }; for (const k of NATIONS[me.nation].tanks) img(k);   // warm the cache: sliding stays snappy
     el.innerHTML = '<div class="sh fsh"><div class="sh-t">' + o.title + '</div><div class="fs-spend"><b id="fs-cost"></b></div>' + (o.info ? '<div class="sh-i">' + o.info + '</div>' : '') +
-      '<div id="fs-rows"></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + ' a tank' + (o.atk && Campaign.fee(S) ? ' + ' + this.sup(Campaign.fee(S)) + ' attack fee' : '') + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
+      '<div id="fs-rows"></div><div class="fs-price" id="fs-price">Tier 1 ' + this.sup(CAMP.cost[6] + (o.atk ? Campaign.surcharge(S) : 0)) + ' \u00b7 Tier 2 ' + this.sup(CAMP.cost[7] + (o.atk ? Campaign.surcharge(S) : 0)) + (Campaign.t3(S) ? ' \u00b7 Tier 3 ' + this.sup(CAMP.cost[8] + (o.atk ? Campaign.surcharge(S) : 0)) : '') + ' a tank' + (o.atk && Campaign.fee(S) ? ' + ' + this.sup(Campaign.fee(S)) + ' attack fee' : '') + (o.atk && Campaign.surcharge(S) ? ' (supply lines stretched)' : '') + '</div><div id="fs-sl"></div><div class="rowb">' + (o.cancelText ? '<button class="btn" id="sh-no">' + o.cancelText + '</button>' : '') + (o.altText ? '<button class="big alt2" id="sh-alt"></button>' : '') + '<button class="big go" id="sh-ok"></button></div></div>';
     el.classList.remove('hidden'); this.grab(el, o.arrow);
     const rowsEl = this.$('fs-rows'), names = { light: 'Light tanks', medium: 'Medium tanks', heavy: 'Heavy tanks' }, prev = {};
     rowsEl.innerHTML = ['light', 'medium', 'heavy'].filter(r => r === 'light' || cap[r]).map(r => '<div class="fs-row"><div class="fs-lab">' + names[r] + '</div><div class="fs-slots" id="fs-' + r + '">' + Array.from({ length: r === 'light' ? 1 : cap[r] }, (_, i) => '<div class="fs-slot" data-i="' + i + '"></div>').join('') + '</div></div>').join('');
@@ -3357,15 +3387,15 @@ const CampUI = {
         if ((prev[r + i] || '') === id) return; prev[r + i] = id;
         s.innerHTML = t ? '<img alt="" src="' + img(t.k) + '"><i class="fs-t' + t.tier + '">' + (t.wall ? t.wall : t.tier ? 'TIER ' + t.tier : 'FREE') + '</i>' : ''; s.classList.toggle('on', !!t); if (t) { s.classList.remove('drop'); void s.offsetWidth; s.classList.add('drop'); } }); } };
     const upd = () => {
-      const none = o.min1 && F.n6 + F.n7 === 0; this.$('fs-cost').innerHTML = 'Spend ' + this.sup(F.cost);
+      const none = o.min1 && Campaign.nT(F) === 0; this.$('fs-cost').innerHTML = 'Spend ' + this.sup(F.cost);
       const ok = this.$('sh-ok'); ok.innerHTML = none ? 'ADD A TANK' : o.okText + ' ' + this.sup(F.cost); ok.disabled = none; ok.style.opacity = none ? 0.5 : 1;
       if (o.altText) this.$('sh-alt').innerHTML = o.altText + ' ' + Math.round(100 * Campaign.win(Campaign.strength(F, o.fort || 0) * dm, o.enemyS())) + '%'; paintRows();
     };
     const sl = mkSlider(this.$('fs-sl'), { min: 0, max: st.length - 1, value: st.indexOf(F), labels: st.map(() => ''), limit: () => FS.lim, onChange: v => { F = st[v]; upd(); } }); this.$('fs-sl').classList.add('noticks');
-    Object.defineProperty(this, 'sheetF', { configurable: true, get: () => ({ n6: F.n6, n7: F.n7 }), set: () => { } });   // tests read the current force
-    this.sheetSet = (a, c) => { const i = st.findIndex(X => X.n6 === a && X.n7 === c); if (i >= 0 && i <= FS.lim) { sl.set(i); F = st[i]; upd(); } };
-    if (o.cancelText) this.$('sh-no').onclick = () => o.onCancel(); this.$('sh-ok').onclick = () => { if (o.min1 && F.n6 + F.n7 === 0) return; o.onOk({ n6: F.n6, n7: F.n7 }); };
-    if (o.altText) this.$('sh-alt').onclick = () => o.onAlt({ n6: F.n6, n7: F.n7 });
+    Object.defineProperty(this, 'sheetF', { configurable: true, get: () => Campaign.fz(F), set: () => { } });   // tests read the current force
+    this.sheetSet = (a, c, e) => { const i = st.findIndex(X => X.n6 === a && X.n7 === c && (X.n8 | 0) === (e | 0)); if (i >= 0 && i <= FS.lim) { sl.set(i); F = st[i]; upd(); } };
+    if (o.cancelText) this.$('sh-no').onclick = () => o.onCancel(); this.$('sh-ok').onclick = () => { if (o.min1 && Campaign.nT(F) === 0) return; o.onOk(Campaign.fz(F)); };
+    if (o.altText) this.$('sh-alt').onclick = () => o.onAlt(Campaign.fz(F));
     upd();
   },
   srcFor(t, f) { const S = this.S, sup = Campaign.supplied(S, f), near = t.adj.filter(j => S.terr[j].owner === f); const s = near.find(j => sup.has(j)); return s === undefined ? near[0] : s; },
@@ -3412,12 +3442,12 @@ const CampUI = {
       onOk: F => { this.closeSheet(); const R = Campaign.playerDefend(S, F); Campaign.save(S); this.fight(R); },
       onAlt: F => { this.closeSheet(); Campaign.playerDefend(S, F); Campaign.save(S); this.autoBattle(); } });
   },
-  rules(S) { const R = Campaign.rule(S || { rules: this.pick.rules }), rf = R.refund || {};
+  rules(S) { const R = Campaign.rule(S || { rules: this.pick.rules }), rf = R.refund || {}, t3 = S ? (Campaign.t3(S) ? ', tier 3 ' + this.sup(CAMP.cost[8]) : '') : ', tier 3 ' + this.sup(CAMP.cost[8]) + ' (Offensive and Total War)';
     const home = rf.atk && rf.def ? 'tanks you bought that live through a battle pay back what they cost' : rf.def ? 'tanks you bought to defend that live through the battle pay back what they cost; attackers\' tanks do not' : rf.atk ? 'tanks you bought to attack that live through the battle pay back what they cost' : '';
     return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land; the capital itself is razed to plain land. Lose yours and it is over.',
     '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Every capital pays 3 a turn, whatever your place in the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
-    '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + (R.fee ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
+    '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + t3 + (R.fee ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
     '<b>Defending:</b> you see the attacking force, then fight or give it up. Attackers bring up to ' + CAMP.maxTanks + ' tanks; defenders up to ' + CAMP.defTanks + ', plus their walls (the same for you and the rivals). <b>Walls</b> add a free tier 1 tank per level' + (R.guard ? '; every territory also has ' + (R.guard > 1 ? R.guard + ' free <b>guard</b> tanks' : 'a free <b>guard</b> tank') : '') + '.',
     home ? '<b>Survivors come home:</b> ' + home + '. If the defender gives up, nothing comes back: those tanks stay to hold the ground.' : '<b>Tanks you buy are spent</b> in the battle, win or lose.',
     '<b>Tank factories</b> take ' + this.sup(CAMP.factoryOff) + ' off one of their owner\'s tanks in every battle (two factories, two tanks). <b>Sea routes</b> (dashes with a boat) join two coasts like a border.',
@@ -3430,7 +3460,7 @@ const CampUI = {
     const foeN = B.foe >= 0 ? S.factions[B.foe].nation : t.gar ? t.gar.nation : S.factions[0].nation;
     App.battle = { kind: 'campaign', enemyText: 'Enemy: ' + Campaign.countText(B.theirs, B.kind === 'attack' ? B.fort : 0), endNote: g => { const k = Campaign.kind(S, t), y = Campaign.yours(S, t); return (B.kind === 'attack' ? (g.result === 'win' ? 'You took ' + k + '.' : g.result === 'draw' ? 'Time ran out: the defenders hold.' : 'The attack failed.') : (g.result === 'loss' ? (cap0 ? 'Your capital has fallen.' : 'You lost ' + y + '.') : (g.result === 'draw' ? 'Time ran out: you hold ' : 'You hold ') + y + '.')) + this.homeNote(B, g); } };
     // v43 (Logan): you start in your strongest tank (tier 2 before tier 1, heavy before medium before light); you can still switch
-    const pw = q => { const d = TANKS[q.key]; return (d.tier >= 7 ? 20 : d.cls === 'light' ? 0 : 10) + (d.cls === 'heavy' ? 2 : d.cls === 'medium' ? 1 : 0) + d.hp / 1e4; }; let pi = 0; B.a.forEach((q, i) => { if (pw(q) > pw(B.a[pi])) pi = i; });
+    const pw = q => { const d = TANKS[q.key]; return (d.tier >= 8 ? 30 : d.tier >= 7 ? 20 : d.cls === 'light' ? 0 : 10) + (d.cls === 'heavy' ? 2 : d.cls === 'medium' ? 1 : 0) + d.hp / 1e4; }; let pi = 0; B.a.forEach((q, i) => { if (pw(q) > pw(B.a[pi])) pi = i; });
     App.launch({ map: Campaign.battleMap(S, t), teams: { a: B.a, b: B.b, player: pi }, colors: { a: S.factions[0].col, b: B.foe >= 0 ? S.factions[B.foe].col : CAMP.neutralCol } }, { pick: true });
   },
   // the replay event for the battle in S.pending (worked out before the result changes the owners)
@@ -3442,13 +3472,13 @@ const CampUI = {
     this.coinsDone(); this.coinHold = S.over ? 0 : B.backMine | 0;   // v52: the survivors' supplies fly home from the battlefield once the board has caught up
     this.open(); this.play([ev], owners, () => { if (pre && S.log.length) this.toast(pre + S.log[S.log.length - 1].txt); else if (B.backMine) this.toast(Campaign.homeText(B.sv && B.sv.mine, B.backMine)); if (S.over) return this.finish(prev); this.paint(); this.flyCoins(t); if (B.kind === 'defend') this.continueEnemy(); });
   },
-  // v52: bought tanks (the first n7 + n6 of a side's lineup) still alive at the end of a played battle
-  survOf(g, team, F) { let s7 = 0, s6 = 0; if (!g || !F) return { s7: 0, s6: 0 }; g.tanks.filter(q => q.team === team).forEach((q, j) => { if (!q.alive) return; if (j < F.n7) s7++; else if (j < F.n7 + F.n6) s6++; }); return { s7: s7, s6: s6 }; },
+  // v52: bought tanks (the first n8 + n7 + n6 of a side's lineup) still alive at the end of a played battle
+  survOf(g, team, F) { let s7 = 0, s6 = 0, s8 = 0; if (!g || !F) return { s7: 0, s6: 0, s8: 0 }; const a = F.n8 | 0, b = a + F.n7, c = b + F.n6; g.tanks.filter(q => q.team === team).forEach((q, j) => { if (!q.alive) return; if (j < a) s8++; else if (j < b) s7++; else if (j < c) s6++; }); return { s7: s7, s6: s6, s8: s8 }; },
   // v57: no supply cap any more - show ' / N \u00b7' only if a cap is set
   capTxt(S, f) { const c = Campaign.capOf(S, f); return isFinite(c) ? ' / ' + c + ' \u00b7' : ''; },
   homeNote(B, g) { const me = this.S.factions[0], sv = this.survOf(g, 0, B.mine), n = Math.min(Campaign.capOf(this.S, me) - me.cash, Campaign.refundOf(this.S, B.mine, B.paidMine, sv, B.kind === 'attack' ? 'atk' : 'def')); return n > 0 ? ' ' + Campaign.homeText(sv, n) : ''; },
   // a forfeit (battle left before the end) brings nobody of yours home; whoever is still standing on their side goes home
-  battleSv(B, g) { return g ? { mine: g.over ? this.survOf(g, 0, B.mine) : { s7: 0, s6: 0 }, theirs: this.survOf(g, 1, B.theirs) } : null; },
+  battleSv(B, g) { return g ? { mine: g.over ? this.survOf(g, 0, B.mine) : { s7: 0, s6: 0, s8: 0 }, theirs: this.survOf(g, 1, B.theirs) } : null; },
   // v56 (Logan lost a won defense): the result is saved the moment the battle ends, before the end screen, so a reload or the
   // app closing there cannot lose it - resume() settles a battle that already has a result
   battleEnded(g) { const S = this.S, B = S && S.pending; if (!B || !g || !g.over || B.done) return; B.done = { r: g.result, sv: this.battleSv(B, g) }; Campaign.save(S); },
@@ -3923,8 +3953,8 @@ const Preview = {
   tankImg(key, col, w, h) { return this.still('t:' + key + ':' + col + ':' + w + 'x' + h, w, h, () => this.tank(key, col), 0.4); },
   // the five tanks of a nation side by side, heavies at the back
   lineupImg(nation, col, w, h) {
-    const N = NATIONS[nation], ks = [N.h7, N.m7, N.h6, N.m6, N.l];
-    return this.still('l:' + nation + ':' + col + ':' + w + 'x' + h, w, h, () => { const g = new THREE.Group(); ks.forEach((k, i) => { const t = this.tank(k, col); t.position.set((i - 2) * -2.4, 0, (i - 2) * 3.3); g.add(t); }); return g; }, 0.36);
+    const N = NATIONS[nation], ks = [N.h8, N.m8, N.h7, N.m7, N.h6, N.m6, N.l], c = (ks.length - 1) / 2;   // v59: + tier 3
+    return this.still('l:' + nation + ':' + col + ':' + w + 'x' + h, w, h, () => { const g = new THREE.Group(); ks.forEach((k, i) => { const t = this.tank(k, col); t.position.set((i - c) * -2.4, 0, (i - c) * 3.3); g.add(t); }); return g; }, 0.36);
   },
   // the turntable: the selected tank turns slowly in el (a div). Call again to change tank or color; stopSpin() when leaving
   spin(el, key, col) {
@@ -4001,7 +4031,7 @@ const App = {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.game && !this.game.over) this.setPaused(true); });
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('touchmove', e => { if (e.target.closest && !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
-    window.TK = { TANKS: TANKS, TANK_KEYS: TANK_KEYS, SIMF: TKF_SIM };   // test/debug access (SIMF: sim test switches)
+    window.TK = { TANKS: TANKS, TANK_KEYS: TANK_KEYS, SIMF: TKF_SIM, NATIONS: NATIONS, Game: Game };   // test/debug access (SIMF: sim test switches)
     window.CampUI = CampUI; window.Campaign = Campaign; window.CAMP = CAMP; window.CampScene = CampScene;
     this.buildMenu();
     const tank = this.params.get('tank'); if (tank || this.params.has('auto')) this.start(tankKey(tank || 'e8'));
@@ -4096,8 +4126,8 @@ const App = {
     for (const n of Object.keys(NATIONS)) { const b = document.createElement('button'); b.textContent = n.toUpperCase(); b.id = 'nat-' + n; if (n === pn.nation) b.className = 'on'; b.onclick = () => { pn.nation = n; localStorage.setItem('tk_nation', n); this.paintPlayNow(); }; seg.appendChild(b); }
     const d = TANKS[pn.tank]; $('pn-name').innerHTML = '<small>' + (d.cls === 'light' ? 'Light tank' : 'Tier ' + tierNo(d.tier) + ' ' + d.cls) + '</small>' + d.name; $('pn-rate').innerHTML = rateBars(d) + (this.autoCannonNote(pn.tank) ? '<div class="pk-auto">' + this.autoCannonNote(pn.tank) + '</div>' : '');
     try { Preview.spin($('pn-spin'), pn.tank, col); } catch (e) { console.warn('preview', e); }
-    const el = $('pn-cards'); el.innerHTML = '';
-    for (const k of N.tanks) { const t = TANKS[k], c = document.createElement('button'); c.className = 'tcard' + (k === pn.tank ? ' on' : ''); c.id = 'card-' + k; let img = ''; try { img = Preview.tankImg(k, col, 150, 84); } catch (e) { }
+    const el = $('pn-cards'); el.innerHTML = ''; el.classList.add('t7');   // v59: one row per tier - light + tier 1, then tier 2, then tier 3
+    for (const k of N.tanks) { const t = TANKS[k], c = document.createElement('button'); c.className = 'tcard' + (k === pn.tank ? ' on' : '') + (t.tier >= 7 ? ' wide' : ''); c.id = 'card-' + k; let img = ''; try { img = Preview.tankImg(k, col, 150, 84); } catch (e) { }
       c.innerHTML = (img ? '<img alt="" src="' + img + '">' : '') + '<b>' + t.name + '</b><small>' + (t.cls === 'light' ? 'Light' : 'Tier ' + tierNo(t.tier) + ' ' + t.cls) + '</small>' + (this.autoCannonNote(k) ? '<em class="autoc">AUTO CANNON</em>' : ''); c.onclick = () => { pn.tank = k; localStorage.setItem('tk_tank', k); this.paintPlayNow(); }; el.appendChild(c); }
   },
   // v44: with 'one thumb, fire on release' a light tank fires by itself - say so wherever you pick a tank
