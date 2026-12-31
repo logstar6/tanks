@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v57';
+const VERSION = 'v58';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2497,12 +2497,12 @@ const CAMP = {
   // v36: the map starts empty and is drafted. Depots / fortresses / factories are on it before the draft, fewer than there are teams.
   // est (v37) = battles to win, 10th-90th percentile, for an auto-player 15% better in battle (test/campsim.mjs, 600 campaigns a mode)
   modes: {
-    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, est: '3-11 battles',
-      blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals.' },
-    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, est: '5-13 battles',
-      blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over.' },
-    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, est: '5-14 battles',
-      blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, and you can fortify your own land.' },
+    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, est: '3-11 battles',
+      blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals. A sea route links far coasts.' },
+    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, est: '5-13 battles',
+      blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over. Sea routes link far coasts.' },
+    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, sea: true, seaN: 3, est: '5-14 battles',
+      blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, sea routes, and you can fortify your own land.' },
   },
   // rival characters: how they spend, when they strike and what they go for (cut = how much they value starving a rival). v37: hidden from the player
   types: {
@@ -2593,6 +2593,7 @@ const Campaign = {
       if (!S.regions) throw new Error('campaign: no region split');
       S.sea = M.sea && !CAMP.ab.noSea ? this.addSeaLanes(S) : [];
       S.draft = { kind: 'region', seq: CAMP.ab.regFwd ? order.slice() : order.slice().reverse(), i: 0, per: 1 }; return S; }
+    S.sea = M.sea && !CAMP.ab.noSea ? this.addSeaLanes(S) : [];   // v58: Offensive / Total War have sea routes too
     // snake draft in dice order, reversed every round; the first round is the capitals
     for (let k = 0; k < per; k++) seq.push(...(k % 2 ? order.slice().reverse() : order));
     S.draft = { seq: seq, i: 0, per: per }; return S;
@@ -2625,9 +2626,33 @@ const Campaign = {
     for (const id of g.terr) { const t = T[id]; v += 1 + (t.special === 'depot' ? 1 : 0) + (id === g.cap ? 2 : 0) + (t.special === 'fort' ? 0.8 : 0) + (t.special === 'factory' ? 1.5 : 0); b += t.adj.filter(j => o[j] !== g.id).length; }
     return v - 0.25 * b;
   },
+  // v58 (Logan: the route looked like a short loop round a choke point - 'stretch to the other side', more ports, more attack angles):
+  // M.seaN routes along the OUTSIDE of the board, each between two coastal territories on the same side of it (a stretch of rim coast
+  // at least 4 long), picked to join places far apart by land (most hops, recounted after each route), regions that don't touch
+  // first, longer voyages preferred a little (none under 35, shore to shore). No capitals, one port per territory, ports 24+ apart. A sea route is a normal
+  // border: attacks and supply go across it. ab.seaN = test override; ab.oldSea = the v48 rule below
+  addSeaLanes(S) {
+    if (CAMP.ab.oldSea) return this.addSeaLanesV48(S);
+    const T = S.terr, M = CAMP.modes[S.mode] || {}, R = S.regions, want = CAMP.ab.seaN || M.seaN || 1, W = CAMP.W, H = CAMP.H, E = 0.01, out = [], used = [], r = mulberry32((S.seed ^ 0x51ab3c) >>> 0);
+    const on = (p, s) => s === 0 ? p[1] < E : s === 1 ? p[0] > W - E : s === 2 ? p[1] > H - E : p[0] < E;
+    const sides = T.map(t => { const s = []; for (let i = 0; i < t.poly.length; i++) { const p = t.poly[i], q = t.poly[(i + 1) % t.poly.length]; for (let k = 0; k < 4; k++) if (on(p, k) && on(q, k) && Math.hypot(p[0] - q[0], p[1] - q[1]) >= 4 && !s.includes(k)) s.push(k); } return s; });
+    const isCap = id => !!(R && R.some(g => g.cap === id)), apart = (a, b) => !!(R && !R[a.reg].terr.some(x => T[x].adj.some(j => T[j].reg === b.reg)));
+    // rim points of t on side s (its rim edges sampled every ~2), for the length of the voyage between two territories
+    const rim = T.map(t => [0, 1, 2, 3].map(s => { const o = []; for (let i = 0; i < t.poly.length; i++) { const p = t.poly[i], q = t.poly[(i + 1) % t.poly.length]; if (!on(p, s) || !on(q, s)) continue; const n = Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 2)); for (let k = 0; k <= n; k++) o.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]); } return o; }));
+    const voyage = (a, b) => { let d = 1e9; for (const s of sides[a.id]) if (sides[b.id].includes(s)) for (const p of rim[a.id][s]) for (const q of rim[b.id][s]) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1])); return d; };
+    for (let k = 0; k < want; k++) {
+      const hop = this.hops(T); let best = null, bs = -1e9;
+      for (const a of T) for (const b of T) {
+        if (b.id <= a.id || isCap(a.id) || isCap(b.id) || a.adj.includes(b.id) || (R && a.reg === b.reg) || !sides[a.id].some(s => sides[b.id].includes(s))) continue;
+        if ([a, b].some(t => used.some(u => u === t.id || Math.hypot(T[u].x - t.x, T[u].y - t.y) < (CAMP.ab.seaGap || M.seaGap || 24)))) continue;
+        const L = voyage(a, b); if (L < (CAMP.ab.seaMin || 35)) continue;   // shore to shore along the rim: no short hops across a bay
+        const sc = hop[a.id][b.id] + (apart(a, b) ? 4 : 0) + L / 80 + 0.4 * r(); if (sc > bs) { bs = sc; best = [a.id, b.id]; } }
+      if (!best) break; T[best[0]].adj.push(best[1]); T[best[1]].adj.push(best[0]); out.push(best); used.push(best[0], best[1]); }
+    return out;
+  },
   // v48 (Logan, like Risk): regions that don't touch get a sea route - the closest pair of their territories (not capitals) whose
   // straight line crosses the least land of other regions. A sea route is a normal border: attacks and supply go across it.
-  addSeaLanes(S) {
+  addSeaLanesV48(S) {
     const T = S.terr, R = S.regions, out = [], inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
     for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
       const A = R[i], B = R[j]; if (A.terr.some(a => T[a].adj.some(k => T[k].reg === B.id))) continue; let best = null, bs = 1e9;
@@ -3506,16 +3531,17 @@ const CampScene = {
     this.cam = new THREE.PerspectiveCamera(26, 1, 20, 1200); this.base = null; this.view = { z: 1, x: 0, y: 0 };
     const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 10), cone = new THREE.ConeGeometry(1, 1, 7), pyr = new THREE.ConeGeometry(1, 1, 4); pyr.rotateY(Math.PI / 4);
     this.geo = { box: box, cyl: cyl, cone: cone, pyr: pyr };
+    const VP = this.coast(S);
     for (const t of S.terr) {
-      const r = mulberry32((S.seed ^ (t.id * 2654435761)) >>> 0), h = 1.5 + r() * 1.7, G = new THREE.Group(); G.position.y = 0.6;
+      const r = mulberry32((S.seed ^ (t.id * 2654435761)) >>> 0), h = 1.5 + r() * 1.7, G = new THREE.Group(), vp = VP[t.id].pts; G.position.y = 0.6;
       // shallows + dark base (the gaps between tiles read as borders), then the bevelled tile itself
-      const shal = new THREE.Mesh(new THREE.ShapeGeometry(this.shape(t.poly, t.x, t.y, 0, 1.13)), this.mat(0x3f8fb0)); shal.rotation.x = -Math.PI / 2; shal.position.y = 0.06; shal.receiveShadow = true; sc.add(shal);
-      const bg = new THREE.ExtrudeGeometry(this.shape(t.poly, t.x, t.y, 0, 1.01), { depth: 0.6, bevelEnabled: false }); bg.rotateX(-Math.PI / 2); const base = new THREE.Mesh(bg, this.mat(0x2a2f25)); base.receiveShadow = true; sc.add(base);
-      const tg = new THREE.ExtrudeGeometry(this.shape(t.poly, t.x, t.y, 0.75), { depth: h, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1, steps: 1 }); tg.rotateX(-Math.PI / 2);
+      const shal = new THREE.Mesh(new THREE.ShapeGeometry(this.shape(vp, t.x, t.y, 0, 1.13)), this.mat(0x3f8fb0)); shal.rotation.x = -Math.PI / 2; shal.position.y = 0.06; shal.receiveShadow = true; sc.add(shal);
+      const bg = new THREE.ExtrudeGeometry(this.shape(vp, t.x, t.y, 0, 1.01), { depth: 0.6, bevelEnabled: false }); bg.rotateX(-Math.PI / 2); const base = new THREE.Mesh(bg, this.mat(0x2a2f25)); base.receiveShadow = true; sc.add(base);
+      const tg = new THREE.ExtrudeGeometry(this.shape(vp, t.x, t.y, 0.75), { depth: h, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1, steps: 1 }); tg.rotateX(-Math.PI / 2);
       const top = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), side = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
       const mesh = new THREE.Mesh(tg, [top, side]); mesh.castShadow = true; mesh.receiveShadow = true; G.add(mesh);
       const P = new THREE.Group(), topY = h + 0.5; P.position.set(t.x - W2, topY, t.y - H2); P.scale.setScalar(1.9); G.add(P);
-      const T = { t: t, G: G, top: top, side: side, P: P, h: topY, flags: [], lift: 0, r: r };
+      const T = { t: t, G: G, top: top, side: side, P: P, h: topY, flags: [], lift: 0, r: r, vp: vp, vpT: VP[t.id].tag };
       let inr = 99; for (let i = 0; i < t.poly.length; i++) { const a = t.poly[i], b = t.poly[(i + 1) % t.poly.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; inr = Math.min(inr, Math.abs((b[0] - a[0]) * (a[1] - t.y) - (a[0] - t.x) * (b[1] - a[1])) / L); }
       T.inr = inr; this.props(T, S); this.walls(T); this.numDecal(T);
       // attack marker (ring on the ground + arrow above) and selection ring
@@ -3527,47 +3553,108 @@ const CampScene = {
       if (T.castle) { const cr = this.crown(); cr.position.set(0, 8.4, -1); cr.visible = false; P.add(cr); T.crown = cr; }
       T.ring = ring; T.arrow = arrow; sc.add(G); this.tiles[t.id] = T;
     }
+    this.bnd = []; for (const T of this.tiles) if (T) for (const p of T.vp) this.bnd.push(p);   // v58: what the whole-board view must show
     this.seaRoutes(S);
     this.built = false; this.sync(S, -1); this.built = true; this.setSky(this.sky); for (const T of this.tiles) this.wallSet(T);
+  },
+  // v58 (Logan: the board's outer edge doesn't need to be a perfect rectangle - looks only): the shape every tile is DRAWN with. Rim
+  // edges (on the board's rectangle) are cut into ~2-long pieces and pushed out or in by a smooth seeded wave of the place on the rim -
+  // so two tiles that meet at the rim move their shared corner alike - and the board's corners are rounded. Lake and bay shores get a
+  // gentle bulge per edge (ends fixed). Neighbours, roads, battles and the rules still use t.poly. Returns per tile { pts, tag }:
+  // tag = rim side 0-3 (top, right, bottom, left) for rim points, -2 for shore points, -1 for the rest
+  coast(S) {
+    const W = CAMP.W, H = CAMP.H, Pm = 2 * (W + H), E = 0.01, Rc = 12, rr = mulberry32((S.seed ^ 0x2c1b3c6d) >>> 0), ph = [rr(), rr(), rr()].map(v => v * Math.PI * 2);
+    const on = (p, s) => s === 0 ? p[1] < E : s === 1 ? p[0] > W - E : s === 2 ? p[1] > H - E : p[0] < E, side = p => { for (let s = 0; s < 4; s++) if (on(p, s)) return s; return -1; };
+    const per = p => p[1] < E ? p[0] : p[0] > W - E ? W + p[1] : p[1] > H - E ? W + H + (W - p[0]) : 2 * W + H + (H - p[1]);
+    const wave = s => { const u = 2 * Math.PI * s / Pm; return clamp(0.5 + 2.4 * Math.sin(7 * u + ph[0]) + 1.4 * Math.sin(16 * u + ph[1]) + 0.7 * Math.sin(33 * u + ph[2]), -2.2, 4.5); };
+    const move = p => { const s = side(p); if (s < 0) return p; let x = p[0], y = p[1], nx = [0, 1, 0, -1][s], ny = [-1, 0, 1, 0][s];
+      const cx = x < Rc ? Rc : x > W - Rc ? W - Rc : null, cy = y < Rc ? Rc : y > H - Rc ? H - Rc : null;
+      if (cx != null && cy != null) { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; nx = dx / L; ny = dy / L; x = cx + nx * Rc; y = cy + ny * Rc; }
+      const d = wave(per(p)); return [x + nx * d, y + ny * d]; };
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06, water = S.water || [], T = S.terr;
+    const shared = (t, a, b) => T.some(o => o !== t && o.poly.some(p => near(p, a)) && o.poly.some(p => near(p, b)));
+    const shore = (a, b) => water.some(P => P.some(p => near(p, a)) && P.some(p => near(p, b)));
+    const out = [];
+    for (const t of T) { const P = t.poly, pts = [], tag = [];
+      for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); pts.push(move(a)); tag.push(side(a));
+        const s = [0, 1, 2, 3].find(k => on(a, k) && on(b, k));
+        if (s != null) { const n = Math.ceil(L / 2); for (let k = 1; k < n; k++) { pts.push(move([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n])); tag.push(s); } }
+        else if (L > 2 && !shared(t, a, b) && shore(a, b)) { const A = move(a), B = move(b), n = Math.max(2, Math.ceil(L / 2.2)), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, h = Math.sin(mx * 12.9898 + my * 78.233) * 43758.5453, w = (h - Math.floor(h)) * 1.5 - 0.5;
+          let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; if (nx * (mx - t.x) + ny * (my - t.y) < 0) { nx = -nx; ny = -ny; } const amp = Math.min(2.0, 0.15 * L) * w;
+          for (let k = 1; k < n; k++) { const f = k / n, bulge = amp * Math.sin(Math.PI * f); pts.push([A[0] + (B[0] - A[0]) * f + nx * bulge, A[1] + (B[1] - A[1]) * f + ny * bulge]); tag.push(-2); } } }
+      out[t.id] = { pts: pts, tag: tag }; }
+    return out;
   },
   // v54 (Logan): sea routes as part of the toy board - a wooden pier on the facing coast of each of the two territories, a dashed
   // track across the water from pier to pier (bowed round any land in the way), and a little sailboat bobbing halfway. The track
   // turns gold while either end is selected. (v48 drew a 2D dashed line from tile centre to tile centre with an anchor icon.)
+  // v58: each end gets a proper dock - a long plank pier on a dark underlay (reads against the sea from the whole-board view), posts, a
+  // crate stack and a lantern at the tip, and a little boathouse with a slate roof on the shore. Piers sit on the stretch
+  // of rim coast both territories share (the route runs round the outside of the board); routes saved before v58 that cross a lake
+  // use any shore. The track is a curve between the pier tips, bowed outward until it clears every tile.
   seaRoutes(S) {
-    this.routes = []; const W2 = CAMP.W / 2, H2 = CAMP.H / 2, G = this.geo, wood = this.mat(0x8a6440), post = this.mat(0x5b4028);
+    this.routes = []; const W2 = CAMP.W / 2, H2 = CAMP.H / 2, G = this.geo, deck = this.mat(0xcf9f62), under = this.mat(0x2a1c10), post = this.mat(0x5b4028), crate = this.mat(0xa77b45);
     const inP = (x, y, P) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
-    const edgePts = P => { const out = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; for (let k = 0; k < 6; k++) out.push([a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6]); } return out; };
-    const grow = (t, k) => t.poly.map(p => [t.x + (p[0] - t.x) * k, t.y + (p[1] - t.y) * k]);
+    const grow = (T, k) => T.vp.map(p => [T.t.x + (p[0] - T.t.x) * k, T.t.y + (p[1] - T.t.y) * k]);
+    const polys = this.tiles.filter(Boolean).map(T => grow(T, 1.1));
+    // candidate pier roots: rim points on a side both share, else any shore / rim point, else every point of the drawn shape
+    const cands = (T, sides) => { let c = T.vp.filter((p, i) => sides.includes(T.vpT[i])); if (!c.length) c = T.vp.filter((p, i) => T.vpT[i] !== -1); return c.length ? c : T.vp; };
     for (const pr of S.sea || []) {
-      const A = S.terr[pr[0]], B = S.terr[pr[1]]; if (!A || !B) continue; let best = null;
-      for (const p of edgePts(A.poly)) for (const q of edgePts(B.poly)) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!best || d < best.d) best = { d: d, p: p, q: q }; }
-      // pier tips: a little way out from each coast, away from the tile's centre
-      const out = (t, p, k) => { const dx = p[0] - t.x, dy = p[1] - t.y, L = Math.hypot(dx, dy) || 1; return [p[0] + dx / L * k, p[1] + dy / L * k]; };
-      const a0 = out(A, best.p, 0.6), b0 = out(B, best.q, 0.6), a1 = out(A, best.p, 2.8), b1 = out(B, best.q, 2.8);
-      // the track: a quadratic curve between the pier tips, bowed sideways until it clears every tile (with its shallows)
-      const polys = S.terr.map(t => grow(t, 1.1)), mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2, ux = -(b1[1] - a1[1]), uy = b1[0] - a1[0], uL = Math.hypot(ux, uy) || 1;
-      const away = ((mx - W2) * ux + (my - H2) * uy) >= 0 ? 1 : -1, at = (cp, k) => { const q = k; return [(1 - q) * (1 - q) * a1[0] + 2 * q * (1 - q) * cp[0] + q * q * b1[0], (1 - q) * (1 - q) * a1[1] + 2 * q * (1 - q) * cp[1] + q * q * b1[1]]; };
-      let cp = [mx, my];
-      search: for (let s = 0; s <= 60; s += 3) for (const sg of [away, -away]) { const c = [mx + ux / uL * s * sg, my + uy / uL * s * sg]; let hit = false;
-        for (let k = 1; k < 30 && !hit; k++) { const p = at(c, k / 30); hit = polys.some(P => inP(p[0], p[1], P)); } if (!hit) { cp = c; break search; } if (!s) break; }
+      const TA = this.tiles[pr[0]], TB = this.tiles[pr[1]]; if (!TA || !TB) continue; const A = TA.t, B = TB.t;
+      const common = [0, 1, 2, 3].filter(s => TA.vpT.includes(s) && TB.vpT.includes(s)); let best = null;
+      for (const p of cands(TA, common)) for (const q of cands(TB, common)) { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!best || d < best.d) best = { d: d, p: p, q: q }; }
+      // pier direction: straight out from the rim (or away from the tile's centre on a shore)
+      const dir = (T, p) => { const s = common.find(k => T.vp.some((v, i) => T.vpT[i] === k && v === p)); if (s != null) return [[0, 1, 0, -1][s], [-1, 0, 1, 0][s]]; const dx = p[0] - T.t.x, dy = p[1] - T.t.y, L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; };
+      const da = dir(TA, best.p), db = dir(TB, best.q), tip = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k];
+      const a0 = tip(best.p, da, 0.4), b0 = tip(best.q, db, 0.4), a1 = tip(best.p, da, 6.2), b1 = tip(best.q, db, 6.2);
+      const mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2, ux = -(b1[1] - a1[1]), uy = b1[0] - a1[0], uL = Math.hypot(ux, uy) || 1;
+      const away = ((mx - W2) * ux + (my - H2) * uy) >= 0 ? 1 : -1, at = (cp, q) => [(1 - q) * (1 - q) * a1[0] + 2 * q * (1 - q) * cp[0] + q * q * b1[0], (1 - q) * (1 - q) * a1[1] + 2 * q * (1 - q) * cp[1] + q * q * b1[1]];
+      let pts = null; const sA = common.find(k => TA.vp.some((v, i) => TA.vpT[i] === k && v === best.p));
+      if (sA != null) {   // along one side: hug the coast - 3.2 outside the furthest land near each point, eased, then smoothed
+        const n = [[0, -1], [1, 0], [0, 1], [-1, 0]][sA], tv = [-n[1], n[0]], dot = (p, v) => p[0] * v[0] + p[1] * v[1], uA = dot(a1, tv), uB = dot(b1, tv), all = [];
+        for (const T of this.tiles) if (T) for (const p of T.vp) all.push(p);
+        const N = Math.max(8, Math.ceil(Math.abs(uB - uA) / 1.5)), ws = [];
+        for (let k = 0; k <= N; k++) { const u = uA + (uB - uA) * k / N; let w = -1e9; for (const p of all) if (Math.abs(dot(p, tv) - u) < 4) w = Math.max(w, dot(p, n)); ws.push(w); }
+        const wm = ws.map((w, i) => Math.max(...ws.slice(Math.max(0, i - 3), i + 4))), wa = wm.map((w, i) => { const q = wm.slice(Math.max(0, i - 2), i + 3); return q.reduce((x, y) => x + y, 0) / q.length; });
+        pts = [a1]; for (let k = 1; k < N; k++) { const u = uA + (uB - uA) * k / N; if (Math.abs(u - uA) < 3 || Math.abs(u - uB) < 3) continue; const w = wa[k] + 2.7; pts.push([tv[0] * u + n[0] * w, tv[1] * u + n[1] * w]); } pts.push(b1);
+        for (let it = 0; it < 3; it++) { const q = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[i], p1 = pts[i + 1]; q.push([0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]], [0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]]); } q.push(pts[pts.length - 1]); pts = q; } }
+      else {   // across a lake (routes saved before v58): a curve bowed sideways until it clears every tile
+        let cp = [mx, my];
+        search: for (let s = 0; s <= 90; s += 3) for (const sg of [away, -away]) { const c = [mx + ux / uL * s * sg, my + uy / uL * s * sg]; let hit = false;
+          for (let k = 1; k < 40 && !hit; k++) { const p = at(c, k / 40); hit = polys.some(P => inP(p[0], p[1], P)); } if (!hit) { cp = c; break search; } if (!s) break; }
+        pts = []; for (let k = 0; k <= 160; k++) pts.push(at(cp, k / 160)); }
+      for (const p of pts) this.bnd.push(p);
       const g = new THREE.Group(), dashM = new THREE.MeshBasicMaterial({ color: 0xfff3cf }), edgeM = this.seaEdgeM = this.seaEdgeM || new THREE.MeshBasicMaterial({ color: 0x0b2233 }); this.scene.add(g);
-      // dashes every 2.4 units along the curve, flat on the water
-      const pts = []; for (let k = 0; k <= 120; k++) pts.push(at(cp, k / 120)); let acc = 0, next = 0.6;
+      // dashes every 3.2 units along the track, flat on the water
+      let acc = 0, next = 0.6;
       for (let k = 1; k < pts.length; k++) { const p = pts[k - 1], q = pts[k], L = Math.hypot(q[0] - p[0], q[1] - p[1]); while (acc + L >= next) { const f = (next - acc) / L, x = p[0] + (q[0] - p[0]) * f, y = p[1] + (q[1] - p[1]) * f;
           const ry = -Math.atan2(q[1] - p[1], q[0] - p[0]), e = new THREE.Mesh(G.box, edgeM); e.scale.set(2.3, 0.1, 1.15); e.position.set(x - W2, 0.16, y - H2); e.rotation.y = ry; g.add(e);
           const m = new THREE.Mesh(G.box, dashM); m.scale.set(1.9, 0.12, 0.72); m.position.set(x - W2, 0.24, y - H2); m.rotation.y = ry; g.add(m); next += 3.2; } acc += L; }
-      // piers: planks from the coast out over the water, on two posts
-      for (const [c0, c1] of [[a0, a1], [b0, b1]]) { const L = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) + 1.2, ang = -Math.atan2(c1[1] - c0[1], c1[0] - c0[0]), cx = (c0[0] + c1[0]) / 2, cy = (c0[1] + c1[1]) / 2;
-        const pl = new THREE.Mesh(G.box, wood); pl.scale.set(L, 0.34, 2.2); pl.position.set(cx - W2, 0.95, cy - H2); pl.rotation.y = ang; pl.castShadow = true; pl.receiveShadow = true; g.add(pl);
-        for (const f of [0.15, 0.85]) { const x = c0[0] + (c1[0] - c0[0]) * f, y = c0[1] + (c1[1] - c0[1]) * f; for (const sd of [-0.9, 0.9]) { const px = x + Math.sin(-ang) * 0 + Math.cos(ang + Math.PI / 2) * sd, py = y - Math.sin(ang + Math.PI / 2) * sd; const m = new THREE.Mesh(G.cyl, post); m.scale.set(0.16, 1.2, 0.16); m.position.set(px - W2, 0.5, py - H2); g.add(m); } } }
-      // the boat, halfway along, pointing along the track
-      const mid = at(cp, 0.5), m2 = at(cp, 0.52), boat = this.boat(); boat.position.set(mid[0] - W2, 0.25, mid[1] - H2); boat.rotation.y = -Math.atan2(m2[1] - mid[1], m2[0] - mid[0]); g.add(boat);
-      this.routes.push({ a: A.id, b: B.id, g: g, dashM: dashM, boat: boat, ry: boat.rotation.y, ph: A.id * 1.7 });
+      // the docks
+      for (const [T, c0, c1, d] of [[TA, a0, a1, da], [TB, b0, b1, db]]) {
+        const L = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) + 0.8, ang = -Math.atan2(d[1], d[0]), cx = (c0[0] + c1[0]) / 2, cy = (c0[1] + c1[1]) / 2, sx = -d[1], sy = d[0];
+        const box = (m, l, h, w, x, y, z) => { const q = new THREE.Mesh(G.box, m); q.scale.set(l, h, w); q.position.set(x - W2, y, z - H2); q.rotation.y = ang; q.castShadow = true; q.receiveShadow = true; g.add(q); return q; };
+        box(under, L + 0.6, 0.24, 3.3, cx, 0.72, cy); box(deck, L, 0.3, 2.7, cx, 0.95, cy);
+        for (let i = 0; i <= 2; i++) { const f = 0.12 + 0.38 * i, x = c0[0] + (c1[0] - c0[0]) * f, y = c0[1] + (c1[1] - c0[1]) * f; for (const s of [-1.25, 1.25]) { const m = new THREE.Mesh(G.cyl, post); m.scale.set(0.2, 1.3, 0.2); m.position.set(x + sx * s - W2, 0.5, y + sy * s - H2); g.add(m); } }
+        const tx = c1[0] - d[0] * 0.9, ty = c1[1] - d[1] * 0.9; box(crate, 0.95, 0.95, 0.95, tx + sx * 0.6, 1.58, ty + sy * 0.6); box(crate, 0.8, 0.8, 0.8, tx + sx * 0.6 - d[0] * 1.1, 1.5, ty + sy * 0.6 - d[1] * 1.1);
+        const lp = new THREE.Mesh(G.cyl, post); lp.scale.set(0.13, 2.6, 0.13); lp.position.set(tx - sx * 0.8 - W2, 2.4, ty - sy * 0.8 - H2); g.add(lp);
+        const bulb = new THREE.Mesh(G.box, this.mat(0xffd76a, { emissive: 0x8a5a00 })); bulb.scale.set(0.5, 0.55, 0.5); bulb.position.set(tx - sx * 0.8 - W2, 3.85, ty - sy * 0.8 - H2); g.add(bulb);
+        // boathouse on the shore, set back inside the walls, door to the water, roof in the owner's color (recolored with the flags)
+        const hx = c0[0] - d[0] * 3.9, hy = c0[1] - d[1] * 3.9, hg = new THREE.Group(); hg.position.set(hx - W2, T.h, hy - H2); hg.rotation.y = ang; T.G.add(hg);
+        const hb = new THREE.Mesh(G.box, this.mat(0xeadfc4)); hb.scale.set(2.3, 1.5, 2.6); hb.position.y = 0.75; hb.castShadow = true; hg.add(hb);
+        const door = new THREE.Mesh(G.box, this.mat(0x3a2a1a)); door.scale.set(0.08, 1.0, 1.1); door.position.set(1.16, 0.5, 0); hg.add(door);
+        const roof = new THREE.Mesh(G.pyr, this.mat(0x46596b)); roof.scale.set(1.95, 1.15, 2.1); roof.position.y = 2.05; roof.castShadow = true; hg.add(roof); }   // slate: an owner-colored roof vanished on its own tile
+      // the boat, halfway along the track, pointing along it
+      const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); let km = cum.findIndex(c => c >= cum[cum.length - 1] / 2); km = clamp(km, 0, pts.length - 2);
+      const mid = pts[km], m2 = pts[km + 1], boat = this.boat(); boat.position.set(mid[0] - W2, 0.25, mid[1] - H2); boat.rotation.y = -Math.atan2(m2[1] - mid[1], m2[0] - mid[0]); g.add(boat);
+      this.routes.push({ a: A.id, b: B.id, g: g, dashM: dashM, boat: boat, ry: boat.rotation.y, ph: A.id * 1.7, piers: [a0, b0] });
     }
   },
   boat() {
     const g = new THREE.Group(), G = this.geo, hull = this.mat(0xe9e1cf), trim = this.mat(0x9b3b2e), add = (geo, m, sx, sy, sz, x, y, z) => { const q = new THREE.Mesh(geo, m); q.scale.set(sx, sy, sz); q.position.set(x, y, z); q.castShadow = true; g.add(q); return q; };
-    add(G.box, hull, 2.6, 0.7, 1.2, 0, 0.35, 0); add(G.box, trim, 2.62, 0.16, 1.22, 0, 0.62, 0);
+    // v58 (Logan: the boat flashed red and white): the red band's top sat exactly on the hull's top (both 0.70) and the two fought for
+    // the same pixels as the boat bobbed - the band now runs lower down the sides, clear of the deck
+    add(G.box, hull, 2.6, 0.7, 1.2, 0, 0.35, 0); add(G.box, trim, 2.64, 0.16, 1.24, 0, 0.5, 0);
     const bow = add(G.cone, hull, 0.6, 1.1, 0.6, 1.75, 0.35, 0); bow.rotation.z = -Math.PI / 2; bow.scale.set(0.62, 1.0, 0.62);
     add(G.cyl, this.mat(0x6b4a2a), 0.08, 3.0, 0.08, 0.1, 2.0, 0);
     const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(1.7, 0); sh.lineTo(0, 2.4); sh.closePath();
@@ -3629,7 +3716,7 @@ const CampScene = {
   walls(T) {
     const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, inset = 1.75, th = 1.0, light = this.mat(0xebe2c8);
     if (!this.wallG) { const b = new THREE.BoxGeometry(1, 1, 1); b.translate(0, 0.5, 0); this.wallG = b; const c = new THREE.CylinderGeometry(1, 1.08, 1, 10); c.translate(0, 0.5, 0); this.towG = c; const r = new THREE.ConeGeometry(1, 1, 10); r.translate(0, 0.5, 0); this.roofG = r; }
-    const pts = t.poly.map(p => { const dx = t.x - p[0], dy = t.y - p[1], d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * inset, p[1] + dy / d * inset]; });
+    const pts = T.vp.map(p => { const dx = t.x - p[0], dy = t.y - p[1], d = Math.hypot(dx, dy) || 1; return [p[0] + dx / d * inset, p[1] + dy / d * inset]; });
     const segs = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L >= 0.4) segs.push({ a: a, b: b, L: L, ry: -Math.atan2(b[1] - a[1], b[0] - a[0]) }); }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3(), S3 = new THREE.Vector3();
     const inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); list.forEach((e, i) => { Q.setFromAxisAngle(UP, e.ry || 0); P3.set(e.x, e.y || 0, e.z); S3.set(e.sx, e.sy, e.sz); M4.compose(P3, Q, S3); m.setMatrixAt(i, M4); }); m.count = list.length; m.castShadow = true; m.receiveShadow = true; return m; };
@@ -3719,9 +3806,9 @@ const CampScene = {
   // v45: a flat ribbon just inside a tile's edge, on its top face. set = the tiles selected together (a region): edges shared with
   // another tile of the set are skipped, so a region gets one border round its outside
   ribbon(T, set, i0, i1, mat) {
-    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, Pn = t.poly, n = Pn.length, pos = [], uv = [], idx = [], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06, y = T.h + 0.16;
+    const t = T.t, W2 = CAMP.W / 2, H2 = CAMP.H / 2, Pn = T.vp, n = Pn.length, pos = [], uv = [], idx = [], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.06, y = T.h + 0.16, vpOf = o => (this.tiles[o.id] || {}).vp || o.poly;
     for (let i = 0; i < n; i++) { const a = Pn[i], b = Pn[(i + 1) % n];
-      if (set && set.some(o => o !== t && o.poly.some(p => near(p, a)) && o.poly.some(p => near(p, b)))) continue;
+      if (set && set.some(o => o !== t && vpOf(o).some(p => near(p, a)) && vpOf(o).some(p => near(p, b)))) continue;
       let ex = b[0] - a[0], ey = b[1] - a[1]; const L = Math.hypot(ex, ey) || 1; ex /= L; ey /= L; let nx = -ey, ny = ex; if (nx * (t.x - a[0]) + ny * (t.y - a[1]) < 0) { nx = -nx; ny = -ny; }
       const k0 = pos.length / 3; for (const [p, k] of [[a, i0], [b, i0], [b, i1], [a, i1]]) pos.push(p[0] + nx * k - W2, y, p[1] + ny * k - H2);
       uv.push(0, 0, L / 2.4, 0, L / 2.4, 1, 0, 1); idx.push(k0, k0 + 1, k0 + 2, k0, k0 + 2, k0 + 3); }
@@ -3767,10 +3854,12 @@ const CampScene = {
   flash(id) { const T = this.tiles[id]; if (T) { T.flash = 0.7; this.dirty = true; } },   // v54: a gold glow that fades (the victory wave)
   // place the camera so the board fills the free rectangle (CSS px) between the top and bottom panels
   fit(rect) {
-    const cam = this.cam, W = window.innerWidth, H = window.innerHeight, p = 52 * DEG, v = new THREE.Vector3(), key = [W, H, rect.x, rect.y, rect.w, rect.h].map(Math.round).join(',');
+    // v58: fit what is drawn - the wavy coast and the sea routes round the outside - not just the 100 x 170 rectangle
+    const Bd = { x0: -1, x1: CAMP.W + 1, y0: -1, y1: CAMP.H + 1 }; for (const p of this.bnd || []) { Bd.x0 = Math.min(Bd.x0, p[0] - 1.5); Bd.x1 = Math.max(Bd.x1, p[0] + 1.5); Bd.y0 = Math.min(Bd.y0, p[1] - 1.5); Bd.y1 = Math.max(Bd.y1, p[1] + 1.5); }
+    const cam = this.cam, W = window.innerWidth, H = window.innerHeight, p = 52 * DEG, v = new THREE.Vector3(), key = [W, H, rect.x, rect.y, rect.w, rect.h, Bd.x0, Bd.x1, Bd.y0, Bd.y1].map(Math.round).join(',');
     if (this.base && this.base.key === key) return; this.rect = rect; cam.aspect = W / H; cam.clearViewOffset();
     const box = d => { cam.position.set(0, d * Math.sin(p), d * Math.cos(p)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, 7]) { v.set(sx * (CAMP.W / 2 + 1), y, sz * (CAMP.H / 2 + 1)).project(cam); const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+      for (const X of [Bd.x0, Bd.x1]) for (const Z of [Bd.y0, Bd.y1]) for (const y of [0, 7]) { v.set(X - CAMP.W / 2, y, Z - CAMP.H / 2).project(cam); const px = (v.x + 1) / 2 * W, py = (1 - v.y) / 2 * H; x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
       return { x0: x0, x1: x1, y0: y0, y1: y1 }; };
     let lo = 120, hi = 900, b; for (let i = 0; i < 18; i++) { const d = (lo + hi) / 2; b = box(d); if (b.x1 - b.x0 > rect.w - 10 || b.y1 - b.y0 > rect.h - 14) lo = d; else hi = d; }
     b = box(hi); this.scene.fog.near = hi * 1.3; this.scene.fog.far = hi * 3.2;   // only the far sea fades into the dark
@@ -3780,7 +3869,7 @@ const CampScene = {
   px(x, y, hgt) { const v = new THREE.Vector3(x - CAMP.W / 2, hgt, y - CAMP.H / 2).project(this.cam); return [(v.x + 1) / 2 * window.innerWidth, (1 - v.y) / 2 * window.innerHeight]; },
   pick(sx, sy) {
     let got = -1, gy = -1e9;
-    for (const T of this.tiles) { const t = T.t, P = t.poly.map(q => this.px(q[0], q[1], T.h + 0.6 + T.G.position.y - 0.6)); let ins = false;
+    for (const T of this.tiles) { const t = T.t, P = T.vp.map(q => this.px(q[0], q[1], T.h + 0.6 + T.G.position.y - 0.6)); let ins = false;
       for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > sy) !== (P[j][1] > sy) && sx < (P[j][0] - P[i][0]) * (sy - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) ins = !ins;
       if (ins && t.y > gy) { gy = t.y; got = t.id; } }
     return got;
