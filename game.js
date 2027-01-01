@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v67';
+const VERSION = 'v68';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2548,8 +2548,8 @@ const CAMP = {
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
   // v56 (Logan): Attack fee is the default (first card on the wizard)
   rulesets: {
-    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 0, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '5-21', offensive: '5-22', total: '8-31' },
-      lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
+    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 0, def: 1 }, brake: 0, fee: [0, 4], guard: 0, est: { blitz: '5-17', offensive: '5-18', total: '6-24' },   /* v68 (Logan): the first attack of a turn has no fee (was [2, 2]); +4 per extra attack, not +2: with +2 hopeless defenses rose 33/30/26 -> 43/41/36%, with +4 34/33/29% and campaigns still shorter (p90 days 17/19/22 -> 13/13/14) - test/rules.mjs 'me', 400 a cell */
+      lines: ['Your first attack each turn has no fee. Each extra attack that turn costs \u25c64 more than the one before.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
     warchest: { name: 'War chest', tag: 'Fee to defender', refund: { atk: 0, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '9-32', offensive: '9-37', total: '9-34' },
       lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
     survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 0, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '4-15', offensive: '4-19', total: '6-22' },
@@ -3507,7 +3507,7 @@ const CampUI = {
     for (let i = 0; i < (fort || 0); i++) R.heavy.push({ k: N.h6, tier: 1, wall: i < (guard || 0) ? 'GUARD' : 'WALLS' }); return R;
   },
   // v53: what an attack costs under this campaign's rules, for the side panel; free defenders of a territory, for its panel
-  priceNote(S) { const R = Campaign.rule(S); if (R.fee) return S.atkN ? ': your next attack costs ' + this.sup(Campaign.fee(S)) + ' on top of its tanks.' : '. Each attack costs ' + this.sup(R.fee[0]) + ' on top of its tanks, ' + this.sup(R.fee[1]) + ' more for each extra attack this turn.';
+  priceNote(S) { const R = Campaign.rule(S); if (R.fee) return S.atkN ? ': your next attack costs ' + this.sup(Campaign.fee(S)) + ' on top of its tanks.' : R.fee[0] ? '. Each attack costs ' + this.sup(R.fee[0]) + ' on top of its tanks, ' + this.sup(R.fee[1]) + ' more for each extra attack this turn.' : '. Your first attack this turn has no fee; each extra one costs ' + this.sup(R.fee[1]) + ' more than the one before.';   /* v68: a free first attack */
     return R.brake ? (S.atkN ? ': supply lines are stretched, your next attack costs +' + Campaign.surcharge(S) + ' per tank.' : '; each extra attack this turn costs +' + R.brake + ' more per tank.') : '.'; },
   // v67 (Logan): the strongest defense the owner could put up there with everything it holds (+ walls / guard), for its panel
   bestLine(S, t) { const wc = Campaign.worstCase(S, t); return this.forceLine(wc, Campaign.dw(S, t), Campaign.guard(S, t)); },
@@ -3598,7 +3598,7 @@ const CampUI = {
     return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land; the capital itself is razed to plain land. Lose yours and it is over.',
     '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Every capital pays 3 a turn, whatever your place in the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
-    '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + t3 + (R.fee ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
+    '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + t3 + (R.fee ? (R.fee[0] ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' : ', and your first attack each turn has no fee; each extra attack costs ' + this.sup(R.fee[1]) + ' more than the one before') + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
     '<b>Defending:</b> you see the attacking force, then fight or give it up. Attackers bring up to ' + CAMP.maxTanks + ' tanks; defenders up to ' + CAMP.defTanks + ', plus their walls (the same for you and the rivals). <b>Walls</b> add a free tier 1 tank per level' + (R.guard ? '; every territory also has ' + (R.guard > 1 ? R.guard + ' free <b>guard</b> tanks' : 'a free <b>guard</b> tank') : '') + '.',
     home ? '<b>Survivors come home:</b> ' + home + '.' + (rf.atk ? ' If the defender gives up, nothing comes back: those tanks stay to hold the ground.' : '') : '<b>Tanks you buy are spent</b> in the battle, win or lose.',
     '<b>Tank factories</b> take ' + this.sup(CAMP.factoryOff) + ' off one of their owner\'s tanks in every battle (two factories, two tanks). <b>Sea routes</b> (dashes with a boat) join two coasts like a border.',
