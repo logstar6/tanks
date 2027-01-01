@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v66';
+const VERSION = 'v67';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -151,7 +151,7 @@ for (const n in NATIONS) NATIONS[n].tanks = ['l', 'm6', 'h6', 'm7', 'h7', 'm8', 
   for (const tr in tiers) { const L = tiers[tr], hs = L.map(k => TANKS[k].hp).sort((a, b) => a - b), n = hs.length, med = Math.round(n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2);
     for (const k of TANK_KEYS) if (TANKS[k].tier === +tr) { const c = TANKS[k].cls; TANKS[k].wot.hp = TANKS[k].hp; TANKS[k].hp = Math.round(med * (c === 'heavy' ? 1.1 : c === 'light' ? 0.9 : 1)); } } }
 // v66 (Logan): per-tank HP changes on top of the tier HP, in in-game HP (the data HP is scaled by CFG.hpScale at spawn)
-const HP_ADJ = { tiger: -50, tiger2: -50 }; for (const k in HP_ADJ) if (TANKS[k]) TANKS[k].hp += HP_ADJ[k] / CFG.hpScale;
+const HP_ADJ = { tiger: -50, tiger2: -30, e8: 25 };   /* v67 (Logan): Tiger II -30 (was -50), E8 +25 */ for (const k in HP_ADJ) if (TANKS[k]) TANKS[k].hp += HP_ADJ[k] / CFG.hpScale;
 // v22 tank-select ratings: 1-3 bars, ranked among the tanks of the same tier in thirds (v28: tier 6 has 9 with the lights)
 function tankScores(t) {
   const los = p => p.t / Math.cos(p.s * DEG), A = t.armor;
@@ -799,7 +799,7 @@ class Game {
   kill(t, by) {
     // v46: a tank knocked out on a bridge slides off into the river - a wreck must never plug a crossing (that left river battles
     // with the two sides unable to reach each other)
-    if (!TKF_SIM.noSink && this.map.bridges.some(b => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1)) t.sunk = true;
+    /* v67 (Logan): now that wrecks can be pushed, one knocked out on a bridge stays there to be pushed off (TK_FLAGS.oldSink = v46-v66: it slid into the river) */ if (TKF_SIM.oldSink && this.map.bridges.some(b => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1)) t.sunk = true;
     else if (!TKF_SIM.oldWreck) { const k = this.wreckBox(t, {}); t.navK = k; t.wvx = t.wvy = 0; (this.nav.wrecks = this.nav.wrecks || []).push(k); this.nav.rebuild(k); }   // v20 (v63: the box follows a pushed wreck)
     t.alive = false; t.hp = 0; t.v = 0; t.deathTime = this.time; t.killedBy = by; if (by) by.stats.kills++;
     if (t.brain && t.brain.claim != null) this.claims.delete(t.brain.claim);
@@ -925,7 +925,7 @@ class Game {
   }
   settleWrecks() {
     for (const t of this.tanks) { if (t.alive || t.sunk) continue; if (t.x !== t._x0 || t.y !== t._y0) t.shoved = true; if (!t.shoved) continue;
-      if (!TKF_SIM.noSink && this.map.bridges.some(b => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1)) { t.sunk = true; t.sinkTime = this.time; t.wvx = t.wvy = 0;
+      if (TKF_SIM.oldSink && this.map.bridges.some(b => t.x > b.x0 && t.x < b.x1 && t.y > b.y0 && t.y < b.y1)) { t.sunk = true; t.sinkTime = this.time;   /* v67: oldSink only */ t.wvx = t.wvy = 0;
         if (t.navK) { const L = this.nav.wrecks || [], i = L.indexOf(t.navK); if (i >= 0) L.splice(i, 1); this.nav.rebuild(t.navK); t.navK = null; } continue; }
       const K = t.navK; if (!K || this.time - (t.navT || 0) < 0.3 || (Math.hypot(t.x - t.navX, t.y - t.navY) < 0.8 && Math.abs(angNorm(t.h - t.navH)) < 0.15)) continue;
       const o = { x0: K.x0, y0: K.y0, x1: K.x1, y1: K.y1 }; this.wreckBox(t, K); this.nav.rebuild({ x0: Math.min(o.x0, K.x0), y0: Math.min(o.y0, K.y0), x1: Math.max(o.x1, K.x1), y1: Math.max(o.y1, K.y1) }); }
@@ -1423,8 +1423,12 @@ class Brain {
     // v43: shoot and scoot - while our own gun reloads, pull back out of sight (unless we're circling a heavy that can't track us)
     const scoot = TKF.patientLight && !TKF.noScoot && t.reload > 0.6 && g.alive(1 - t.team) >= 3 && !(L.circle && L.circle.e === e && !danger);
     const safe = (eLeft > 1.2 || gunOff > 50 * DEG) && !danger && !scoot;
-    if (safe || (now < L.feintUntil && !scoot)) { L.stalkSince = null; if (!L.att) { L.att = true; L.spotAt = 0; } }
-    else { if (L.att) { L.att = false; L.spotAt = 0; L.circle = null; } if (L.stalkSince == null) L.stalkSince = now; if (now - L.stalkSince > 5 && !danger) { L.feintUntil = now + 2.5; L.stalkSince = null; this.lightFeints = (this.lightFeints || 0) + 1; } }
+    // v67 (Logan: it kept changing direction): hold attack / stalk at least 1.5 s before switching (it flipped every ~4 s); a new
+    // loaded threat still sends an attacking light back to stalking at once. TK_FLAGS.oldLightAim = v28-v66
+    let want = safe || (now < L.feintUntil && !scoot);
+    if (!TKF.oldLightAim && L.att != null && !!L.att !== want && (now - (L.attT || -9) < 1.5 || L.steadyTo) && !(L.att && danger)) want = !!L.att;
+    if (want) { L.stalkSince = null; if (!L.att) { L.att = true; L.spotAt = 0; L.attT = now; } }
+    else { if (L.att) { L.att = false; L.spotAt = 0; L.circle = null; L.attT = now; } if (L.stalkSince == null) L.stalkSince = now; if (now - L.stalkSince > 5 && !danger) { L.feintUntil = now + 2.5; L.stalkSince = null; this.lightFeints = (this.lightFeints || 0) + 1; } }
     if (TKF.forceCircle && vis && d < 40) L.att = true;   // test only (test/circle.mjs): a light that circles relentlessly, like a human player
     const att = L.att;
     // attacking, close, with a clear line: CIRCLE it (tight on heavies - their turret + hull can't keep up), shooting whenever loaded
@@ -1434,7 +1438,7 @@ class Brain {
     }
     L.circle = null;
     // otherwise drive to a point around it: with a line to it when attacking, out of its (and others') sight when stalking
-    if (!L.spot || now > L.spotAt || Math.hypot(L.spot.x - t.x, L.spot.y - t.y) < 5) { L.spot = this.lightSpot(e, ex, ey, eh, d, hpF, !att); L.spotAt = now + 0.4; }
+    if (!L.spot || (now > L.spotAt && !(L.steadyTo && !TKF.oldLightAim)) || Math.hypot(L.spot.x - t.x, L.spot.y - t.y) < 5) { L.spot = this.lightSpot(e, ex, ey, eh, d, hpF, !att); L.spotAt = now + (TKF.oldLightAim ? 0.4 : 1.2); }   /* v67: a new spot every 1.2 s, not 0.4 */
     if (L.spot) this.lightGo(L.spot); else { L.tgt = null; L.pickAt = now + 0.5; }
   }
   // candidate points around the target: line of fire to it (or the opposite while breaking off), few other known enemies
@@ -1442,7 +1446,7 @@ class Brain {
   lightSpot(e, ex, ey, eh, d, hpF, out) {
     const g = this.g, t = this.t, now = g.time, K = [];
     for (const o of g.tanks) { if (!o.alive || o.team === t.team || o === e) continue; const k = o.known[t.team]; if (k && now - k.t < 10) K.push(g.visibleTo(t.team, o) ? { x: o.x, y: o.y } : k); }
-    const radii = d > 42 ? [30, 38] : out ? [26, 33, 40] : hpF < 0.4 ? [20, 26] : [14, 19, 25];
+    const radii = d > 42 ? [30, 38] : out ? [26, 33, 40] : hpF < 0.4 ? [20, 26] : [14, 19, 25], tw = TKF.oldLightAim ? 0.1 : 0.25;
     let best = null, bs = 1e9;
     for (let i = -5; i <= 5; i++) {
       const rel = i * 22 * DEG, ang = eh + Math.PI + rel;
@@ -1451,10 +1455,17 @@ class Brain {
         const mv = Math.hypot(p.x - t.x, p.y - t.y); if (mv < 6) continue;
         const los = g.losClear(p.x, p.y, ex, ey); let exp = 0; for (const k of K) if (Math.hypot(k.x - p.x, k.y - p.y) < 55 && g.losClear(k.x, k.y, p.x, p.y)) exp++;
         const turn = Math.abs(angNorm(Math.atan2(p.y - t.y, p.x - t.x) - t.h)) / DEG;   // keep rolling: prefer points ahead of the hull
-        const s = (out ? (los ? 20 : 0) : (los ? 0 : 22)) + exp * (out || hpF < 0.4 ? 30 : 18) + Math.abs(rel) / DEG * 0.12 + mv * 0.25 + turn * 0.1;
+        const s = (out ? (los ? 20 : 0) : (los ? 0 : 22)) + exp * (out || hpF < 0.4 ? 30 : 18) + Math.abs(rel) / DEG * 0.12 + mv * 0.25 + turn * tw;
         if (s < bs) { bs = s; best = p; }
       }
     }
+    // v67: keep the spot it is already driving to unless a new one is clearly better (8 points), so it stops zig-zagging as the
+    // target's hull swings; and v67 leans harder on points ahead of the hull (tw 0.25 a degree, v28-v66 0.1)
+    const P0 = !TKF.oldLightAim && this.L && this.L.spot;
+    if (P0 && best !== P0) { const mv = Math.hypot(P0.x - t.x, P0.y - t.y), rd = Math.hypot(P0.x - ex, P0.y - ey);
+      if (mv >= 6 && rd > radii[0] - 5 && rd < radii[radii.length - 1] + 6) { const rel = angNorm(Math.atan2(P0.y - ey, P0.x - ex) - eh - Math.PI), los = g.losClear(P0.x, P0.y, ex, ey); let exp = 0; for (const k of K) if (Math.hypot(k.x - P0.x, k.y - P0.y) < 55 && g.losClear(k.x, k.y, P0.x, P0.y)) exp++;
+        const turn = Math.abs(angNorm(Math.atan2(P0.y - t.y, P0.x - t.x) - t.h)) / DEG, s0 = (out ? (los ? 20 : 0) : (los ? 0 : 22)) + exp * (out || hpF < 0.4 ? 30 : 18) + Math.abs(rel) / DEG * 0.12 + mv * 0.25 + turn * tw;
+        if (s0 - 8 < bs) best = P0; } }
     return best;
   }
   lightPick(hpF) {
@@ -1507,9 +1518,21 @@ class Brain {
     if (e) {
       const aim = this.leadAim(e), off = Math.abs(angNorm(t.tur - aim)), thr = this.lightFireDisp(e); c.aimAngle = aim;
       if (t.reload < 0.4 && off < 15 * DEG && t.dispF > thr) c.throttle = Math.min(c.throttle, 0.55);
+      // v67 (Logan: it kept turning, its aim never settled and it never fired): nearly loaded, target in sight with a clear line, gun
+      // near it -> hold the hull straight and slow right down until the shot goes (from 1.5 s before it is loaded - at top speed it needs ~1.5 s to
+      // brake - to 2 s after; then 1 s before the next try; no new spot or attack / stalk switch meanwhile). Not while
+      // circling a heavy (that is meant to outturn it) or when the way ahead is blocked. TK_FLAGS.oldLightAim = v28-v66
+      if (!TKF.oldLightAim && !(C && C.e.alive)) {
+        if (!L.steadyTo && t.reload < 1.5 && off < 35 * DEG && now > (L.steadyNext || 0) && this.clearShot(e)) { L.steadyTo = now + Math.max(0, t.reload) + 2; L.steadyAt = now; L.steadyH = t.h; this.lightSteadies = (this.lightSteadies || 0) + 1; }
+        if (L.steadyTo) { const ax = t.x + Math.cos(L.steadyH) * 5, ay = t.y + Math.sin(L.steadyH) * 5;
+          if (now > L.steadyTo || this.lastShot >= L.steadyAt || !g.nav.free(ax, ay) || !this.clearShot(e)) { L.steadyTo = 0; L.steadyNext = now + 1; } else { c.moveAngle = L.steadyH; c.throttle = Math.min(c.throttle, 0.15); } }
+      }
       const dd = Math.max(4, Math.hypot(e.x - t.x, e.y - t.y));
-      if (now >= this.reactAt && t.reload <= 0 && off < Math.asin(Math.min(1, 0.9 / dd)) && t.dispF < thr && this.clearShot(e)) { c.fire = true; this.lastShot = now; this.aimSince = now; }   // gun within ~0.9 m of the aim point
-    } else { const k = T && T.alive && T.known[t.team]; c.aimAngle = k ? Math.atan2(k.y - t.y, k.x - t.x) : this.idleAim(); }
+      // v67: loaded with it in sight for 1.5 s -> take a looser shot (aim circle up to 1.5x the usual limit) rather than wait on
+      if (t.reload <= 0) { if (L.loadedAt == null) L.loadedAt = now; } else L.loadedAt = null;
+      const thrF = !TKF.oldLightAim && L.loadedAt != null && now - L.loadedAt > 1.5 ? thr * 1.5 : thr;
+      if (now >= this.reactAt && t.reload <= 0 && off < Math.asin(Math.min(1, 0.9 / dd)) && t.dispF < thrF && this.clearShot(e)) { c.fire = true; this.lastShot = now; this.aimSince = now; }   // gun within ~0.9 m of the aim point
+    } else { const k = T && T.alive && T.known[t.team]; c.aimAngle = k ? Math.atan2(k.y - t.y, k.x - t.x) : this.idleAim(); if (L.steadyTo) { L.steadyTo = 0; L.steadyNext = now + 0.3; } L.loadedAt = null; }   /* v67: lost it - drop the steady run and the wait */
     if (moving) {
       const real = this.lastPos ? Math.hypot(t.x - this.lastPos.x, t.y - this.lastPos.y) / Math.max(dt, 1e-3) : 9; this.lastPos = { x: t.x, y: t.y };
       if (real < 0.6) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
@@ -2525,14 +2548,20 @@ const CAMP = {
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
   // v56 (Logan): Attack fee is the default (first card on the wizard)
   rulesets: {
-    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 1, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '6-18', offensive: '7-20', total: '8-21' },
-      lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    warchest: { name: 'War chest', tag: 'Fee to defender', refund: { atk: 1, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '7-22', offensive: '9-28', total: '10-30' },
-      lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Tanks that survive a battle pay back what they cost.'] },
-    survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 1, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '5-15', offensive: '6-16', total: '7-18' },
-      lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Tanks that survive a battle pay back what they cost.'] },
+    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 0, def: 1 }, brake: 0, fee: [2, 2], guard: 0, est: { blitz: '5-21', offensive: '5-22', total: '8-31' },
+      lines: ['Each attack costs \u25c62 on top of its tanks, \u25c62 more for each extra attack that turn.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
+    warchest: { name: 'War chest', tag: 'Fee to defender', refund: { atk: 0, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '9-32', offensive: '9-37', total: '9-34' },
+      lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
+    survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 0, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '4-15', offensive: '4-19', total: '6-22' },
+      lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
   },
+  // v67: est = battles you fight in the campaigns you win, 10th-90th percentile (test/rules.mjs 'me', 400 campaigns a cell)
+  // v67 (Logan: 'the meta is to buy the most OP lineup, win, then get them all back'): no rule set pays attackers back any more -
+  // every tank you attack with is spent. Defenders' survivors still come home. Saved campaigns play the new rule too
   ruleOld: 'survivors', ruleDefault: 'fee',
+  // v67 (Logan): warn before an attack that would leave your capital exposed - a rival could then beat the best defense you could
+  // buy there at least p of the time, and the attack raised that by rise or more (or made it cross p)
+  expose: { p: 0.5, rise: 0.1 },
   // v38 (Logan): moving later is made up by a richer capital - a permanent bonus to its supplies a turn (3 -> 4 or 5), by place in
   // the turn order. v40: a captured capital is razed to plain land (worth 1), so the bonus never passes to the captor. hall = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
   // campaigns a mode, even auto-player's wins by place: Blitz 38/31/39 (no bonus 45/32/38), Offensive 28/31/31/31 (37/30/23/25),
@@ -3083,6 +3112,32 @@ const Campaign = {
   },
   // strongest force a faction could put up in defence of t with everything it has (what an attacker has to plan for)
   worstCase(S, t) { if (t.owner < 0) return { n6: t.gar.n6, n7: t.gar.n7, s: this.strength(t.gar, t.fort), exact: true }; let top = null; for (const o of this.options(S, t.owner, CAMP.defTanks, this.capped(S, S.factions[t.owner], S.factions[t.owner].cash + (this.rule(S).feeTo ? this.fee(S) : 0)))) { o.s = this.strength(o, this.dw(S, t)); if (!top || o.s > top.s) top = o; } return top; },
+  // v67 (Logan): would spending 'spend' now leave your capital open? Every rival moves once before you do again and collects its
+  // supplies first, so it can spend what it holds + its income. It reaches your capital straight away if it borders it, or through
+  // one of your territories next to it (it takes that one first with the cheapest force that beats the walls there - you would
+  // give it up to keep your supplies for the capital), paying the attack fee for each attack. p = its best odds against the best
+  // defense you could buy at the capital with what you would have left; p0 = the same if you kept everything; keep = the least
+  // you could keep to bring every rival under CAMP.expose.p (null if nothing you hold is enough)
+  capRisk(S, spend) {
+    const me = S.factions[0], cap = S.terr.find(t => t.cap === 0 && t.owner === 0); if (!cap || S.over || !S.order) return null;
+    const R = this.rule(S), fk = k => R.fee ? R.fee[0] + R.fee[1] * k : 0, br = k => k * (R.brake || 0), dm = CAMP.diffMul[S.diff] || 1, th = [];
+    const mine = b => { let top = 0; for (const o of this.options(S, 0, CAMP.defTanks, b)) top = Math.max(top, this.strength(o, this.dw(S, cap))); return top * dm; };
+    const price = (o, k) => o.cost + br(k) * this.nT(o) + fk(k);
+    for (const e of S.factions) { if (!e.alive || e.player) continue;
+      const funds = this.capped(S, e, e.cash + this.income(S, e.id)), L = this.ladder(S, e.id, CAMP.maxTanks, false).filter(o => this.nT(o) > 0); let k = -1, left = 0, via = -1;
+      if (cap.adj.some(j => S.terr[j].owner === e.id)) { k = 0; left = funds; }
+      else for (const j of cap.adj) { const q = S.terr[j]; if (q.owner !== 0 || this.shielded(S, q) || !q.adj.some(i => S.terr[i].owner === e.id)) continue;
+        const sq = this.strength({ n6: 0, n7: 0, n8: 0 }, this.dw(S, q)); let c = null; for (const o of L) { const ac = price(o, 0); if (ac <= funds && this.win(this.strength(o, 0), sq) >= 0.5 && (c === null || ac < c)) c = ac; }
+        if (c !== null && (k < 0 || funds - c > left)) { k = 1; left = funds - c; via = q.id; } }
+      if (k < 0) continue; let top = 0; for (const o of L) if (price(o, k) <= left) top = Math.max(top, this.strength(o, 0));
+      if (top) th.push({ by: e.id, top: top, gets: R.feeTo ? fk(k) : 0, funds: funds, via: via }); }
+    if (!th.length) return null;
+    const at = b => { let w = null; for (const x of th) { const p = this.win(x.top, mine(b + x.gets)); if (!w || p > w.p) w = { p: p, by: x.by, funds: x.funds, via: x.via }; } return w; };
+    const bank = Math.max(0, me.cash - (spend | 0)), a = at(bank), z = at(me.cash); let keep = null; for (let b = 0; b <= me.cash; b++) if (at(b).p < CAMP.expose.p) { keep = b; break; }
+    return { p: a.p, by: a.by, funds: a.funds, via: a.via, p0: z.p, keep: keep, bank: bank };
+  },
+  // the warning is due: exposed after the attack, and the attack is what did it (or made it clearly worse)
+  exposed(r) { return !!r && r.p >= CAMP.expose.p && (r.p0 < CAMP.expose.p || r.p - r.p0 >= CAMP.expose.rise); },
   oddsWord(p) { return p < 0.2 ? 'Long shot' : p < 0.42 ? 'Underdog' : p < 0.58 ? 'Even fight' : p < 0.8 ? 'Favored' : 'Strong favorite'; },
   // v39 (Logan): forces as counts by tier (tier 1 = WoT tier 6, tier 2 = tier 7, v59 tier 3 = tier 8); the free light tank is never mentioned
   countText(F, fort) { const c = F.n8 | 0, a = F.n7 | 0, b = (F.n6 | 0) + (fort || 0), p = []; if (c) p.push(c + ' tier 3'); if (a) p.push(a + ' tier 2'); if (b) p.push(b + ' tier 1'); return p.length ? p.join(' + ') + ' tank' + (a + b + c > 1 ? 's' : '') : 'no tanks'; },
@@ -3334,14 +3389,16 @@ const CampUI = {
     const mineTurn = S.phase === 'player' && !S.over, afford = Campaign.canAfford(S), any = S.terr.some(q => Campaign.canAttack(S, q)), nx = Campaign.nextAfter(S, 0);
     if (t) {
       const sp = this.specialText(S, t), cutT = F && !Campaign.supplied(S, F.id).has(t.id);
-      h += head() + (cutT ? '<div class="p-row warn">Cut off from ' + (own ? 'your' : 'its') + ' capital: it pays ' + (own ? 'you' : 'them') + ' nothing.</div>' : sp ? '<div class="p-row">' + sp + '</div>' : '') +
+      const more = (cutT ? '<div class="p-row warn">Cut off from ' + (own ? 'your' : 'its') + ' capital: it pays ' + (own ? 'you' : 'them') + ' nothing.</div>' : sp ? '<div class="p-row">' + sp + '</div>' : '') +
         ((S.sea || []).some(p => p[0] === t.id || p[1] === t.id) ? '<div class="p-row">Sea route: the boat links it to the territory across the water. Attacks and supply roads cross it like a border.</div>' : '');
+      // v67: on a rival's territory its defense (and why you can't attack) come first, the description after - the box is short
+      h += head(); if (own) h += more;
       if (!own) {
         // what taking it would do to the supply lines
         const lost = Campaign.supplied(S, F.id).size - Campaign.supplied(S, F.id, { [t.id]: 0 }).size - (cutT ? 0 : 1), pays = Campaign.income(S, 0, { [t.id]: 0 }) > Campaign.income(S, 0);
-        h += '<div class="p-row">' + F.name + ' has ' + this.sup(F.cash) + ' to defend it with' + (Campaign.rule(S).feeTo && mineTurn ? ', +' + this.sup(Campaign.fee(S)) + ' from your attack fee' : '') + '.' + (lost > 0 && !Campaign.liveCap(S, t) ? ' <b class="warn">Taking it cuts off ' + lost + ' more of their territories.</b>' : '') + (pays || Campaign.liveCap(S, t) ? '' : ' It would not connect to your capital.') + '</div>';
+        h += '<div class="p-row">' + F.name + ' has ' + this.sup(F.cash) + ' to defend it with' + (Campaign.rule(S).feeTo && mineTurn ? ', +' + this.sup(Campaign.fee(S)) + ' from your attack fee' : '') + ': at best <b class="p-best">' + this.bestLine(S, t) + '</b>.' + (lost > 0 && !Campaign.liveCap(S, t) ? ' <b class="warn">Taking it cuts off ' + lost + ' more of their territories.</b>' : '') + (pays || Campaign.liveCap(S, t) ? '' : ' It would not connect to your capital.') + '</div>';
         if (Campaign.canAttack(S, t)) act = '<button class="big go" id="p-attack">ATTACK</button>';
-        else h += '<div class="p-row dim">' + (!mineTurn ? 'Wait for your turn.' : Campaign.shielded(S, t) ? 'Just taken: safe until ' + S.factions[t.owner].name + '\u2019s next turn.' : !t.adj.some(j => S.terr[j].owner === 0) ? 'Not on your border.' : 'Not enough supplies for another attack.') + '</div>'; }
+        else h += '<div class="p-row dim">' + (!mineTurn ? 'Wait for your turn.' : Campaign.shielded(S, t) ? 'Just taken: safe until ' + S.factions[t.owner].name + '\u2019s next turn.' : !t.adj.some(j => S.terr[j].owner === 0) ? 'Not on your border.' : 'Not enough supplies for another attack.') + '</div>'; h += more; }
       else if (Campaign.mode(S).fortify) { if (Campaign.canFortify(S, t)) act = '<button class="big" id="p-fort">FORTIFY ' + this.sup(CAMP.fortCost) + '</button>'; else h += '<div class="p-row dim">' + (t.fort >= CAMP.maxFort ? 'Fully fortified.' : S.fortified ? 'You have already fortified this turn.' : 'Fortifying (+1 tier 1 tank on defense) costs ' + this.sup(CAMP.fortCost) + '.') + '</div>'; }
     } else h += '<div class="p-row">' + (!mineTurn ? 'Night: the other teams are moving.' : !afford ? 'Not enough supplies for another attack. End the day when you are ready.' : any ? 'Tap a red arrow to attack. Attack as often as you can pay for' + this.priceNote(S) : 'Nothing to attack today.') + '</div>' +
         (mineTurn && nx > 0 ? '<div class="p-row dim">After you: <b style="color:' + S.factions[nx].col + '">' + S.factions[nx].name + '</b>, ' + this.sup(S.factions[nx].cash) + ' in store, +' + Campaign.income(S, nx) + ' when its turn starts.</div>' : '');
@@ -3452,6 +3509,17 @@ const CampUI = {
   // v53: what an attack costs under this campaign's rules, for the side panel; free defenders of a territory, for its panel
   priceNote(S) { const R = Campaign.rule(S); if (R.fee) return S.atkN ? ': your next attack costs ' + this.sup(Campaign.fee(S)) + ' on top of its tanks.' : '. Each attack costs ' + this.sup(R.fee[0]) + ' on top of its tanks, ' + this.sup(R.fee[1]) + ' more for each extra attack this turn.';
     return R.brake ? (S.atkN ? ': supply lines are stretched, your next attack costs +' + Campaign.surcharge(S) + ' per tank.' : '; each extra attack this turn costs +' + R.brake + ' more per tank.') : '.'; },
+  // v67 (Logan): the strongest defense the owner could put up there with everything it holds (+ walls / guard), for its panel
+  bestLine(S, t) { const wc = Campaign.worstCase(S, t); return this.forceLine(wc, Campaign.dw(S, t), Campaign.guard(S, t)); },
+  // v67 (Logan): before an attack that would leave your capital open to a rival - Back (the sheet as it was) or attack anyway
+  capWarn(t, F, rk, go) {
+    const S = this.S, el = this.$('c-sheet'), e = S.factions[rk.by], pc = Math.min(99, Math.round(100 * rk.p)), nm = '<b style="color:' + e.col + '">' + e.name + '</b>';
+    el.classList.remove('mini', 'hidden');
+    el.innerHTML = '<div class="sh cw"><div class="sh-t warn">Your capital would be exposed</div><div class="sh-i">After this attack you would have <b>' + this.sup(rk.bank) + '</b> left. ' + nm + ' can spend up to <b>' + this.sup(rk.funds) + '</b> on its turn and ' + (rk.via >= 0 ? 'can reach your capital by taking the territory next to it' : 'borders your capital') + '. That is enough to beat the best defense you could buy there: about <b>' + pc + '%</b> for ' + e.name + '.</div>' +
+      '<div class="sh-i">' + (rk.keep == null ? 'Even keeping everything would not make it safe, but this attack makes it worse.' : 'Keep <b>' + this.sup(rk.keep) + '</b> to stay safe.') + '</div><div class="rowb"><button class="btn" id="cw-no">Back</button><button class="big go" id="cw-go">ATTACK ANYWAY</button></div></div>';
+    this.$('cw-no').onclick = () => { this.sheetAttack(t); if (this.sheetSet) this.sheetSet(F.n6, F.n7, F.n8 | 0); };
+    this.$('cw-go').onclick = () => go();
+  },
   freeText(S, t) { if (t.owner < 0) return t.fort ? ' \u00b7 walls level ' + t.fort : ''; const g = Campaign.guard(S, t), n = Campaign.dw(S, t), p = []; if (t.fort) p.push('walls level ' + t.fort); if (g) p.push('guard'); return n ? ' \u00b7 ' + p.join(' + ') + ': +' + Campaign.countText({ n6: n, n7: 0 }) + ' on defense' : ''; },
   forceSheet(o) {
     const S = this.S, el = this.$('c-sheet'), me = S.factions[0], dm = CAMP.diffMul[S.diff], FS = this.forceSteps(S, o), st = FS.st, col = me.col;
@@ -3486,8 +3554,10 @@ const CampUI = {
     this.forceSheet({ title: 'Attack: ' + Campaign.title(S, t), slots: CAMP.maxTanks, fort: 0, okText: 'ATTACK', cancelText: 'Cancel', atk: true, min1: true, arrow: { src: this.srcFor(t, 0), tid: t.id, by: 0 },
       info: '',
       enemyS: () => wc.s, enemyNote: D ? 'If they spend everything:' : 'Against the garrison:',
-      onCancel: () => this.closeSheet(), onOk: F => { this.closeSheet(); const owners = S.terr.map(q => q.owner), src = this.srcFor(t, 0), B = Campaign.playerAttack(S, t, F); S.seenN = S.logN; Campaign.save(S);
-        if (B.walkover) { this.sel = -1; this.coinHold = B.backMine | 0; this.paint(); const prev = owners.slice(); prev[t.id] = 0; this.play([{ k: 'atk', by: 0, tid: t.id, src: src, from: B.foe, won: true }], owners, () => { if (S.over) return this.finish(prev); this.paint(); this.flyCoins(t); this.toast(S.log[S.log.length - 1].txt); }); } else this.sheetBattle(B); } });
+      onCancel: () => this.closeSheet(), onOk: F => { const rk = Campaign.capRisk(S, Campaign.atkCost(S, 0, F)); if (Campaign.exposed(rk)) this.capWarn(t, F, rk, () => this.doAttack(t, F)); else this.doAttack(t, F); } });
+  },
+  doAttack(t, F) { const S = this.S; { this.closeSheet(); const owners = S.terr.map(q => q.owner), src = this.srcFor(t, 0), B = Campaign.playerAttack(S, t, F); S.seenN = S.logN; Campaign.save(S);
+        if (B.walkover) { this.sel = -1; this.coinHold = B.backMine | 0; this.paint(); const prev = owners.slice(); prev[t.id] = 0; this.play([{ k: 'atk', by: 0, tid: t.id, src: src, from: B.foe, won: true }], owners, () => { if (S.over) return this.finish(prev); this.paint(); this.flyCoins(t); this.toast(S.log[S.log.length - 1].txt); }); } else this.sheetBattle(B); }
   },
   // v37: both forces are known - fight it, or auto-resolve it at the odds shown
   sheetBattle(B) {
@@ -3524,13 +3594,13 @@ const CampUI = {
       onAlt: F => { this.closeSheet(); Campaign.playerDefend(S, F); Campaign.save(S); this.autoBattle(); } });
   },
   rules(S) { const R = Campaign.rule(S || { rules: this.pick.rules }), rf = R.refund || {}, t3 = S ? (Campaign.t3(S) ? ', tier 3 ' + this.sup(CAMP.cost[8]) : '') : ', tier 3 ' + this.sup(CAMP.cost[8]) + ' (Offensive and Total War)';
-    const home = rf.atk && rf.def ? 'tanks you bought that live through a battle pay back what they cost' : rf.def ? 'tanks you bought to defend that live through the battle pay back what they cost; attackers\' tanks do not' : rf.atk ? 'tanks you bought to attack that live through the battle pay back what they cost' : '';
+    const home = rf.atk && rf.def ? 'tanks you bought that live through a battle pay back what they cost' : rf.def ? 'tanks you bought to defend that live through the battle pay back what they cost. Tanks you attack with are spent, win or lose (v67)' : rf.atk ? 'tanks you bought to attack that live through the battle pay back what they cost' : '';
     return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land; the capital itself is razed to plain land. Lose yours and it is over.',
     '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Every capital pays 3 a turn, whatever your place in the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
     '<b>Attack</b> as often as you can pay: tier 1 tanks ' + this.sup(CAMP.cost[6]) + ', tier 2 ' + this.sup(CAMP.cost[7]) + t3 + (R.fee ? ', plus ' + this.sup(R.fee[0]) + ' for the attack itself and ' + this.sup(R.fee[1]) + ' more for each extra attack in a turn' + (R.feeTo ? ' (the fee goes to the defender)' : '') : R.brake ? '. Each extra attack in a turn costs +' + R.brake + ' more per tank' : '') + '. Defenders see your force, then answer with up to ' + CAMP.defTanks + ' tanks or pull out.',
     '<b>Defending:</b> you see the attacking force, then fight or give it up. Attackers bring up to ' + CAMP.maxTanks + ' tanks; defenders up to ' + CAMP.defTanks + ', plus their walls (the same for you and the rivals). <b>Walls</b> add a free tier 1 tank per level' + (R.guard ? '; every territory also has ' + (R.guard > 1 ? R.guard + ' free <b>guard</b> tanks' : 'a free <b>guard</b> tank') : '') + '.',
-    home ? '<b>Survivors come home:</b> ' + home + '. If the defender gives up, nothing comes back: those tanks stay to hold the ground.' : '<b>Tanks you buy are spent</b> in the battle, win or lose.',
+    home ? '<b>Survivors come home:</b> ' + home + '.' + (rf.atk ? ' If the defender gives up, nothing comes back: those tanks stay to hold the ground.' : '') : '<b>Tanks you buy are spent</b> in the battle, win or lose.',
     '<b>Tank factories</b> take ' + this.sup(CAMP.factoryOff) + ' off one of their owner\'s tanks in every battle (two factories, two tanks). <b>Sea routes</b> (dashes with a boat) join two coasts like a border.',
     '<b>Auto-resolve</b> any battle at the odds shown.',
     'End your day and the others move at night. Land that changes hands is safe until the next day.']; },
