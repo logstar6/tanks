@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v64';
+const VERSION = 'v65';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2757,6 +2757,12 @@ const Campaign = {
       if (best) { T[best[0]].adj.push(best[1]); T[best[1]].adj.push(best[0]); out.push(best); } }
     return out;
   },
+  // v65 (Logan: a rival won a territory straight back from him while he had to wait a round): a territory that changes hands is safe
+  // from everyone for one full round - until the taker's next turn - so whoever lost it misses exactly one of its own turns, wherever
+  // it sits in the order. Before, it was safe only until the day rolled over: a team seated before the taker could strike back on its
+  // very next turn, while one seated after it had to sit a turn out. Saves from before v65 (no shieldTo) keep the old rule for those
+  // territories. ab.oldShield = the old rule everywhere (sims)
+  shielded(S, t) { return CAMP.ab.oldShield || t.shieldTo == null ? t.shield === S.day : (S.tn | 0) < t.shieldTo; },
   isSea(S, a, b) { return !!(S.sea && S.sea.some(p => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a))); },
   regionOf(S, t) { return S.regions && t.reg != null ? S.regions[t.reg] : null; },
   // everyone rolls a die, highest first; teams that tie roll again among themselves until every place is settled.
@@ -2923,7 +2929,7 @@ const Campaign = {
   bestAttack(S, f, o) {
     o = o || {}; const inc0 = this.income(S, f.id), lead = this.leader(S), pT = f.aggr - 0.12 * clamp((f.cash - 20) / 10, 0, 1), hold = Math.round(this.capNeed(S, f) * (f.caution == null ? 1 : f.caution)); let best = null;
     for (const t of S.terr) {
-      if (t.owner === f.id || t.shield === S.day || !t.adj.some(j => S.terr[j].owner === f.id)) continue; if (o.noPlayer && t.owner === 0) continue;
+      if (t.owner === f.id || this.shielded(S, t) || !t.adj.some(j => S.terr[j].owner === f.id)) continue; if (o.noPlayer && t.owner === 0) continue;
       if ((S.ex || []).includes(t.id)) continue;   // beaten back there earlier this turn
       if (!f.player && f.failT === t.id && f.failDay === S.day - 1) continue;   // beaten back there yesterday: regroup first
       const D = t.owner >= 0 ? S.factions[t.owner] : null, isCap = D && t.cap === D.id, budget = isCap ? f.cash - hold : Math.min(f.cash - Math.floor(f.cash * f.res), f.cash - hold);
@@ -2970,7 +2976,7 @@ const Campaign = {
     if (S.day > 1) { const inc = this.income(S, f.id), c0 = f.cash; f.cash = this.capped(S, f, f.cash + inc); f.paid = f.cash - c0; } else if (f.day1) { f.paid = f.day1; f.day1 = 0; }
     S.phase = f.player ? 'player' : 'enemy';
   },
-  nextSeat(S) { S.turn++; if (S.turn >= S.order.length) { S.turn = 0; S.day++; } },
+  nextSeat(S) { S.tn = (S.tn | 0) + 1; S.turn++; if (S.turn >= S.order.length) { S.turn = 0; S.day++; } },   // v65: tn counts seats played (dead seats too)
   endTurn(S) { this.nextSeat(S); this.beginTurn(S); },
   // v46 (Logan): where a battle is fought - walled territories and capitals on the castle map, territories by an inland lake on the
   // river map, everything else on the farmland
@@ -2982,13 +2988,13 @@ const Campaign = {
   title(S, t) { const k = this.kind(S, t).replace(/^(an?|the) /, ''); return k[0].toUpperCase() + k.slice(1); },
   truced() { return false; },   // v37: capitals can be attacked from day 1 (the brake keeps that from deciding campaigns early)
   // you can attack any rival territory on your border that did not change hands today, if you can pay for at least one tank
-  canAttack(S, t) { return !S.over && S.phase === 'player' && t.owner !== 0 && t.shield !== S.day && t.adj.some(j => S.terr[j].owner === 0) && this.canAfford(S); },
+  canAttack(S, t) { return !S.over && S.phase === 'player' && t.owner !== 0 && !this.shielded(S, t) && t.adj.some(j => S.terr[j].owner === 0) && this.canAfford(S); },
   canAfford(S) { return this.options(S, 0, 1, S.factions[0].cash, true).some(o => this.nT(o) > 0); },
   canFortify(S, t) { return !S.over && S.phase === 'player' && this.mode(S).fortify && !S.fortified && t.owner === 0 && t.fort < CAMP.maxFort && S.factions[0].cash >= CAMP.fortCost; },
   fortify(S, t) { if (!this.canFortify(S, t)) return false; S.factions[0].cash -= CAMP.fortCost; t.fort++; S.fortified = true; this.note(S, 'You fortified ' + this.yours(S, t) + '.', 'you'); return true; },
   who(S, id) { return id < 0 ? 'the garrison' : id === 0 ? 'you' : S.factions[id].name; },
   capture(S, t, by) {
-    const prev = t.owner, was = prev >= 0 ? S.factions[prev] : null; t.owner = by; t.gar = null; t.shield = S.day;   // just taken: safe until tomorrow
+    const prev = t.owner, was = prev >= 0 ? S.factions[prev] : null; t.owner = by; t.gar = null; t.shield = S.day; t.shieldTo = (S.tn | 0) + (S.order ? S.order.length : 1);   // just taken: safe for one full round (v65: shielded)
     if (was && was.alive && t.cap === prev) {   // capital taken: that country is out
       was.alive = false; was.cash = 0; let n = 0;
       for (const q of S.terr) if (q.owner === prev) { n++; q.owner = by; }   // it hands over everything, whoever beat it (v35: no unclaimed land)
@@ -3333,7 +3339,7 @@ const CampUI = {
         const lost = Campaign.supplied(S, F.id).size - Campaign.supplied(S, F.id, { [t.id]: 0 }).size - (cutT ? 0 : 1), pays = Campaign.income(S, 0, { [t.id]: 0 }) > Campaign.income(S, 0);
         h += '<div class="p-row">' + F.name + ' has ' + this.sup(F.cash) + ' to defend it with' + (Campaign.rule(S).feeTo && mineTurn ? ', +' + this.sup(Campaign.fee(S)) + ' from your attack fee' : '') + '.' + (lost > 0 && !Campaign.liveCap(S, t) ? ' <b class="warn">Taking it cuts off ' + lost + ' more of their territories.</b>' : '') + (pays || Campaign.liveCap(S, t) ? '' : ' It would not connect to your capital.') + '</div>';
         if (Campaign.canAttack(S, t)) act = '<button class="big go" id="p-attack">ATTACK</button>';
-        else h += '<div class="p-row dim">' + (!mineTurn ? 'Wait for your turn.' : t.shield === S.day ? 'It changed hands today: safe until tomorrow.' : !t.adj.some(j => S.terr[j].owner === 0) ? 'Not on your border.' : 'Not enough supplies for another attack.') + '</div>'; }
+        else h += '<div class="p-row dim">' + (!mineTurn ? 'Wait for your turn.' : Campaign.shielded(S, t) ? 'Just taken: safe until ' + S.factions[t.owner].name + '\u2019s next turn.' : !t.adj.some(j => S.terr[j].owner === 0) ? 'Not on your border.' : 'Not enough supplies for another attack.') + '</div>'; }
       else if (Campaign.mode(S).fortify) { if (Campaign.canFortify(S, t)) act = '<button class="big" id="p-fort">FORTIFY ' + this.sup(CAMP.fortCost) + '</button>'; else h += '<div class="p-row dim">' + (t.fort >= CAMP.maxFort ? 'Fully fortified.' : S.fortified ? 'You have already fortified this turn.' : 'Fortifying (+1 tier 1 tank on defense) costs ' + this.sup(CAMP.fortCost) + '.') + '</div>'; }
     } else h += '<div class="p-row">' + (!mineTurn ? 'Night: the other teams are moving.' : !afford ? 'Not enough supplies for another attack. End the day when you are ready.' : any ? 'Tap a red arrow to attack. Attack as often as you can pay for' + this.priceNote(S) : 'Nothing to attack today.') + '</div>' +
         (mineTurn && nx > 0 ? '<div class="p-row dim">After you: <b style="color:' + S.factions[nx].col + '">' + S.factions[nx].name + '</b>, ' + this.sup(S.factions[nx].cash) + ' in store, +' + Campaign.income(S, nx) + ' when its turn starts.</div>' : '');
