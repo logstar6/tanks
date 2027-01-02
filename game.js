@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v68';
+const VERSION = 'v69';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2546,19 +2546,16 @@ const CAMP = {
   // Refunding defenders only was worse every time (r0-1: hopeless 20/19/17% with fee [2,2], longer campaigns): every team is an
   // attacker on its own turn, and without attack refunds it is broke when the counterattack comes. A free guard tank on every
   // territory stalled 14-23% of Total War campaigns. Hoarding (never spending below 15) wins 0-9% under all of them.
-  // v56 (Logan): Attack fee is the default (first card on the wizard)
+  // v56 (Logan): Attack fee is the default (first card on the wizard). v69 (Logan): it is the only rule set - War chest and Survivors
+  // are gone from the game (test/rules.mjs still takes their tokens: r0-1_f1-2_t, r0-1_b1); a campaign saved under them plays Attack fee
   rulesets: {
-    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 0, def: 1 }, brake: 0, fee: [0, 4], guard: 0, est: { blitz: '5-17', offensive: '5-18', total: '6-24' },   /* v68 (Logan): the first attack of a turn has no fee (was [2, 2]); +4 per extra attack, not +2: with +2 hopeless defenses rose 33/30/26 -> 43/41/36%, with +4 34/33/29% and campaigns still shorter (p90 days 17/19/22 -> 13/13/14) - test/rules.mjs 'me', 400 a cell */
-      lines: ['Your first attack each turn has no fee. Each extra attack that turn costs \u25c64 more than the one before.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
-    warchest: { name: 'War chest', tag: 'Fee to defender', refund: { atk: 0, def: 1 }, brake: 0, fee: [1, 2], feeTo: 'def', guard: 0, est: { blitz: '9-32', offensive: '9-37', total: '9-34' },
-      lines: ['Each attack pays the defender a fee: \u25c61, then \u25c62 more for each extra attack that turn.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
-    survivors: { name: 'Survivors', tag: 'v52 rules', refund: { atk: 0, def: 1 }, brake: 1, fee: null, guard: 0, est: { blitz: '4-15', offensive: '4-19', total: '6-22' },
-      lines: ['Each extra attack in a turn costs +\u25c61 more per tank.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
+    fee: { name: 'Attack fee', tag: 'Default', refund: { atk: 0, def: 1 }, brake: 0, fee: [0, 3], guard: 0,   /* v69 (Logan): +3 per extra attack (0, 3, 6, 9...). v68 (Logan): the first attack of a turn has no fee (was [2, 2]); +4 per extra attack, not +2: with +2 hopeless defenses rose 33/30/26 -> 43/41/36%, with +4 34/33/29% and campaigns still shorter (p90 days 17/19/22 -> 13/13/14) - test/rules.mjs 'me', 400 a cell */
+      lines: ['Your first attack each turn has no fee. Each extra attack that turn costs \u25c63 more than the one before.', 'Defenders that survive a battle pay back what they cost. Attacking tanks are spent, win or lose.'] },
   },
   // v67: est = battles you fight in the campaigns you win, 10th-90th percentile (test/rules.mjs 'me', 400 campaigns a cell)
   // v67 (Logan: 'the meta is to buy the most OP lineup, win, then get them all back'): no rule set pays attackers back any more -
   // every tank you attack with is spent. Defenders' survivors still come home. Saved campaigns play the new rule too
-  ruleOld: 'survivors', ruleDefault: 'fee',
+  ruleOld: 'fee', ruleDefault: 'fee',
   // v67 (Logan): warn before an attack that would leave your capital exposed - a rival could then beat the best defense you could
   // buy there at least p of the time, and the attack raised that by rise or more (or made it cross p)
   expose: { p: 0.5, rise: 0.1 },
@@ -2588,13 +2585,17 @@ const CAMP = {
   // battle model from the same sims: strength = 1.45 (the free light + being there) + n6 + 1.44 n7; P(A wins) = logistic(9.25 ln(Sa / Sb))
   model: { base: 1.45, w6: 1, w7: 1.44, w8: 2.6, k: 9.25 },
   // v36: the map starts empty and is drafted. Depots / fortresses / factories are on it before the draft, fewer than there are teams.
-  // est (v37) = battles to win, 10th-90th percentile, for an auto-player 15% better in battle (test/campsim.mjs, 600 campaigns a mode)
+  // est (v69, Logan: minutes in battle, not battles) = minutes of battle in the campaigns you win, 10th-90th percentile. test/rules.mjs
+  // LOGB=1 ('me', Attack fee [0,3], 800 campaigns a mode; 242/214/180 won) logged every battle you fight; test/durfit.mjs replayed
+  // all 2,201/2,221/2,283 of them in the battle engine (bots, same map and lineups) and added up the clock. Battles to win 4-8-15 /
+  // 5-9-17 / 6-11-23 (10th-50th-90th); minutes 6-11-24 / 7-14-27 / 9-17-39; a battle 58-83-120 / 62-89-134 / 65-95-137 s, 0.4-0.5%
+  // reach the 5 minute cap
   modes: {
-    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, seaN: 1, seaHop: 3, est: '3-11 battles',
+    blitz: { name: 'Blitz', terr: 12, lakes: 1, coast: 2, bots: 2, depots: 0, forts: 0, factories: 0, fortify: false, regions: true, sea: true, seaN: 1, seaHop: 3, est: '6-24 min',
       blurb: 'Small map, 2 rivals. Draft your land, keep it connected, take their capitals. A sea route links far coasts.' },
-    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, t3: true, est: '5-13 battles',
+    offensive: { name: 'Offensive', terr: 20, lakes: 2, coast: 2, bots: 3, depots: 3, forts: 3, factories: 0, fortify: false, regions: true, sea: true, seaN: 2, t3: true, est: '7-27 min',
       blurb: 'Medium map, 3 rivals. Three supply depots and three fortresses to draft and fight over. Sea routes link far coasts. Tier 3 tanks.' },
-    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, sea: true, seaN: 2, t3: true, est: '5-14 battles',
+    total: { name: 'Total War', terr: 30, lakes: 2, coast: 3, bots: 4, depots: 4, forts: 4, factories: 3, fortify: true, sea: true, seaN: 2, t3: true, est: '9-39 min',
       blurb: 'Large map, 4 rivals. Depots, fortresses, tank factories, sea routes, tier 3 tanks, and you can fortify your own land.' },
   },
   // rival characters: how they spend, when they strike and what they go for (cut = how much they value starving a rival). v37: hidden from the player
@@ -3160,7 +3161,8 @@ const CampUI = {
     const $ = this.$, pk = this.pick; try { Object.assign(pk, JSON.parse(localStorage.getItem('tk_campnew') || '{}')); } catch (e) { }
     if (!NATIONS[pk.nation]) pk.nation = 'USA'; if (!CAMP.modes[pk.mode]) pk.mode = 'blitz'; if (!CAMP.colors.some(c => c.key === pk.color)) pk.color = 'blue'; if (!(CAMP.rulesets[pk.rules] || {}).name || pk.rv !== 2) { pk.rules = CAMP.ruleDefault; pk.rv = 2; } pk.diff = clamp(pk.diff | 0, 0, 3);   // v56: Attack fee became the default - reset the remembered choice once
     this.diffS = mkSlider($('cn-diff'), { min: 0, max: 3, value: pk.diff, labels: DIFFS.map(d => d.name), onChange: v => { pk.diff = v; this.paintNew(); } });
-    $('cn-start').onclick = () => { if (this.page < 4) { this.page++; this.paintNew(); } else this.startNew(); };
+    $('cn-start').onclick = () => { if (this.page < 3) {   /* v69 (Logan): no Rules page - Attack fee is the only rule set */
+  this.page++; this.paintNew(); } else this.startNew(); };
     $('cn-back').onclick = () => { if (this.page > 1) { this.page--; this.paintNew(); } else App.show('menu'); };
     $('c-menu').onclick = () => { if (this.S) Campaign.save(this.S); App.show('menu'); };
     $('ce-menu').onclick = () => App.show('menu');
@@ -3187,8 +3189,8 @@ const CampUI = {
   openNew() { this.page = 1; App.show('campnew'); this.paintNew(); },
   paintNew() {
     const $ = this.$, pk = this.pick, pg = this.page || 1; localStorage.setItem('tk_campnew', JSON.stringify(pk));
-    ['cn-p1', 'cn-p2', 'cn-pr', 'cn-p3'].forEach((id, i) => $(id).classList.toggle('hidden', i + 1 !== pg));
-    $('cn-h').textContent = ['Your team', 'Campaign', 'Rules', 'Difficulty'][pg - 1]; $('cn-stepn').textContent = pg + ' / 4'; $('cn-start').textContent = pg < 4 ? 'NEXT' : 'START CAMPAIGN';
+    ['cn-p1', 'cn-p2', 'cn-p3'].forEach((id, i) => $(id).classList.toggle('hidden', i + 1 !== pg));
+    $('cn-h').textContent = ['Your team', 'Campaign', 'Difficulty'][pg - 1]; $('cn-stepn').textContent = pg + ' / 3'; $('cn-start').textContent = pg < 3 ? 'NEXT' : 'START CAMPAIGN';
     const col = (CAMP.colors.find(c => c.key === pk.color) || CAMP.colors[4]);
     try { $('cn-lineup').src = Preview.lineupImg(pk.nation, col.col, 360, 220); } catch (e) { console.warn('preview', e); }
     $('cn-team').innerHTML = '<small>' + CAMP.adj[pk.nation] + ' tanks</small>' + col.name + ' team';
@@ -3198,10 +3200,7 @@ const CampUI = {
     for (const c of CAMP.colors) { const b = document.createElement('button'); b.id = 'cc-' + c.key; b.className = 'sw' + (c.key === pk.color ? ' on' : ''); b.style.background = c.col; b.title = c.name; b.onclick = () => { pk.color = c.key; this.paintNew(); }; cs.appendChild(b); }
     const el = $('cn-modes'); el.innerHTML = '';
     for (const k of Object.keys(CAMP.modes)) { const M = CAMP.modes[k], c = document.createElement('button'); c.className = 'card' + (k === pk.mode ? ' on' : ''); c.id = 'cm-' + k;
-      const est = ((CAMP.rulesets[pk.rules] || {}).est || {})[k]; c.innerHTML = '<div class="tn">' + M.name + '<span class="cls">' + (est ? est + ' battles' : M.est) + '</span></div><div class="row">' + M.terr + ' territories \u00b7 ' + M.bots + ' rival teams</div><div class="note">' + M.blurb + '</div>'; c.onclick = () => { pk.mode = k; this.paintNew(); }; el.appendChild(c); }
-    const rl = $('cn-rules'); rl.innerHTML = '';
-    for (const k of Object.keys(CAMP.rulesets)) { const R = CAMP.rulesets[k]; if (!R.name) continue; const c = document.createElement('button'); c.className = 'card' + (k === pk.rules ? ' on' : ''); c.id = 'cr-' + k;
-      c.innerHTML = '<div class="tn">' + R.name + (R.tag ? '<span class="cls">' + R.tag + '</span>' : '') + '</div>' + (R.est && R.est[pk.mode] ? '<div class="note">' + CAMP.modes[pk.mode].name + ': ' + R.est[pk.mode] + ' battles to win</div>' : '') + R.lines.map(l => '<div class="row">\u2022 ' + l.replace(/\u25c6(\d+)/g, (m, n) => this.sup(n)) + '</div>').join(''); c.onclick = () => { pk.rules = k; this.paintNew(); }; rl.appendChild(c); }
+      c.innerHTML = '<div class="tn">' + M.name + '<span class="cls">' + M.est + '</span></div><div class="row">' + M.terr + ' territories \u00b7 ' + M.bots + ' rival teams</div><div class="note">' + M.blurb + '</div>'; c.onclick = () => { pk.mode = k; this.paintNew(); }; el.appendChild(c); }
     $('cn-diffnote').textContent = ['Your crews are mostly veterans; theirs are not.', 'Crews are evenly matched.', 'Their crews are mostly veterans.', 'Every enemy crew is a veteran; none of yours are.'][pk.diff];
     $('cn-warn').classList.toggle('hidden', !Campaign.load());
   },
@@ -3594,7 +3593,7 @@ const CampUI = {
       onAlt: F => { this.closeSheet(); Campaign.playerDefend(S, F); Campaign.save(S); this.autoBattle(); } });
   },
   rules(S) { const R = Campaign.rule(S || { rules: this.pick.rules }), rf = R.refund || {}, t3 = S ? (Campaign.t3(S) ? ', tier 3 ' + this.sup(CAMP.cost[8]) : '') : ', tier 3 ' + this.sup(CAMP.cost[8]) + ' (Offensive and Total War)';
-    const home = rf.atk && rf.def ? 'tanks you bought that live through a battle pay back what they cost' : rf.def ? 'tanks you bought to defend that live through the battle pay back what they cost. Tanks you attack with are spent, win or lose (v67)' : rf.atk ? 'tanks you bought to attack that live through the battle pay back what they cost' : '';
+    const home = rf.atk && rf.def ? 'tanks you bought that live through a battle pay back what they cost' : rf.def ? 'tanks you bought to defend that live through the battle pay back what they cost. Tanks you attack with are spent, win or lose' : rf.atk ? 'tanks you bought to attack that live through the battle pay back what they cost' : '';
     return ['<b>Goal:</b> take every rival capital (the castles). A team that loses its capital hands you all its land; the capital itself is razed to plain land. Lose yours and it is over.',
     '<b>Dice</b> set the turn order, which never changes. In Blitz and Offensive teams then pick a region, lowest roll first; in Total War they draft territory by territory. Every capital pays 3 a turn, whatever your place in the order.',
     '<b>Supplies ' + this.sup('') + '</b> come at the start of your turn: each territory pays the number on it, if roads link it to your capital.',
@@ -3604,7 +3603,7 @@ const CampUI = {
     '<b>Tank factories</b> take ' + this.sup(CAMP.factoryOff) + ' off one of their owner\'s tanks in every battle (two factories, two tanks). <b>Sea routes</b> (dashes with a boat) join two coasts like a border.',
     '<b>Auto-resolve</b> any battle at the odds shown.',
     'End your day and the others move at night. Land that changes hands is safe until the next day.']; },
-  sheetHelp() { const el = this.$('c-sheet'), R = Campaign.rule(this.S); el.innerHTML = '<div class="sh"><div class="sh-t">How the campaign works' + (this.S && R.name ? ' \u00b7 ' + R.name : '') + '</div>' + this.rules(this.S).map(r => '<div class="rp">' + r + '</div>').join('') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>'; el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet(); },
+  sheetHelp() { const el = this.$('c-sheet'), R = Campaign.rule(this.S); el.innerHTML = '<div class="sh"><div class="sh-t">How the campaign works</div>' + this.rules(this.S).map(r => '<div class="rp">' + r + '</div>').join('') + '<div class="rowb"><button class="big" id="sh-ok">OK</button></div></div>'; el.classList.remove('hidden'); this.$('sh-ok').onclick = () => this.closeSheet(); },
   // ---------- battles ----------
   fight(B) {
     const S = this.S, t = S.terr[B.tid], cap0 = t.cap === 0 && t.owner === 0;
@@ -3683,7 +3682,7 @@ const CampUI = {
     const V = this.vic; if (V && V.ended) return; if (V) { V.ended = true; this.$('c-vic').classList.add('hidden'); this.$('c-side').classList.remove('hidden'); this.busy = false; }
     const S = this.S, st = S.stats, win = S.over === 'win'; Campaign.clear();
     this.$('ce-body').innerHTML = '<div class="res ' + (win ? 'win' : 'loss') + '">' + (win ? 'THE MAP IS YOURS' : 'CAMPAIGN LOST') + '</div><div class="sub" style="font-size:14px">' + (win ? 'Every rival has surrendered.' : 'Your capital has fallen.') + '</div>' +
-      '<div class="row"><b>Campaign</b> ' + Campaign.mode(S).name + ', ' + (Campaign.rule(S).name || 'Survivors') + ' rules, ' + DIFFS[S.diff].name + '</div><div class="row"><b>Days</b> ' + S.day + '</div><div class="row"><b>Battles</b> ' + st.battles + ' (' + st.wins + ' won' + (st.auto ? ', ' + st.auto + ' auto-resolved' : '') + ')</div><div class="row"><b>Attacks / defenses</b> ' + st.attacks + ' / ' + st.defences + '</div>';
+      '<div class="row"><b>Campaign</b> ' + Campaign.mode(S).name + ', ' + DIFFS[S.diff].name + '</div><div class="row"><b>Days</b> ' + S.day + '</div><div class="row"><b>Battles</b> ' + st.battles + ' (' + st.wins + ' won' + (st.auto ? ', ' + st.auto + ' auto-resolved' : '') + ')</div><div class="row"><b>Attacks / defenses</b> ' + st.attacks + ' / ' + st.defences + '</div>';
     App.show('campend'); this.vic = null;
   },
 };
