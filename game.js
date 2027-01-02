@@ -54,7 +54,7 @@ function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (r
 
 // ==== 01_data.js ====
 // ===== data: WoT stats (tanks.gg API, top modules, AP shell) + arcade scaling =====
-const VERSION = 'v69';
+const VERSION = 'v70';
 const CFG = {
   W: 135, H: 180,          // v3: another 25% smaller each way
   distScale: 0.3,          // WoT metres -> game metres (view range, pen drop-off distance)
@@ -2559,6 +2559,16 @@ const CAMP = {
   // v67 (Logan): warn before an attack that would leave your capital exposed - a rival could then beat the best defense you could
   // buy there at least p of the time, and the attack raised that by rise or more (or made it cross p)
   expose: { p: 0.5, rise: 0.1 },
+  // v70 (Logan, Blitz on Hard: once ahead he passed turn after turn up to 80+ supplies and the rivals could do nothing): on Hard and
+  // Brutal (diff >= gang.diff) the rivals gang up on a runaway leader - a team whose power (income + stores / bank) is at least lead x
+  // the next team's. Against it they plan for the best defense it can really buy (wc: it fights with everything) and strike at odds
+  // down to nerve, its land is worth boost x as a target, they keep nothing back for their capitals against it, and they leave each
+  // other alone (other < 0: no other rival's land but its capital) - so they save up for a strike instead of bleeding each other.
+  // test/rules.mjs, 400 campaigns a cell, 'turtle' = the auto-player passes once its income tops every rival's until its stores stop
+  // growing; win once ahead ('me' / 'turtle'), Blitz / Offensive / Total War, at even skill: 60/60 62/62, 60/69 55/57, 53/63 49/52
+  // (old / gang); 20% better in battle: 86/94 87/90, 82/93 78/86, 88/94 83/83. Rival-on-rival attacks while you sit: 0.17 -> 0.06 a
+  // night (Blitz). Also tried (no help at 20% better): stores decaying, plunder, spoils per capture, cheaper attacks on the leader
+  gang: { lead: 1.2, bank: 8, boost: 2, nerve: 0.5, other: -1, wc: true, diff: 2 },
   // v38 (Logan): moving later is made up by a richer capital - a permanent bonus to its supplies a turn (3 -> 4 or 5), by place in
   // the turn order. v40: a captured capital is razed to plain land (worth 1), so the bonus never passes to the captor. hall = 1 + bonus. Fitted with test/campsim.mjs (HALL=...), 2,000
   // campaigns a mode, even auto-player's wins by place: Blitz 38/31/39 (no bonus 45/32/38), Offensive 28/31/31/31 (37/30/23/25),
@@ -2956,26 +2966,31 @@ const Campaign = {
       need = Math.max(need, c); }
     return need;
   },
+  gang(S, f) { const A = CAMP.ab.gang || (S.diff >= CAMP.gang.diff ? CAMP.gang : null); if (!A || f.player) return null; const alive = S.factions.filter(q => q.alive); if (alive.length < 3) return null;   // 1 on 1: it is already the only enemy
+    const pw = q => this.income(S, q.id) + q.cash / A.bank; let L = null, top = -1, sec = -1; for (const q of alive) { const p = pw(q); if (p > top) { sec = top; top = p; L = q; } else if (p > sec) sec = p; }
+    return L && L.id !== f.id && top >= A.lead * Math.max(1, sec) ? { id: L.id, boost: A.boost, nerve: A.nerve, other: A.other, wc: !!A.wc } : null; },
   leader(S) { let b = -1, n = -1; for (const f of S.factions) if (f.alive) { const c = this.owned(S, f.id).length; if (c > n) { n = c; b = f.id; } } return b; },
   // best attack for faction f: the cheapest force that should win against the expected defence, on the most valuable target
   bestAttack(S, f, o) {
-    o = o || {}; const inc0 = this.income(S, f.id), lead = this.leader(S), pT = f.aggr - 0.12 * clamp((f.cash - 20) / 10, 0, 1), hold = Math.round(this.capNeed(S, f) * (f.caution == null ? 1 : f.caution)); let best = null;
+    o = o || {}; const G = this.gang(S, f), inc0 = this.income(S, f.id), lead = this.leader(S), pT = f.aggr - 0.12 * clamp((f.cash - 20) / 10, 0, 1), hold = Math.round(this.capNeed(S, f, G ? G.id : undefined) * (f.caution == null ? 1 : f.caution)); let best = null;   // v70: no reserve against a runaway leader
     for (const t of S.terr) {
       if (t.owner === f.id || this.shielded(S, t) || !t.adj.some(j => S.terr[j].owner === f.id)) continue; if (o.noPlayer && t.owner === 0) continue;
       if ((S.ex || []).includes(t.id)) continue;   // beaten back there earlier this turn
       if (!f.player && f.failT === t.id && f.failDay === S.day - 1) continue;   // beaten back there yesterday: regroup first
       const D = t.owner >= 0 ? S.factions[t.owner] : null, isCap = D && t.cap === D.id, budget = isCap ? f.cash - hold : Math.min(f.cash - Math.floor(f.cash * f.res), f.cash - hold);
       // siege: with at least twice the income, a capital is worth attacking at poor odds - every assault drains its defender
-      const pN = isCap && this.income(S, f.id) >= 2 * this.income(S, D.id) ? Math.min(pT, 0.3) : pT; let pick = null;
+      let pN = isCap && this.income(S, f.id) >= 2 * this.income(S, D.id) ? Math.min(pT, 0.3) : pT; let pick = null; if (G && D && D.id === G.id) pN = Math.min(pN, G.nerve); if (G && G.other < 0 && D && D.id !== G.id && !isCap) continue;   /* v70 gang: strike the leader, truce with the rest */
       // worth = supplies a day I gain (0 if it would not connect to my capital, more if it reconnects land of mine) + what the owner
       // loses, counting everything it cuts off behind it; a capital is worth the whole country
       const alt = { [t.id]: f.id }, gain = this.income(S, f.id, alt) - inc0, loss = D ? this.income(S, D.id) - this.income(S, D.id, alt) : 0;
       let val = 0.3 + gain + (f.cut == null ? 0.6 : f.cut) * loss + (t.special === 'factory' ? 1.5 : 0) + (t.special === 'fort' ? 0.8 : 0) + (isCap ? 2 + this.owned(S, D.id).length : 0);
+      if (G && D) val *= D.id === G.id ? G.boost : isCap ? 1 : G.other < 0 ? 1 : G.other;
       // v37: the more a target is worth, the surer the force it brings (a capital: 90%); it settles for its nerve threshold if it cannot afford more
       const want = isCap ? 0.9 : CAMP.ab.oldWant ? pN : Math.min(0.9, pN + 0.05 * Math.max(0, val - 2));
       const dc = D ? D.cash : 0; if (D && this.rule(S).feeTo) D.cash = this.capped(S, D, dc + this.fee(S));   // v53: the defender will have the fee too
       for (const F of this.options(S, f.id, CAMP.maxTanks, budget, true)) { if (this.nT(F) === 0) continue; let sd;
-        if (D) { const R = this.botDefence(S, D, t, F, true); sd = R.concede ? CAMP.model.base : this.strength(R, this.dw(S, t)); } else sd = this.strength(t.gar, t.fort);
+        if (D && G && G.wc && D.id === G.id) sd = this.worstCase(S, t).s;   /* v70 gang: the leader will defend with everything it holds */
+        else if (D) { const R = this.botDefence(S, D, t, F, true); sd = R.concede ? CAMP.model.base : this.strength(R, this.dw(S, t)); } else sd = this.strength(t.gar, t.fort);
         const p = this.win(this.strength(F, 0), sd); if (p >= pN) { if (!pick || p > pick.p + 1e-9) pick = { F: F, p: p, sd: sd }; if (p >= want) break; } }
       if (D) D.cash = dc;
       if (!pick) continue;
@@ -3292,7 +3307,7 @@ const CampUI = {
       if (me.day1 > 0) { this.coinsDone(); this.coinHold = me.day1; me.day1 = 0; Campaign.save(S); this.paint(); this.flyCoins(); this.toast('Day 1: +' + this.coinHold + ' supplies now. From day 2 you collect at the start of your turn.'); setTimeout(go, App.params.has('fast') ? 250 : 2000); }
       else go(); }
     else this.dawn(); },
-  dawn() { const S = this.S, me = S.factions[0]; this.coinsDone(); this.coinHold = me.paid | 0; this.banner('DAY ' + S.day); this.paint(); this.setSky(1, () => { this.paint(); this.flyCoins(); }); this.toast('Day ' + S.day + '. ' + (me.paid ? '+' + me.paid + ' supplies. ' : '') + 'Your move.'); },
+  dawn() { const S = this.S, me = S.factions[0]; for (const el of this.coinEls || []) el.remove(); this.coinEls = []; this.coinHold = me.paid | 0;   /* v70: no coinsDone() here - it showed the new total for a moment */ this.banner('DAY ' + S.day); this.paint(); this.setSky(1, () => { this.paint(); this.flyCoins(); }); this.toast('Day ' + S.day + '. ' + (me.paid ? '+' + me.paid + ' supplies. ' : '') + 'Your move.'); },
   // v44 (Logan): your supplies fly as coins from each territory that pays to your row in the turn-order panel; the total counts up
   // as they land. The held-back amount (coinHold) is subtracted from what the panels show until then.
   // v56 (Logan): a rival's bank on the side panel stays at what it had before the battle in S.pending until that battle is decided
@@ -3496,8 +3511,8 @@ const CampUI = {
   // v54: the same ladder the rivals buy from - a step costing no less than the next, stronger one is left out
   forceSteps(S, o) { const me = S.factions[0], st = Campaign.ladder(S, 0, o.slots, o.atk); let lim = 0; st.forEach((F, i) => { if (F.cost <= me.cash) lim = i; }); return { st: st, lim: lim }; },
   // v54 (Logan): a force with its free tanks named - '4 tier 2 tanks + 3 tier 1 from walls' (a capital looked like it had bought 7)
-  forceLine(F, fd, g, walls) { const base = Campaign.countText(F, 0); fd = fd | 0; g = g | 0; if (!fd) return base; const w = Math.max(0, fd - g), p = [];
-    if (w) p.push(w + ' tier 1 from walls'); if (g) p.push(g + ' tier 1 guard' + (g > 1 ? 's' : '')); return (Campaign.nT(F) ? base + ' + ' : '') + p.join(' + '); },
+  // v70 (Logan): a team's makeup is listed by tier only - walls and guard tanks count with its tier 1 tanks (the slider still tags them WALLS)
+  forceLine(F, fd) { return Campaign.countText(F, fd | 0); },
   forceRows(nation, F, fort, guard) {
     const N = NATIONS[nation], R = { light: [{ k: N.l, tier: 0 }], medium: [], heavy: [] }, n8 = F.n8 | 0;
     for (let i = 0; i < n8; i++) (i < Math.ceil(n8 / 2) ? R.heavy : R.medium).push({ k: i < Math.ceil(n8 / 2) ? N.h8 : N.m8, tier: 3 });   // v59
@@ -3651,6 +3666,9 @@ const CampUI = {
   endDay() { const S = this.S; if (S.phase !== 'player' || S.draft || this.busy) return; this.coinsDone(); this.sel = -1; Campaign.endPlayerPhase(S); Campaign.save(S); this.busy = true; this.paint(); this.banner('NIGHT', true); this.setSky(0, () => this.continueEnemy()); },
   continueEnemy() {
     const S = this.S, owners = S.terr.map(t => t.owner), n0 = (S.ev || []).length, r = Campaign.enemyStep(S), evs = (S.ev || []).slice(n0); Campaign.save(S);
+    /* v70 (Logan: the new total showed, went away, then the coins flew in and added it back): when the night ends your turn has
+       already begun and its supplies are in your store - hold them back from the panels now, not only when the day comes */
+    if (r.type === 'done' && !S.over && S.phase === 'player') this.coinHold = S.factions[0].paid | 0;
     this.busy = true; this.paint();
     this.play(evs, owners, () => { this.busy = false; if (S.over) return this.finish(); if (r.type === 'defend') return this.sheetDefend(); S.seenN = S.logN; Campaign.save(S); this.sel = -1; this.paint(); this.dawn(); });
   },
